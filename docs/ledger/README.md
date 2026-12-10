@@ -41,10 +41,12 @@ docs/ledger/
 ```bash
 ratchet ledger lint                      # schema、证据、分片与会话预算；超限 exit 4
 ratchet ledger add --from entry.yaml     # 只产 candidate；evidence[] 为空直接拒绝
-ratchet ledger promote L-release-0001 --reviewed-by <second> --scope 'src/**' \
-  --mechanizable false --reason-code JUDGMENT \
+ratchet ledger promote L-release-0001 --reviewed-by <second> --pr <owner/repo#n> \
+  --scope 'src/**' --mechanizable false --reason-code JUDGMENT \
   --manual-question '<question>' --manual-where '<file:line>'
 ratchet ledger retire R-release-0001 --reason sunset --by <handle>
+ratchet ledger retire L-release-0002 --reason rejected --by <handle> \
+  --reviewed-by <backup-handle> --note 'counter-evidence in owner/repo#n'
 ratchet ledger list --shard release --state candidate --json
 ```
 

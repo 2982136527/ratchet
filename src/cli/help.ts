@@ -47,11 +47,14 @@ LEDGER OPTIONS
            --evidence <spec> --observed-at <ISO8601>  --severity S1|S2|S3
            --shard <name> --owner role:<name> --id L-... --by <handle>
            --dry-run --allow-dirty
-  promote: <entry-id> --reviewed-by <handle> --scope <glob> --mechanizable true|false
+  promote: <entry-id> --reviewed-by <handle> --pr <owner/repo#n> --scope <glob>
+           --mechanizable true|false
            [--waiver-days 1..90 --waiver-reason <text>]
            [--reason-code <code> --manual-question <text> --manual-where <path>]
+           [--online]  (GitHub-verify the PR author/reviewer; needs RATCHET_GITHUB_TOKEN)
   retire:  <entry-id|rule-id> --reason sunset|merged|superseded|rejected|duplicate
-           [--replaced-by R-...] [--note <text>] [--date YYYY-MM-DD] --by <handle>
+           [--replaced-by R-...] [--reviewed-by <backup-handle>] [--note <text>]
+           [--date YYYY-MM-DD] --by <handle>
   list:    --shard --state --kind --owner --class-key --sha --ref
            --since --until --sort severity|age|last-evidence --limit --short
 

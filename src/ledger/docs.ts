@@ -71,7 +71,7 @@ const FORBIDDEN_KEYS = ["assignee", "due_date", "priority", "comments", "tags", 
 
 const EVIDENCE_KEYS = ["type", "repo", "sha", "number", "tag", "run_id", "url", "observed_at", "note"];
 const PROMOTED_KEYS = ["rule_id", "at", "by", "reviewed_by", "pr"];
-const RETIRED_KEYS = ["reason", "at", "by", "replaced_by", "pr", "note"];
+const RETIRED_KEYS = ["reason", "at", "by", "reviewed_by", "replaced_by", "pr", "note"];
 const RULE_KEYS = [
   "id",
   "statement",
@@ -323,6 +323,7 @@ function parseRetired(raw: unknown, path: string, report: Report, entryId: strin
     reason: enumValue(value, "reason", RETIRE_REASONS, path, report, entryId, "sunset"),
     at: text(value, "at", path, report, entryId),
     by: text(value, "by", path, report, entryId),
+    reviewed_by: optionalText(value, "reviewed_by", path, report, entryId),
     replaced_by: optionalText(value, "replaced_by", path, report, entryId),
     pr: optionalText(value, "pr", path, report, entryId),
     note: optionalText(value, "note", path, report, entryId),
@@ -787,7 +788,8 @@ export function serializeEntry(entry: Entry, indent = "  "): string[] {
     lines.push(`${indent}    reason: ${entry.retired.reason}`);
     lines.push(`${indent}    at: ${yamlScalar(entry.retired.at)}`);
     lines.push(`${indent}    by: ${yamlScalar(entry.retired.by)}`);
-    lines.push(`${indent}    replaced_by: ${yamlScalar(entry.retired.replaced_by)}`);
+  lines.push(`${indent}    reviewed_by: ${yamlScalar(entry.retired.reviewed_by)}`);
+  lines.push(`${indent}    replaced_by: ${yamlScalar(entry.retired.replaced_by)}`);
     lines.push(`${indent}    pr: ${yamlScalar(entry.retired.pr)}`);
     lines.push(`${indent}    note: ${yamlScalar(entry.retired.note)}`);
   }

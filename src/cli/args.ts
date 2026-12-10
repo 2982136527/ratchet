@@ -72,6 +72,7 @@ export type Command =
       manualQuestion: string | null;
       manualWhere: string | null;
       pr: string | null;
+      online: boolean;
       allowDirty: boolean;
       dryRun: boolean;
     }
@@ -80,6 +81,7 @@ export type Command =
       id: string;
       reason: string | null;
       by: string | null;
+      reviewedBy: string | null;
       replacedBy: string | null;
       pr: string | null;
       note: string | null;
@@ -533,6 +535,7 @@ function parseLedgerPromote(argv: string[]): Command {
   let manualQuestion: string | null = null;
   let manualWhere: string | null = null;
   let pr: string | null = null;
+  let online = false;
   let allowDirty = false;
   let dryRun = false;
 
@@ -540,6 +543,10 @@ function parseLedgerPromote(argv: string[]): Command {
     const arg = argv[index];
     if (arg === undefined) break;
     if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--online") {
+      online = true;
+      continue;
+    }
     if (arg === "--allow-dirty") {
       allowDirty = true;
       continue;
@@ -651,6 +658,7 @@ function parseLedgerPromote(argv: string[]): Command {
     manualQuestion,
     manualWhere,
     pr,
+    online,
     allowDirty,
     dryRun,
   };
@@ -660,6 +668,7 @@ function parseLedgerRetire(argv: string[]): Command {
   let id: string | null = null;
   let reason: string | null = null;
   let by: string | null = null;
+  let reviewedBy: string | null = null;
   let replacedBy: string | null = null;
   let pr: string | null = null;
   let note: string | null = null;
@@ -688,6 +697,12 @@ function parseLedgerRetire(argv: string[]): Command {
     if (arg === "--by" || arg.startsWith("--by=")) {
       const option = readValue(argv, index, arg, "--by");
       by = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--reviewed-by" || arg.startsWith("--reviewed-by=")) {
+      const option = readValue(argv, index, arg, "--reviewed-by");
+      reviewedBy = option.value;
       if (option.consumedNext) index += 1;
       continue;
     }
@@ -723,7 +738,7 @@ function parseLedgerRetire(argv: string[]): Command {
   }
 
   if (id === null) throw new UsageError("ledger retire requires an entry or rule id");
-  return { kind: "ledger-retire", id, reason, by, replacedBy, pr, note, date, allowDirty, dryRun };
+  return { kind: "ledger-retire", id, reason, by, reviewedBy, replacedBy, pr, note, date, allowDirty, dryRun };
 }
 
 function parseLedgerList(argv: string[]): Command {

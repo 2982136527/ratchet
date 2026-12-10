@@ -31,6 +31,7 @@ export interface Retired {
   reason: RetireReason;
   at: string;
   by: string;
+  reviewed_by: string | null;
   replaced_by: string | null;
   pr: string | null;
   note: string | null;

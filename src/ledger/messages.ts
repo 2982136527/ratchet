@@ -209,6 +209,56 @@ const REMEDIES: Record<string, Remedy> = {
     what: "Use a role:<name> ID that exists in index.yaml owners[].",
     how: "ratchet ledger lint",
   },
+  "promotion.pr_required": {
+    why: "A promotion with no review PR cannot be traced to a real review; 1 free-text handle is indistinguishable from self-approval.",
+    what: "Pass --pr owner/repo#n for the PR that contains the independent review; the promotion summary and rule store the same link.",
+    how: "gh pr view <n> --json number",
+  },
+  "promotion.pr_repo": {
+    why: "The review must happen in the repository that owns the rule; 1 link to another repo cannot be checked against this ledger's permissions.",
+    what: "Pass --pr with the ledger repository's owner/name and the PR number.",
+    how: "git remote get-url origin",
+  },
+  "promotion.reviewer_unverified": {
+    why: "Offline promotion has no identity proof; 1 unregistered handle can play the second reviewer and the independence check becomes a string comparison.",
+    what: "Add `backup: <handle>` under the owning role in docs/ledger/index.yaml, then rerun; or use --online so GitHub proves the reviewer.",
+    how: "ratchet ledger lint",
+  },
+  "promotion.online_auth": {
+    why: "Online verification needs a token with checks/repo read access; without it the API cannot prove who authored or approved the PR, so the check must fail closed.",
+    what: "Set RATCHET_GITHUB_TOKEN (or GH_TOKEN/GITHUB_TOKEN) with repo read, or rerun without --online and register the reviewer as a backup.",
+    how: "gh auth status",
+  },
+  "promotion.online_error": {
+    why: "GitHub could not answer the identity question (network, rate limit, malformed response); 1 guessed answer would let an unverified reviewer through.",
+    what: "Retry after the network or rate limit recovers; do not bypass with a fake handle. If this is a token scope problem, fix the token.",
+    how: "gh api rate_limit",
+  },
+  "promotion.pr_missing": {
+    why: "The named review PR does not exist; 1 dead link makes the promotion look reviewed while there is nothing to open.",
+    what: "Pass the number of an existing PR in this repository, or create the review PR first.",
+    how: "gh pr list --json number,title",
+  },
+  "promotion.reviewer_unprivileged": {
+    why: "A reviewer with only read permission and no approval cannot authorize a rule; 1 such promotion lets a passer-by change enforcement for everyone.",
+    what: "Ask a collaborator with write/admin/maintain permission to approve the PR, or name that person as --reviewed-by.",
+    how: "gh api repos/<owner>/<repo>/collaborators/<handle>/permission",
+  },
+  "retire.review_required": {
+    why: "Rejecting or deduplicating a rule needs an independent reviewer; 1 one-person retirement can delete an inconvenient guard with a 20-character note.",
+    what: "Pass --reviewed-by <handle> that is registered as a backup in docs/ledger/index.yaml.",
+    how: "ratchet ledger lint",
+  },
+  "retire.review_self": {
+    why: "Self-retirement is the same as self-promotion: 1 author can remove the check that constrains them, and the tombstone looks reviewed.",
+    what: "Name a human handle that differs from --by and the owning role's handle.",
+    how: "ratchet ledger list --state retired",
+  },
+  "retire.reviewer_unverified": {
+    why: "An unregistered handle cannot be checked against the ledger's owners; 1 free-text name makes the retirement review unauditable.",
+    what: "Add `backup: <handle>` under the owning role in docs/ledger/index.yaml, then rerun.",
+    how: "ratchet ledger lint",
+  },
   "promotion.already_promoted": {
     why: "Promoting twice creates a second rule for one incident or overwrites the first promotion; 1 duplicate rule doubles the guard surface and splits the evidence.",
     what: "Read the existing promoted block and rule; to change the rule, retire it first and promote a new entry.",

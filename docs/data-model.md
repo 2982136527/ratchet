@@ -338,6 +338,7 @@ retired:
   reason: sunset               # sunset|merged|superseded|rejected|duplicate
   at: 2027-04-20T02:00:00Z
   by: alice
+  reviewed_by: bob             # rejected/duplicate 必填；其他可空；≠ by/created_by/owner handle
   replaced_by: R-runtime-0050  # merged/superseded 必填；其他可空
   pr: acme/app#1400            # 可空
   note: 180 天无命中；已被 R-runtime-0050 合并。   # rejected/duplicate 必填，≥20 字
@@ -782,6 +783,17 @@ records:
 | `retire.replaced_by` | error | merged/superseded 缺 `replaced_by` | 指向仍存在的 rule |
 | `retire.note` | error | rejected/duplicate 缺 ≥20 字 note | 写反证或重复对象 |
 | `retire.already_retired` | error | 第二次退役同一 ID | 读已有墓碑；不要覆盖 |
+| `retire.review_required` | error | rejected/duplicate 缺 `reviewed_by` | 补已登记的第二人 handle |
+| `retire.review_self` | error | `reviewed_by` = by/created_by/owner handle | 找独立复核人 |
+| `retire.reviewer_unverified` | error | `reviewed_by` 不在 `owners[].backup` | 先在 index.yaml 登记 backup |
+| `promotion.pr_required` | error | `promote` 缺 `--pr` | 指向真实评审 PR |
+| `promotion.pr_repo` | error | `--pr` 不是账本仓库 | 用本仓库的 `owner/repo#n` |
+| `promotion.reviewer_unverified` | error | 离线时 reviewer 不在 `owners[].backup` | 登记 backup，或用 `--online` |
+| `promotion.self_review` | error | PR 作者 = 复核人，或复核人 = 作者/执行人/owner | 换第二人 |
+| `promotion.reviewer_unprivileged` | error | 复核人只有 read/triage 且未 approve | 让有 write 权限的人 approve |
+| `promotion.online_auth` | error | `--online` 缺 token 或 401/403 | 配 `RATCHET_GITHUB_TOKEN`，或离线走 backup |
+| `promotion.online_error` | error | 网络/限流/响应不合法 | 重试；不要用假 handle 绕过 |
+| `promotion.pr_missing` | error | `--pr` 指向的 PR 不存在 | 用存在的评审 PR |
 | `index.repo_mismatch` | error | `index.yaml repo` ≠ `ratchet.yaml repo` | 修 repo 或重新 init |
 | `cross_ref.invalid` | error | cross_ref 指向不存在/已退役的 entry | 指向 active entry，或删除 |
 | `supersede.invalid` | error | supersedes 指向未退役 entry | 只引用 archive 中的 ID |

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkFailureContract } from "../src/ledger/messages";
+import { verifyPromotionReview, type GitHubTransport } from "../src/ledger/github";
 
 const cli = join(import.meta.dir, "..", "src", "cli", "index.ts");
 const tempDirs: string[] = [];
@@ -41,6 +42,8 @@ function initRepo(): string {
     repo,
   );
   expect(init.exitCode).toBe(0);
+  const indexPath = join(repo, "docs/ledger/index.yaml");
+  writeFileSync(indexPath, readFileSync(indexPath, "utf8").replaceAll('handle: "alice"', 'handle: "alice"\n    backup: bob'));
   commit(repo, "init");
   return repo;
 }
@@ -105,7 +108,7 @@ function flagAdd(repo: string, evidence: string | null, extra: string[] = []): R
 
 function promote(repo: string, id: string, extra: string[] = []): ReturnType<typeof run> {
   return run(
-    ["ledger", "promote", id, "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve exact SHAs?", "--manual-where", "src/ledger/**", ...extra],
+    ["ledger", "promote", id, "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve exact SHAs?", "--manual-where", "src/ledger/**", "--pr", "acme/app#123", ...extra],
     repo,
   );
 }
@@ -216,7 +219,7 @@ test("lint rejects a tombstone without a retired reason", () => {
   expect(flagAdd(repo, "pr:acme/app#123").exitCode).toBe(0);
   commit(repo, "add");
   const retire = run(
-    ["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong"],
+    ["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong", "--reviewed-by", "bob"],
     repo,
   );
   expect(retire.exitCode).toBe(0);
@@ -350,6 +353,7 @@ test("promote writes a rule with reviewer, waiver, and a guard placeholder", () 
       "--mechanizable", "true",
       "--waiver-days", "30",
       "--waiver-reason", "guard lands in the next PR",
+      "--pr", "acme/app#123",
     ],
     repo,
   );
@@ -372,7 +376,7 @@ test("promote rejects self-review", () => {
   expect(addFrom(repo, template()).exitCode).toBe(0);
   commit(repo, "add");
   const result = run(
-    ["ledger", "promote", "L-release-0001", "--reviewed-by", "alice", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**"],
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "alice", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
     repo,
   );
   expect(result.exitCode).toBe(4);
@@ -391,7 +395,7 @@ test("promote rejects an ineligible entry and a missing scope", () => {
   expect(addFrom(repo, template({ classKey: "scope-test", statement: "A second eligible entry." })).exitCode).toBe(0);
   commit(repo, "add2");
   const noScope = run(
-    ["ledger", "promote", "L-release-0002", "--reviewed-by", "bob", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**"],
+    ["ledger", "promote", "L-release-0002", "--reviewed-by", "bob", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
     repo,
   );
   expect(noScope.exitCode).toBe(4);
@@ -416,7 +420,7 @@ test("promote mechanizable=true without a waiver is rejected", () => {
   expect(addFrom(repo, template()).exitCode).toBe(0);
   commit(repo, "add");
   const result = run(
-    ["ledger", "promote", "L-release-0001", "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "true"],
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "true", "--pr", "acme/app#123"],
     repo,
   );
   expect(result.exitCode).toBe(4);
@@ -440,7 +444,7 @@ test("retire moves a candidate to a tombstone and keeps the evidence", () => {
   expect(flagAdd(repo, "pr:acme/app#123").exitCode).toBe(0);
   commit(repo, "add");
   const result = run(
-    ["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong"],
+    ["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong", "--reviewed-by", "bob"],
     repo,
   );
   expect(result.exitCode).toBe(0);
@@ -461,7 +465,7 @@ test("retire by rule id retires the rule and its source entry", () => {
   expect(promote(repo, "L-release-0001").exitCode).toBe(0);
   commit(repo, "promote");
   const result = run(
-    ["ledger", "retire", "R-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong"],
+    ["ledger", "retire", "R-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong", "--reviewed-by", "bob"],
     repo,
   );
   expect(result.exitCode).toBe(0);
@@ -516,10 +520,10 @@ test("retire twice exits 6 and leaves the first tombstone unchanged", () => {
   const repo = initRepo();
   expect(flagAdd(repo, "pr:acme/app#123").exitCode).toBe(0);
   commit(repo, "add");
-  expect(run(["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong"], repo).exitCode).toBe(0);
+  expect(run(["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong", "--reviewed-by", "bob"], repo).exitCode).toBe(0);
   commit(repo, "retire");
   const before = read(repo, "docs/ledger/archive/L-release-0001.yaml");
-  const again = run(["ledger", "retire", "L-release-0001", "--reason", "duplicate", "--by", "alice", "--note", "a duplicate of another entry in this shard"], repo);
+  const again = run(["ledger", "retire", "L-release-0001", "--reason", "duplicate", "--by", "alice", "--note", "a duplicate of another entry in this shard", "--reviewed-by", "bob"], repo);
   expect(again.exitCode).toBe(6);
   expect(again.stderr.toString()).toContain("[ratchet:retire.already_retired]");
   expect(read(repo, "docs/ledger/archive/L-release-0001.yaml")).toBe(before);
@@ -557,7 +561,7 @@ test("list --short is one line per entry and retired appears only with --state r
   expect(shortLines).toHaveLength(1);
   expect(shortLines[0]).toContain("L-release-0001  S2  candidate");
 
-  expect(run(["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong"], repo).exitCode).toBe(0);
+  expect(run(["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong", "--reviewed-by", "bob"], repo).exitCode).toBe(0);
   commit(repo, "retire");
   const active = run(["--json", "ledger", "list"], repo);
   expect((JSON.parse(active.stdout.toString()) as { data: { count: number } }).data.count).toBe(0);
@@ -610,7 +614,7 @@ test("lint warnings stay exit 0 until --strict", () => {
   expect(promote(repo, "L-release-0001").exitCode).toBe(0);
   commit(repo, "promote");
   const shardPath = join(repo, "docs/ledger/shards/release.yaml");
-  const text = readFileSync(shardPath, "utf8").replace(/at: "[0-9T:.Z-]+"\n      by: alice/, `at: "${daysAgo(20)}T00:00:00Z"\n      by: alice`);
+  const text = readFileSync(shardPath, "utf8").replace(/at: "[0-9T:.Z-]+"\n      by: alice/, `at: "${daysAgo(20)}T00:00:00Z"\n      by: alice`).replace("pr: acme/app#123", "pr: null");
   writeFileSync(shardPath, text);
   const normal = run(["ledger", "lint"], repo);
   expect(normal.exitCode).toBe(0);
@@ -624,7 +628,7 @@ test("promote rejects the shard owner as reviewer", () => {
   expect(flagAdd(repo, "pr:acme/app#123", ["--by", "bob"]).exitCode).toBe(0);
   commit(repo, "add");
   const result = run(
-    ["ledger", "promote", "L-release-0001", "--reviewed-by", "alice", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**"],
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "alice", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
     repo,
   );
   expect(result.exitCode).toBe(4);
@@ -640,4 +644,123 @@ test("add accepts a canonical GitHub URL as evidence and stores it", () => {
   expect(shard).toContain("number: 123");
   expect(shard).toContain("url: https://github.com/acme/app/pull/123");
   expect(run(["ledger", "lint"], repo).exitCode).toBe(0);
+});
+
+test("promote requires a review PR and an independently registered reviewer", () => {
+  const repo = initRepo();
+  expect(addFrom(repo, template()).exitCode).toBe(0);
+  commit(repo, "add");
+
+  const noPr = run(
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**"],
+    repo,
+  );
+  expect(noPr.exitCode).toBe(2);
+  expect(noPr.stderr.toString()).toContain("[ratchet:promotion.pr_required]");
+
+  const forged = run(
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "mallory", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
+    repo,
+  );
+  expect(forged.exitCode).toBe(4);
+  expect(forged.stderr.toString()).toContain("[ratchet:promotion.reviewer_unverified]");
+  expect(forged.stderr.toString()).toContain("owners[].backup");
+  expect(read(repo, "docs/ledger/rules.yaml")).toContain("rules: []");
+
+  const wrongRepo = run(
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "other/app#123"],
+    repo,
+  );
+  expect(wrongRepo.exitCode).toBe(2);
+  expect(wrongRepo.stderr.toString()).toContain("[ratchet:promotion.pr_repo]");
+});
+
+test("promote rejects a reviewer who is not registered even when they look valid", () => {
+  const repo = initRepo();
+  expect(addFrom(repo, template()).exitCode).toBe(0);
+  commit(repo, "add");
+  const indexPath = join(repo, "docs/ledger/index.yaml");
+  writeFileSync(indexPath, readFileSync(indexPath, "utf8").replaceAll("\n    backup: bob", ""));
+  commit(repo, "remove backup");
+  const result = promote(repo, "L-release-0001");
+  expect(result.exitCode).toBe(4);
+  expect(result.stderr.toString()).toContain("[ratchet:promotion.reviewer_unverified]");
+  expect(read(repo, "docs/ledger/rules.yaml")).toContain("rules: []");
+});
+
+test("promote --online fails closed without a token and never touches the network", () => {
+  const repo = initRepo();
+  expect(addFrom(repo, template()).exitCode).toBe(0);
+  commit(repo, "add");
+  const result = run(
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123", "--online"],
+    repo,
+    { RATCHET_GITHUB_TOKEN: "", GH_TOKEN: "", GITHUB_TOKEN: "" },
+  );
+  expect(result.exitCode).toBe(5);
+  expect(result.stderr.toString()).toContain("[ratchet:promotion.online_auth]");
+  expect(read(repo, "docs/ledger/rules.yaml")).toContain("rules: []");
+});
+
+test("online review verification uses a fake transport and fails closed", async () => {
+  const routes = (overrides: { pr?: { status: number; body: unknown }; reviews?: { status: number; body: unknown }; permission?: { status: number; body: unknown } } = {}): GitHubTransport => ({
+    async get(path: string) {
+      if (path.includes("/reviews")) return overrides.reviews ?? { status: 200, body: [{ user: { login: "bob" }, state: "APPROVED" }] };
+      if (path.includes("/permission")) return overrides.permission ?? { status: 200, body: { permission: "read" } };
+      return overrides.pr ?? { status: 200, body: { user: { login: "alice" } } };
+    },
+  });
+
+  const ok = await verifyPromotionReview(routes(), { repo: "acme/app", pr: 1, reviewer: "bob" });
+  expect(ok.ok).toBe(true);
+
+  const authorIsReviewer = await verifyPromotionReview(routes({ pr: { status: 200, body: { user: { login: "bob" } } } }), { repo: "acme/app", pr: 1, reviewer: "bob" });
+  expect(authorIsReviewer.ok).toBe(false);
+  if (!authorIsReviewer.ok) expect(authorIsReviewer.code).toBe("promotion.self_review");
+
+  const unprivileged = await verifyPromotionReview(
+    routes({ reviews: { status: 200, body: [] }, permission: { status: 200, body: { permission: "read" } } }),
+    { repo: "acme/app", pr: 1, reviewer: "bob" },
+  );
+  expect(unprivileged.ok).toBe(false);
+  if (!unprivileged.ok) expect(unprivileged.code).toBe("promotion.reviewer_unprivileged");
+
+  const writePermission = await verifyPromotionReview(
+    routes({ reviews: { status: 200, body: [] }, permission: { status: 200, body: { permission: "write" } } }),
+    { repo: "acme/app", pr: 1, reviewer: "bob" },
+  );
+  expect(writePermission.ok).toBe(true);
+
+  const authFailure = await verifyPromotionReview(routes({ pr: { status: 401, body: null } }), { repo: "acme/app", pr: 1, reviewer: "bob" });
+  expect(authFailure.ok).toBe(false);
+  if (!authFailure.ok) expect(authFailure.code).toBe("promotion.online_auth");
+
+  const network = await verifyPromotionReview(
+    { async get() { throw new Error("network down"); } },
+    { repo: "acme/app", pr: 1, reviewer: "bob" },
+  );
+  expect(network.ok).toBe(false);
+  if (!network.ok) expect(network.code).toBe("promotion.online_error");
+});
+
+test("retire rejected and duplicate need a registered, independent reviewer", () => {
+  const repo = initRepo();
+  expect(flagAdd(repo, "pr:acme/app#123").exitCode).toBe(0);
+  commit(repo, "add");
+
+  const missing = run(["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong"], repo);
+  expect(missing.exitCode).toBe(2);
+  expect(missing.stderr.toString()).toContain("[ratchet:retire.review_required]");
+
+  const forged = run(["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong", "--reviewed-by", "mallory"], repo);
+  expect(forged.exitCode).toBe(4);
+  expect(forged.stderr.toString()).toContain("[ratchet:retire.reviewer_unverified]");
+
+  const self = run(["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong", "--reviewed-by", "alice"], repo);
+  expect(self.exitCode).toBe(4);
+  expect(self.stderr.toString()).toContain("[ratchet:retire.review_self]");
+
+  const ok = run(["ledger", "retire", "L-release-0001", "--reason", "rejected", "--by", "alice", "--note", "counter-evidence in acme/app#999 made the rule wrong", "--reviewed-by", "bob"], repo);
+  expect(ok.exitCode).toBe(0);
+  expect(read(repo, "docs/ledger/archive/L-release-0001.yaml")).toContain("reviewed_by: bob");
 });

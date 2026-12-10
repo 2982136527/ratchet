@@ -49,6 +49,7 @@ import {
 } from "../../ledger/evidence";
 import { ledgerFailure, type LedgerFailure, type Violation } from "../../ledger/messages";
 import { entryJson, filterEntries, renderEntryCard, renderEntryShort, sortEntries, type ListContext } from "../../ledger/list";
+import { verifyPromotionReview, type GitHubTransport } from "../../ledger/github";
 import { parseStates } from "../../ledger/list";
 import { parseYamlText } from "../../ledger/yaml";
 import type { CommandResult, ExitCode, GlobalOptions } from "../types";
@@ -208,6 +209,45 @@ function handleFailure(command: string, root: string, explicit: string | null, d
   ], data);
 }
 
+function backupReviewers(context: Context): Set<string> {
+  const backups = new Set<string>();
+  for (const owner of context.analysis.index?.owners ?? []) {
+    if (owner.backup !== null && owner.backup.length > 0) backups.add(owner.backup.toLowerCase());
+  }
+  return backups;
+}
+
+function githubToken(): string | null {
+  for (const name of ["RATCHET_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]) {
+    const value = process.env[name];
+    if (value !== undefined && value.trim().length > 0) return value.trim();
+  }
+  return null;
+}
+
+function liveGitHubTransport(token: string): GitHubTransport {
+  return {
+    async get(path: string) {
+      const response = await fetch(`https://api.github.com${path}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "ratchet",
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+      let body: unknown = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+      return { status: response.status, body };
+    },
+  };
+}
+
 function dirtyTree(root: string, ledgerDir: string): string[] {
   const status = runGit(root, ["status", "--porcelain", "--", ledgerDir]);
   if (!status.ok) return [];
@@ -349,7 +389,7 @@ function findingsResult(command: string, failures: LedgerFailure[], data: Record
   return failureResult(command, failures[0]?.code === "dirty.tree" ? 6 : failures.length > 0 && failures[0]?.code.startsWith("evidence") ? 4 : 4, failures, data);
 }
 
-export function runLedger(command: LedgerCommand, global: GlobalOptions): CommandResult {
+export async function runLedger(command: LedgerCommand, global: GlobalOptions): Promise<CommandResult> {
   const cwd = process.cwd();
   if (command.kind === "ledger-lint") {
     const loaded = loadContext(global, command.path, cwd);
@@ -809,7 +849,7 @@ function listContext(context: Context): ListContext {
   };
 }
 
-function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promote" }>, context: Context): CommandResult {
+async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promote" }>, context: Context): Promise<CommandResult> {
   const commandName = "ledger promote";
   if (command.reviewedBy === null) {
     return failureResult(commandName, 2, [
@@ -831,6 +871,29 @@ function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promote" }>,
       }),
     ]);
   }
+  if (command.pr === null) {
+    return failureResult(commandName, 2, [
+      ledgerFailure("promotion.pr_required", "promote requires --pr owner/repo#n for the review that justifies the rule", {
+        path: "the command line",
+        where: "--pr (docs/cli.md §5.5)",
+        what: "Pass the PR that contains the independent review; a promotion with no traceable review is rejected.",
+        how: "gh pr view <n> --json number",
+      }),
+    ]);
+  }
+  const prMatch = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#(\d+)$/.exec(command.pr);
+  const ledgerRepo = context.analysis.index?.repo ?? context.config.repo;
+  if (prMatch === null || (prMatch[1] as string).toLowerCase() !== ledgerRepo.toLowerCase()) {
+    return failureResult(commandName, 2, [
+      ledgerFailure("promotion.pr_repo", `--pr must be ${ledgerRepo}#<number> (got ${command.pr})`, {
+        path: "the command line",
+        where: "--pr (docs/cli.md §5.5)",
+        what: "Use the ledger repository's own review PR, for example --pr acme/app#1201.",
+        how: "git remote get-url origin",
+      }),
+    ]);
+  }
+  const prNumber = Number(prMatch[2]);
   if (command.mechanizable === null) {
     return failureResult(commandName, 2, [
       ledgerFailure("rule.no_guard", "promote requires --mechanizable true or false", {
@@ -885,7 +948,12 @@ function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promote" }>,
     ]);
   }
   const ownerHandle = context.analysis.index?.owners.find((owner) => owner.role === entry.owner)?.handle;
-  if (command.reviewedBy === by || command.reviewedBy === entry.created_by || command.reviewedBy === ownerHandle) {
+  const reviewer = command.reviewedBy.toLowerCase();
+  if (
+    reviewer === by.toLowerCase() ||
+    reviewer === entry.created_by.toLowerCase() ||
+    (ownerHandle !== null && ownerHandle !== undefined && reviewer === ownerHandle.toLowerCase())
+  ) {
     return failureResult(commandName, 4, [
       ledgerFailure("promotion.self_review", `reviewed_by ${command.reviewedBy} is the author, the operator, or the shard owner`, {
         path: active.path,
@@ -893,6 +961,55 @@ function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promote" }>,
         where: `${active.path} (${entry.id})`,
         what: "Name a second human who did not write, own, or run this promotion.",
         how: "gh api user --jq .login",
+      }),
+    ]);
+  }
+  const backups = backupReviewers(context);
+  if (command.online) {
+    const token = githubToken();
+    if (token === null) {
+      return failureResult(commandName, 5, [
+        ledgerFailure("promotion.online_auth", "online verification needs RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN", {
+          path: "the environment",
+          where: "RATCHET_GITHUB_TOKEN (docs/cli.md §5.5)",
+          what: "Export a token with repo read access, or rerun without --online and register the reviewer as a backup.",
+          how: "gh auth status",
+        }),
+      ]);
+    }
+    const check = await verifyPromotionReview(liveGitHubTransport(token), {
+      repo: ledgerRepo,
+      pr: prNumber,
+      reviewer: command.reviewedBy,
+    });
+    if (!check.ok) {
+      const exitCode: ExitCode =
+        check.code === "promotion.online_auth" || check.code === "promotion.online_error"
+          ? 5
+          : check.code === "promotion.pr_missing"
+            ? 3
+            : 4;
+      const where =
+        check.code === "promotion.self_review"
+          ? `${active.path} (${entry.id})`
+          : check.code === "promotion.reviewer_unprivileged" || check.code === "promotion.pr_missing"
+            ? `https://github.com/${ledgerRepo}/pull/${prNumber}`
+            : `RATCHET_GITHUB_TOKEN (docs/cli.md §5.5)`;
+      return failureResult(
+        commandName,
+        exitCode,
+        [ledgerFailure(check.code, check.message, { path: active.path, entryId: entry.id, where })],
+        { pr: command.pr, online: true },
+      );
+    }
+  } else if (!backups.has(reviewer)) {
+    return failureResult(commandName, 4, [
+      ledgerFailure("promotion.reviewer_unverified", `reviewer ${command.reviewedBy} is not registered in index.yaml owners[].backup`, {
+        path: `${context.ledgerDir}/index.yaml`,
+        entryId: entry.id,
+        where: `${context.ledgerDir}/index.yaml (owners[].backup)`,
+        what: `Add backup: ${command.reviewedBy} under the owning role, or promote --online so GitHub proves the reviewer.`,
+        how: "ratchet ledger lint",
       }),
     ]);
   }
@@ -1311,6 +1428,57 @@ function runRetire(command: Extract<LedgerCommand, { kind: "ledger-retire" }>, c
     ]);
   }
 
+  const ownerHandle = context.analysis.index?.owners.find((owner) => owner.role === entry.owner)?.handle;
+  const backups = backupReviewers(context);
+  const reviewedBy = command.reviewedBy;
+  if (reviewedBy !== null) {
+    if (!HANDLE.test(reviewedBy)) {
+      return failureResult(commandName, 3, [
+        ledgerFailure("retire.reviewer_unverified", `--reviewed-by must be a GitHub handle (got ${reviewedBy})`, {
+          path: entryPath,
+          entryId: entry.id,
+          where: "--reviewed-by",
+          what: "Pass a human GitHub login registered as a backup in index.yaml.",
+          how: "gh api user --jq .login",
+        }),
+      ]);
+    }
+    const lower = reviewedBy.toLowerCase();
+    if (lower === by.toLowerCase() || lower === entry.created_by.toLowerCase() || (ownerHandle !== null && ownerHandle !== undefined && lower === ownerHandle.toLowerCase())) {
+      return failureResult(commandName, 4, [
+        ledgerFailure("retire.review_self", `reviewed_by ${reviewedBy} is the operator, the author, or the shard owner`, {
+          path: entryPath,
+          entryId: entry.id,
+          where: `${entryPath} (${entry.id})`,
+          what: "Name a second human who did not write, own, or run this retirement.",
+          how: "gh api user --jq .login",
+        }),
+      ]);
+    }
+    if (!backups.has(lower)) {
+      return failureResult(commandName, 4, [
+        ledgerFailure("retire.reviewer_unverified", `reviewer ${reviewedBy} is not registered in index.yaml owners[].backup`, {
+          path: `${context.ledgerDir}/index.yaml`,
+          entryId: entry.id,
+          where: `${context.ledgerDir}/index.yaml (owners[].backup)`,
+          what: `Add backup: ${reviewedBy} under the owning role, then rerun.`,
+          how: "ratchet ledger lint",
+        }),
+      ]);
+    }
+  }
+  if ((reason === "rejected" || reason === "duplicate") && reviewedBy === null) {
+    return failureResult(commandName, 2, [
+      ledgerFailure("retire.review_required", `reason ${reason} requires --reviewed-by`, {
+        path: entryPath,
+        entryId: entry.id,
+        where: "--reviewed-by (docs/cli.md §5.6)",
+        what: "Name a registered backup reviewer; rejection and deduplication need a second person.",
+        how: "ratchet ledger lint",
+      }),
+    ]);
+  }
+
   if (reason === "sunset") {
     const due = derivedSunsetAt(entry, context.settings.sunset_days);
     if (due !== "" && date < due) {
@@ -1373,6 +1541,7 @@ function runRetire(command: Extract<LedgerCommand, { kind: "ledger-retire" }>, c
       reason,
       at: `${date}T00:00:00Z`,
       by,
+      reviewed_by: reviewedBy,
       replaced_by: command.replacedBy,
       pr: command.pr,
       note: command.note,
@@ -1429,7 +1598,7 @@ function runRetire(command: Extract<LedgerCommand, { kind: "ledger-retire" }>, c
     writeOut(context.root, tombstonePath, tombstoneText);
     if (retiredRule !== null) writeOut(context.root, `${context.ledgerDir}/rules.yaml`, serializeRules(rulesDoc));
     if (retiredRule !== null) writeOut(context.root, `${context.ledgerDir}/guards.yaml`, serializeGuards(guardsDoc));
-    appendAudit(context, auditEvent(context, "retire", entry.id, by, `${reason}: ${command.note ?? command.replacedBy ?? "no note"}`, { state: entry.state }, { state: "retired", reason }));
+    appendAudit(context, auditEvent(context, "retire", entry.id, by, `${reason} reviewed_by ${reviewedBy ?? "none"}: ${command.note ?? command.replacedBy ?? "no note"}`, { state: entry.state }, { state: "retired", reason, reviewed_by: reviewedBy }));
   }
 
   const retiredGuards = guardsDoc.guards.filter((guard) => rule !== null && guard.rule_ids.includes(rule.id) && guard.status === "retired");

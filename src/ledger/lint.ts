@@ -381,6 +381,24 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
       if (!RETIRE_REASONS.includes(entry.retired.reason)) push("retire.incomplete", `${id}: invalid retire reason`);
       if (!isTimestamp(entry.retired.at)) push("retire.incomplete", `${id}: retired.at is not a timestamp`);
       if (!isHandle(entry.retired.by)) push("retire.incomplete", `${id}: retired.by is not a handle`);
+      if ((entry.retired.reason === "rejected" || entry.retired.reason === "duplicate") && entry.retired.reviewed_by === null) {
+        push("retire.review_required", `${id}: reason ${entry.retired.reason} has no reviewed_by`);
+      }
+      if (entry.retired.reviewed_by !== null) {
+        if (!isHandle(entry.retired.reviewed_by)) {
+          push("retire.incomplete", `${id}: retired.reviewed_by is not a handle`);
+        } else {
+          const ownerHandle = ctx.index?.owners.find((owner) => owner.role === entry.owner)?.handle;
+          const reviewer = entry.retired.reviewed_by.toLowerCase();
+          if (
+            reviewer === entry.retired.by.toLowerCase() ||
+            reviewer === entry.created_by.toLowerCase() ||
+            (ownerHandle !== undefined && reviewer === ownerHandle.toLowerCase())
+          ) {
+            push("retire.review_self", `${id}: reviewed_by is the operator, author, or shard owner`);
+          }
+        }
+      }
       if (entry.retired.pr !== null && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#\d+$/.test(entry.retired.pr)) {
         push("retire.incomplete", `${id}: retired.pr must be owner/repo#n`);
       }
