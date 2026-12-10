@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ratchet — exact-SHA release gates, a lessons ledger in git, and a scheduled tick</title>
+<meta name="description" content="Ratchet is an execution and verification plane for agent-written code: a release gate that accepts only an exact, tested commit; a lessons ledger with evidence; and a deterministic scheduled tick.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="index.html">Ratchet<span>.</span></a>
+    <nav>
+      <a href="#problem">Problem</a>
+      <a href="#install">Install</a>
+      <a href="#commands">Commands</a>
+      <a href="#how">How it works</a>
+      <a href="#compare">Compare</a>
+      <a href="#faq">FAQ</a>
+      <a href="zh.html" lang="zh-CN">中文</a>
+      <a class="gh" href="https://github.com/2982136527/ratchet">GitHub ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <p class="eyebrow">v0.1 alpha · MIT · no model in the loop</p>
+      <h1>Make the right thing happen without anyone remembering it.</h1>
+      <p class="lede">Ratchet is a release gate for exact commits, a lessons ledger that lives in git, and a scheduled review tick. It is for repositories where agents open most of the pull requests and nobody can remember which tree was actually tested.</p>
+      <div class="cta">
+        <a class="button" href="#install">Install in 30 seconds</a>
+        <a class="button ghost" href="https://github.com/2982136527/ratchet-example">See the example repo ↗</a>
+      </div>
+      <div class="status">
+        <span class="pill">exact SHA, not a branch</span>
+        <span class="pill">fail closed</span>
+        <span class="pill">0 runtime dependencies</span>
+        <span class="pill">0 LLM calls in the tick</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="problem">
+    <div class="wrap">
+      <h2>The expensive part is after the code is written.</h2>
+      <p class="sub">An agent can open a pull request in minutes. Proving that the exact commit was tested, remembering why a rule exists, and noticing the same class of bug three weeks later is the part that does not scale with throughput.</p>
+      <div class="grid-3">
+        <div class="card">
+          <span class="num">Failure 01</span>
+          <h3>A tag lands on an untested commit</h3>
+          <p>The green check belonged to a different tree, or to a run that was cancelled. The release goes out anyway. A later green commit is not evidence for the earlier SHA.</p>
+        </div>
+        <div class="card">
+          <span class="num">Failure 02</span>
+          <h3>The same bug is fixed twice</h3>
+          <p>Two pull requests close the same issue. Each one was reviewed and released on its own. Nobody notices the repetition because the lesson lives in someone's memory.</p>
+        </div>
+        <div class="card">
+          <span class="num">Failure 03</span>
+          <h3>The rule exists, but nobody can cite it</h3>
+          <p>A wiki entry without evidence cannot survive a new contributor, a new model, or a busy week. The rule gets re-litigated instead of applied.</p>
+        </div>
+      </div>
+      <div class="case">
+        <div>
+          <span class="case-label">Before Ratchet</span>
+          One issue → two “fix” pull requests → two releases forty seconds apart → a revert of the first fix. All of it green. None of it explained. This is the real history of the <a href="https://github.com/2982136527/ratchet-example">example repository</a>.
+        </div>
+        <div>
+          <span class="case-label">After Ratchet</span>
+          The same history becomes three candidate lessons with PR, check-run, and release evidence. A <a href="https://github.com/2982136527/ratchet-example/actions/runs/48647055683">release attempt on an untested SHA</a> exits 4 instead of shipping.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>30-second install</h2>
+      <p class="sub">v0.1 is not on npm yet. Build the single binary from source. The runtime has zero dependencies, and the whole CLI is one TypeScript entry point.</p>
+      <pre><code>git clone https://github.com/2982136527/ratchet.git
+cd ratchet
+bun install
+bun run build
+export PATH="$PWD/dist:$PATH"
+ratchet version   # 0.1.0</code></pre>
+      <p class="small muted">Requires Bun ≥ 1.4. In CI, use <code>oven-sh/setup-bun@v2</code> with <code>bun-version: 1.4.4</code>. The <a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.md">adoption guide</a> has the three workflow templates and the exact expected output for every step.</p>
+      <div class="note"><strong>Alpha honesty:</strong> there is no npm package, no Homebrew tap, and no prebuilt binary release yet. Build from source and pin the full commit SHA in your CI templates. The command surface may change before v1.0.</div>
+    </div>
+  </section>
+
+  <section id="commands">
+    <div class="wrap">
+      <h2>Three commands</h2>
+      <p class="sub">Everything else is a detail. Initialize the ledger, refuse a release, and review the merged work on a clock.</p>
+
+      <div class="cmd">
+        <h3><code>ratchet init</code></h3>
+        <p>Creates <code>ratchet.yaml</code> and the ledger skeleton. Idempotent: a second run skips every existing file.</p>
+        <pre><code>ratchet init --owner-handle you --shards release,verification,process
+
+Ratchet init · you/repo · preset=minimal
+PLAN
+  create ratchet.yaml
+  create docs/ledger/index.yaml
+  create docs/ledger/shards/release.yaml
+  ...
+Created 13 file(s), skipped 0.</code></pre>
+        <p class="small muted">v0.1 creates the ledger, not the workflows. Copy the three templates from <code>docs/adopt/workflows/</code>.</p>
+      </div>
+
+      <div class="cmd">
+        <h3><code>ratchet gate verify</code></h3>
+        <p>Answers one question: is this exact 40-character commit release-green? It requires a completed, successful push run on the default branch for that SHA. Missing evidence exits 5; a proven absence exits 4. It never guesses.</p>
+        <pre><code>ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.2.0
+
+release-green ok  you/repo@9f2c1ab...
+  ci         completed/success  push/main  https://github.com/...
+  ancestor   ok
+  tag v0.2.0 absent</code></pre>
+        <pre><code>release-green FAILED  you/repo@12ed886...
+  ci         MISSING  no workflow run exists for this SHA
+[ratchet:gate.not_green] no release-green ci run for 12ed886
+exit 4</code></pre>
+      </div>
+
+      <div class="cmd">
+        <h3><code>ratchet tick run</code></h3>
+        <p>Reads everything merged since a per-source watermark and writes candidate lessons plus a Markdown report. Four deterministic scanners: revert, repeat fix, red on main, fix release. Zero model calls.</p>
+        <pre><code>ratchet tick run --since 2026-11-20T00:00:00Z
+
+ratchet tick · you/repo · T-...
+window 2026-11-20T00:00:00Z → ...
+SOURCES
+  commits    ok    6 events
+  prs        ok    4 events
+  releases   ok    3 events
+FINDINGS 3 (3 new candidates)
+WROTE docs/ticks/T-....md</code></pre>
+        <p class="small muted">A tick that runs inside the per-source lag window (5–15 minutes) correctly finds nothing. Wait, then rerun; the watermark makes it idempotent.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>Three planes, one loop</h2>
+      <p class="sub">The memory lives in git, so it is reviewable and portable. The clock lives in CI, so it fires without anyone remembering. Judgment is a human or an agent, so the model can change without rewriting the rules.</p>
+      <div class="planes">
+        <div class="plane">
+          <span class="role">Memory</span>
+          <h3>git</h3>
+          <p class="items"><code>ratchet.yaml</code><br><code>docs/ledger/*.yaml</code><br>entries, evidence, watermarks, rules, guard tests</p>
+          <p>Every entry has a date, an owner, evidence, and a check. Promotion is a reviewed diff, not a strong opinion.</p>
+        </div>
+        <div class="plane">
+          <span class="role">Clock</span>
+          <h3>CI</h3>
+          <p class="items">required checks<br>release gate<br>scheduled tick</p>
+          <p>Runs without a person. A missing token or a cancelled run is never a pass; the gate fails closed.</p>
+        </div>
+        <div class="plane">
+          <span class="role">Judgment</span>
+          <h3>human or agent</h3>
+          <p class="items">read the diff<br>add evidence<br>propose a candidate</p>
+          <p>Can change the ledger only through a pull request. Cannot promote rules, edit workflows, or merge its own work.</p>
+        </div>
+      </div>
+      <p class="flow"><b>Evidence</b> flows from git to the gate. <b>Findings</b> flow from the tick to a candidate PR. <b>Rules</b> flow back only through a reviewed PR. If one plane stops, the other two stay auditable instead of silently passing.</p>
+      <div class="grid-3" style="margin-top:26px">
+        <div class="card">
+          <h3>Unknown is not empty</h3>
+          <p>If the token is missing or the API cannot be read, the command exits 5. It does not return an empty result that looks like “no problems”.</p>
+        </div>
+        <div class="card">
+          <h3>Cancelled is not green</h3>
+          <p>A cancelled, skipped, neutral, or timed-out run proves nothing about the tree. Only <code>completed / success</code> counts.</p>
+        </div>
+        <div class="card">
+          <h3>Later green is not evidence</h3>
+          <p>A green run on a newer commit does not cover an older SHA. The gate only accepts the exact commit you name.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <h2>How it compares</h2>
+      <p class="sub">Ratchet does not replace CI, code review, or an issue tracker. It connects them to a rule that cannot be argued with at release time.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Ratchet v0.1</th>
+              <th>GitHub required checks</th>
+              <th>Review bot<br>(CodeRabbit-class)</th>
+              <th>Issue tracker<br>(Jira-class)</th>
+              <th>magpie-style<br>LESSONS.md</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>What it proves</strong></td>
+              <td>An exact commit was tested, the reviewed head matches, and the tag target is verified.</td>
+              <td>A workflow passed on a PR.</td>
+              <td>A model or rule set commented on a diff.</td>
+              <td>The state of a piece of work.</td>
+              <td>A lesson was written down and reviewed.</td>
+            </tr>
+            <tr>
+              <td><strong>Source of truth</strong></td>
+              <td>git: <code>ratchet.yaml</code> + YAML ledger</td>
+              <td>Platform settings</td>
+              <td>Vendor database</td>
+              <td>Vendor database</td>
+              <td>A Markdown file in git</td>
+            </tr>
+            <tr>
+              <td><strong>Blocks a release</strong></td>
+              <td class="yes">Yes, by exact SHA, fail closed</td>
+              <td>Merge only; a tag can still point anywhere</td>
+              <td class="no">No</td>
+              <td class="no">No</td>
+              <td class="no">No; it is documentation</td>
+            </tr>
+            <tr>
+              <td><strong>Learns from incidents</strong></td>
+              <td class="yes">Evidence, dates, promotion threshold, guard check</td>
+              <td class="no">No</td>
+              <td>Weakly, as comments</td>
+              <td class="no">No</td>
+              <td class="yes">Yes, in prose</td>
+            </tr>
+            <tr>
+              <td><strong>Promotion gate</strong></td>
+              <td>3 independent dates or 1 S1 + a named second reviewer + a check</td>
+              <td>Not applicable</td>
+              <td>Not applicable</td>
+              <td>Not applicable</td>
+              <td>Author/editor judgment; repeat counts in prose</td>
+            </tr>
+            <tr>
+              <td><strong>Model in the loop</strong></td>
+              <td class="yes">No in v0.1; the tick is deterministic</td>
+              <td class="yes">No</td>
+              <td class="no">Yes</td>
+              <td class="yes">No</td>
+              <td>Depends on the harness</td>
+            </tr>
+            <tr>
+              <td><strong>Survives a tool swap</strong></td>
+              <td class="yes">Yes: files + a CLI</td>
+              <td>Tied to GitHub</td>
+              <td>Tied to the bot</td>
+              <td>Tied to the vendor</td>
+              <td class="yes">Yes</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted">The magpie column is based on <code>yetone/magpie</code> at main <code>1cc1b40a</code> (2026-12-11): a 2,314-line <code>LESSONS.md</code> with a <code>reviewed-through</code> watermark and a three-date promotion rule. It is a strong single-author practice; Ratchet makes the same lineage machine-checkable.</p>
+
+      <h3 style="margin-top:34px">What Ratchet does not do</h3>
+      <ul class="list">
+        <li><strong>It does not review code.</strong> No diff comments, no style checks, no “this function is too long”. Use a review bot or a human for that.</li>
+        <li><strong>It does not manage work.</strong> The ledger rejects assignees, due dates, priorities, and comment threads by design. Use your issue tracker.</li>
+        <li><strong>It does not run your tests.</strong> It reads the CI runs your repository already produced. It is not a CI system.</li>
+        <li><strong>It does not auto-fix or auto-merge.</strong> The tick can open a candidate PR; a human decides what is promoted and what ships.</li>
+        <li><strong>It has no hosted dashboard.</strong> v0.1 is a CLI plus files in git. There is no SaaS, no database, and no account.</li>
+        <li><strong>It is GitHub Actions only.</strong> GitLab, Bitbucket, Jenkins, and GitHub Enterprise are not supported in v0.1.</li>
+        <li><strong>A green gate is not a good product.</strong> It proves the exact tree passed the workflows you named. It cannot prove the design is right.</li>
+      </ul>
+      <p class="small"><a href="https://github.com/2982136527/ratchet/blob/main/docs/comparison.md">Markdown version of this comparison →</a></p>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>FAQ</h2>
+
+      <details>
+        <summary>How is this different from CI?</summary>
+        <p>CI answers “did this workflow pass?” Ratchet answers “is this exact commit allowed to become a release?” It consumes your existing CI evidence, requires the commit to be an ancestor of the default branch, and refuses when the evidence is missing. It does not replace your tests and it does not run them twice.</p>
+      </details>
+
+      <details>
+        <summary>Do I have to change my workflow?</summary>
+        <p>You keep your existing CI. You add three workflow files: <code>ratchet-gate.yml</code> (release verification), <code>ratchet-reviewed-head.yml</code> (the PR head is the one that was reviewed), and <code>ratchet-tick.yml</code> (the scheduled review). In v0.1 those are templates you copy; <code>ratchet init</code> creates the ledger, not the workflows. Your test workflow only needs to exist and to have a stable name.</p>
+      </details>
+
+      <details>
+        <summary>Will a model change my code?</summary>
+        <p>No. The v0.1 tick makes zero model calls: S1–S4 are deterministic scanners over commits, pull requests, issues, check runs, and releases. No Ratchet command edits source code, promotes a rule, or merges a pull request. The judgment plane can be a model, but it can only open a PR with evidence; the gate and the ledger stay mechanical.</p>
+      </details>
+
+      <details>
+        <summary>What happens when GitHub is down or the token is missing?</summary>
+        <p>The command exits 5 and prints the four-part fix instruction. It never treats unavailable evidence as a pass. A release gate that guesses is worse than no gate.</p>
+      </details>
+
+      <details>
+        <summary>Does it work on private repositories?</summary>
+        <p>Yes, with a token that can read actions, checks, issues, and pull requests. The CLI talks to the GitHub API directly; the ledger is written to your working tree. Nothing is uploaded to a Ratchet service because there is no Ratchet service.</p>
+      </details>
+
+      <details>
+        <summary>Is it free?</summary>
+        <p>MIT license. No paid service, no hosted database. On public repositories, GitHub Actions minutes are free within GitHub's limits. The binary has zero runtime dependencies.</p>
+      </details>
+
+      <details>
+        <summary>Where do I start?</summary>
+        <p>Read the <a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.md">four-step adoption guide</a>, then look at the <a href="https://github.com/2982136527/ratchet-example">example repository</a> to see the ledger, the tick report, and a real failed release gate.</p>
+      </details>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Status</h2>
+      <p class="sub">v0.1 is implemented: exact-SHA <code>gate verify</code>, the YAML ledger with hard budgets, deterministic <code>tick run</code> (S1–S4), and <code>audit</code>. This page describes what exists, not what is planned.</p>
+      <ul class="list">
+        <li><strong>Known v0.1 defect:</strong> the fix-release scanner (S4) builds a class key from release tags; semver tags contain dots, the ledger rejects them, and the tick writes nothing. Disable S4 or add the hotfix entry by hand until the fix lands.</li>
+        <li><strong>Alpha gaps:</strong> no npm package; <code>init</code> does not generate workflows yet; no merge queue; no GitHub Enterprise; no desktop client.</li>
+        <li><strong>v0.2:</strong> guard tests with red proofs, merge-queue integration, and crew mode (several agents, one ledger, actor attribution).</li>
+        <li><strong>Not a promise:</strong> the command surface may change before v1.0. The ledger schema has a version and unknown keys are rejected on purpose.</li>
+      </ul>
+      <p class="small"><a href="https://github.com/2982136527/ratchet/blob/main/README.md">README</a> · <a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.md">Adoption guide</a> · <a href="https://github.com/2982136527/ratchet/blob/main/docs/gates.md">Gates</a> · <a href="https://github.com/2982136527/ratchet-example">Example repository</a></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><strong>Ratchet</strong> — process-native guardrails for agent-written code.</p>
+    <p>MIT · TypeScript + Bun · zero runtime dependencies · v0.1 alpha</p>
+    <p>This page is static HTML and CSS. No build step, no tracking, no JavaScript.</p>
+  </div>
+</footer>
+</body>
+</html>
