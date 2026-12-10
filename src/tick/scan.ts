@@ -300,7 +300,7 @@ function issueClaims(issue: IssueEvent, needles: string[]): boolean {
 }
 
 export function scanRedOnMain(input: ScannerInput): Finding[] {
-  const reds: Array<{
+  const entries: Array<{
     name: string;
     signature: string;
     at: string;
@@ -328,7 +328,7 @@ export function scanRedOnMain(input: ScannerInput): Finding[] {
     const onMain = run.branch === input.defaultBranch;
     const pull = onMain ? null : (mergedByHead.get(run.sha.toLowerCase()) ?? mergedByBranch.get(run.branch) ?? null);
     if (!onMain && pull === null) continue;
-    reds.push({
+    entries.push({
       name: run.name,
       signature: redSignature(run),
       at: run.at,
@@ -349,7 +349,7 @@ export function scanRedOnMain(input: ScannerInput): Finding[] {
     const onMain = check.branch === input.defaultBranch;
     const pull = onMain ? null : (mergedByHead.get(check.sha.toLowerCase()) ?? null);
     if (!onMain && pull === null) continue;
-    reds.push({
+    entries.push({
       name: check.name,
       signature: redSignature(check),
       at: check.at,
@@ -364,97 +364,160 @@ export function scanRedOnMain(input: ScannerInput): Finding[] {
     });
   }
 
-  const byUrl = new Map<string, (typeof reds)[number]>();
-  for (const red of reds) {
-    const url = red.url.replace(/\/job\/\d+$/, "");
+  const byUrl = new Map<string, (typeof entries)[number]>();
+  for (const entry of entries) {
+    const url = entry.url.replace(/\/job\/\d+$/, "");
     const existing = byUrl.get(url);
-    if (existing === undefined || (existing.source === "run" && red.source === "check")) byUrl.set(url, red);
+    if (existing === undefined || (existing.source === "run" && entry.source === "check")) byUrl.set(url, entry);
   }
 
-  const groups = new Map<string, Array<(typeof reds)[number]>>();
-  for (const red of byUrl.values()) {
-    const key = `red-${slug(red.name)}-${slug(red.signature)}`.slice(0, 64);
-    const list = groups.get(key) ?? [];
-    list.push(red);
-    groups.set(key, list);
-  }
+  const hasLaterSuccess = (entry: (typeof entries)[number]): boolean => {
+    const at = timeOf(entry.at);
+    const succeeded = (items: Array<{ name: string; sha: string; conclusion: string; at: string }>): boolean =>
+      items.some(
+        (item) =>
+          item.name === entry.name &&
+          item.sha.toLowerCase() === entry.sha.toLowerCase() &&
+          item.conclusion === "success" &&
+          timeOf(item.at) > at,
+      );
+    return succeeded(input.runs) || succeeded(input.checks);
+  };
 
   const lastGreenBefore = (name: string, before: number): number | null => {
     let latest: number | null = null;
-    for (const run of input.runs) {
-      if (run.name !== name || run.conclusion !== "success") continue;
-      const time = timeOf(run.at);
-      if (!Number.isFinite(time) || time >= before) continue;
+    const consider = (item: { name: string; conclusion: string; at: string }): void => {
+      if (item.name !== name || item.conclusion !== "success") return;
+      const time = timeOf(item.at);
+      if (!Number.isFinite(time) || time >= before) return;
       if (latest === null || time > latest) latest = time;
-    }
-    for (const check of input.checks) {
-      if (check.name !== name || check.conclusion !== "success") continue;
-      const time = timeOf(check.at);
-      if (!Number.isFinite(time) || time >= before) continue;
-      if (latest === null || time > latest) latest = time;
-    }
+    };
+    for (const run of input.runs) consider(run);
+    for (const check of input.checks) consider(check);
     return latest;
   };
 
-  const findings: Finding[] = [];
-  for (const [key, list] of groups) {
-    const sorted = list.slice().sort((left, right) => timeOf(left.at) - timeOf(right.at));
-    const first = sorted[0];
-    if (first === undefined) continue;
-    const claimed = input.issuesReadable
-      ? input.issues.some((issue) =>
-          issueClaims(issue, sorted.flatMap((red) => [red.url, red.sha, red.name])),
-        )
-      : true;
-    if (claimed) continue;
+  const emit = (kind: "red" | "unverified", list: Array<(typeof entries)[number]>): Finding[] => {
+    const groups = new Map<string, Array<(typeof entries)[number]>>();
+    for (const entry of list) {
+      const key =
+        kind === "red"
+          ? `red-${slug(entry.name)}-${slug(entry.signature)}`.slice(0, 64)
+          : `unverified-${slug(entry.name)}-${slug(entry.signature)}`.slice(0, 64);
+      const group = groups.get(key) ?? [];
+      group.push(entry);
+      groups.set(key, group);
+    }
 
-    const onMain = sorted.some((red) => red.onMain);
-    const firstRed = timeOf(first.at);
-    const ageHours = Math.max(0, (input.window.to - firstRed) / HOUR_MS);
-    const severity: Severity = onMain ? (ageHours > 24 ? "S1" : "S2") : "S3";
-    const pulls = [...new Set(sorted.map((red) => red.pull?.number).filter((value): value is number => typeof value === "number"))].sort(
-      (left, right) => left - right,
-    );
-    const where = onMain
-      ? input.defaultBranch
-      : pulls.length > 0
-        ? `merged PR${pulls.length === 1 ? "" : "s"} ${pulls.map((number) => `#${number}`).join(", ")}`
-        : `branch ${first.branch}`;
-    const evidence: FindingEvidence[] = [];
-    for (const red of sorted.slice(-3)) {
-      const note = red.onMain ? `red on ${input.defaultBranch}` : `failed on PR #${red.pull?.number ?? "?"} head`;
-      const runUrl = red.url.replace(/\/job\/\d+$/, "");
-      const runId = /\/actions\/runs\/(\d+)/.exec(runUrl)?.[1] ?? red.id;
-      evidence.push({ type: "check_run", repo: "", run_id: runId, url: runUrl, observed_at: red.at, note });
+    const findings: Finding[] = [];
+    for (const [key, group] of groups) {
+      const sorted = group.slice().sort((left, right) => timeOf(left.at) - timeOf(right.at));
+      const first = sorted[0];
+      if (first === undefined) continue;
+      const claimed = input.issuesReadable
+        ? input.issues.some((issue) =>
+            issueClaims(issue, sorted.flatMap((entry) => [entry.url, entry.sha, entry.name])),
+          )
+        : true;
+      if (claimed) continue;
+
+      const onMain = sorted.some((entry) => entry.onMain);
+      const firstAt = timeOf(first.at);
+      const ageHours = Math.max(0, (input.window.to - firstAt) / HOUR_MS);
+      const severity: Severity = kind === "unverified" ? "S3" : onMain ? (ageHours > 24 ? "S1" : "S2") : "S3";
+      const pulls = [
+        ...new Set(sorted.map((entry) => entry.pull?.number).filter((value): value is number => typeof value === "number")),
+      ].sort((left, right) => left - right);
+      const where = onMain
+        ? input.defaultBranch
+        : pulls.length > 0
+          ? `merged PR${pulls.length === 1 ? "" : "s"} ${pulls.map((number) => `#${number}`).join(", ")}`
+          : `branch ${first.branch}`;
+      const evidence: FindingEvidence[] = [];
+      for (const entry of sorted.slice(-3)) {
+        const note =
+          kind === "unverified"
+            ? `cancelled without a later green run on ${entry.sha.slice(0, 12)}`
+            : entry.onMain
+              ? `red on ${input.defaultBranch}`
+              : `failed on PR #${entry.pull?.number ?? "?"} head`;
+        const runUrl = entry.url.replace(/\/job\/\d+$/, "");
+        const runId = /\/actions\/runs\/(\d+)/.exec(runUrl)?.[1] ?? entry.id;
+        evidence.push({ type: "check_run", repo: "", run_id: runId, url: runUrl, observed_at: entry.at, note });
+      }
+      for (const number of pulls.slice(-3).reverse()) {
+        const merged = sorted.find((entry) => entry.pull?.number === number)?.pull;
+        if (merged) {
+          evidence.push(
+            pullEvidence(
+              merged,
+              kind === "unverified" ? "PR merged without a verified run" : "PR merged despite the failed check",
+            ),
+          );
+        }
+      }
+
+      if (kind === "unverified") {
+        findings.push(
+          finish(
+            input.repo,
+            "S3",
+            key,
+            severity,
+            `${first.name} was cancelled on ${where} (${first.signature}) and no later run on ${first.sha.slice(0, 12)} succeeded; that tree was never verified.`,
+            `A cancelled run is not green and not red: it proves nothing about the tree. No later green run on the same SHA means the merged tree shipped without a completed check, so reviewers and the release gate cannot claim it passed.`,
+            evidence,
+            {
+              dedup_key: `unverified:${first.name}:${first.signature}`,
+              kind: "unverified",
+              check: first.name,
+              signature: first.signature,
+              sha: first.sha,
+              on_main: onMain,
+              first_cancelled_at: first.at,
+              last_green_at: null,
+              pull_numbers: pulls,
+              runs: sorted.map((entry) => ({ id: entry.id, url: entry.url, conclusion: entry.conclusion, branch: entry.branch })),
+            },
+          ),
+        );
+        continue;
+      }
+
+      const lastGreen = lastGreenBefore(first.name, firstAt);
+      findings.push(
+        finish(
+          input.repo,
+          "S3",
+          key,
+          severity,
+          `${first.name} failed ${sorted.length} time${sorted.length === 1 ? "" : "s"} on ${where} (${first.signature}); no issue owns the red.`,
+          `${sorted.length} ${first.conclusion} run${sorted.length === 1 ? "" : "s"} with no issue means nobody is accountable for the fix; red on ${input.defaultBranch} blocks releases, and red on a merged PR means the required check was repaired by rerunning rather than by changing the code.`,
+          evidence,
+          {
+            dedup_key: `red:${first.name}:${first.signature}`,
+            kind: "red",
+            check: first.name,
+            signature: first.signature,
+            on_main: onMain,
+            first_red_at: first.at,
+            last_green_at: lastGreen === null ? null : new Date(lastGreen).toISOString(),
+            pull_numbers: pulls,
+            runs: sorted.map((entry) => ({ id: entry.id, url: entry.url, conclusion: entry.conclusion, branch: entry.branch })),
+          },
+        ),
+      );
     }
-    for (const number of pulls.slice(-3).reverse()) {
-      const merged = sorted.find((red) => red.pull?.number === number)?.pull;
-      if (merged) evidence.push(pullEvidence(merged, "PR merged despite the failed check"));
-    }
-    const lastGreen = lastGreenBefore(first.name, firstRed);
-    findings.push(
-      finish(
-        input.repo,
-        "S3",
-        key,
-        severity,
-        `${first.name} failed ${sorted.length} time${sorted.length === 1 ? "" : "s"} on ${where} (${first.signature}); no issue owns the red.`,
-        `${sorted.length} ${first.conclusion} run${sorted.length === 1 ? "" : "s"} with no issue means nobody is accountable for the fix; red on ${input.defaultBranch} blocks releases, and red on a merged PR means the required check was repaired by rerunning rather than by changing the code.`,
-        evidence,
-        {
-          dedup_key: `red:${first.name}:${first.signature}`,
-          check: first.name,
-          signature: first.signature,
-          on_main: onMain,
-          first_red_at: first.at,
-          last_green_at: lastGreen === null ? null : new Date(lastGreen).toISOString(),
-          pull_numbers: pulls,
-          runs: sorted.map((red) => ({ id: red.id, url: red.url, conclusion: red.conclusion, branch: red.branch })),
-        },
-      ),
-    );
-  }
-  return findings;
+    return findings;
+  };
+
+  const red = [...byUrl.values()].filter((entry) => entry.conclusion !== "cancelled");
+  const unverified = [...byUrl.values()].filter(
+    (entry) => entry.conclusion === "cancelled" && !hasLaterSuccess(entry),
+  );
+  return [...emit("red", red), ...emit("unverified", unverified)].sort((left, right) =>
+    left.class_key.localeCompare(right.class_key),
+  );
 }
 
 const FIX_MESSAGE = /\b(fix|revert|hotfix|regression)\b/i;

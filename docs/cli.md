@@ -792,7 +792,7 @@ docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
 | --- | --- | --- | --- |
 | S1 revert | 窗口内 merged PR 标题以 `Revert "` 开头，或 body 含 `This reverts commit <sha>`；或 commit 匹配 `^revert:` | `revert:<original_sha>` | 用户可见/发布回滚 = S1，否则 S2 |
 | S2 同一 issue 多次修复 | 对窗口内被触碰的 issue，回看 `tick.repeat_window_days`（默认 30 天）的 closing PR 数 ≥2（`Fixes/Closes/Resolves #N` 或 timeline cross-reference）；证据可早于窗口 | `repeat:<repo>:<issue>` | 2 次 = S2；3 次/7 天 = S1 |
-| S3 red-on-main | 默认分支上 required check 的 `failure`/`timed_out`，按 check 名 + 错误签名分组；签名 = `output.title`，为空则取 `output.summary` 前 80 字符，仍为空则用 conclusion。记录 first-red/last-green | `red:<check>:<signature>` | >24h 或阻塞发布 = S1，否则 S2 |
+| S3 red-on-main | 默认分支上 required check 的 `failure`/`timed_out`，按 check 名 + 错误签名分组；签名 = `output.title`，为空则取 `output.summary` 前 80 字符，仍为空则用 conclusion。记录 first-red/last-green。`cancelled` **不算红**：单独归为 unverified，仅当同一 SHA 之后没有成功运行才产候选，消息写明「被取消、没有后续绿跑，这棵树没被验证过」 | red：`red:<check>:<signature>`；unverified：`unverified:<check>:<signature>` | red ∈ {S1,S2}；unverified = S3 |
 | S4 发布后 fix release | 相邻 release 间隔 < `hotfix_window_hours`，且 R+1 与 R 至少改同一文件，且（commit 匹配 `fix|revert|hotfix|regression` 或关联 issue 带 `bug` 标签） | `hotfix:<R>:<R+1>` | 用户可见回归 = S1，否则 S2 |
 
 v0.1 **不做 S5**（review 漏掉的验证）：它需要判断，噪声最高；等 S1–S4 的误报率 <20% 后再评估。

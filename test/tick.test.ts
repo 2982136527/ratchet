@@ -245,10 +245,45 @@ describe("S3 red-on-main", () => {
     expect(finding[0]?.detail.on_main).toBe(true);
   });
 
-  test("a cancelled run counts as red", () => {
+  test("a cancelled run with no later green on the same SHA is unverified, not red", () => {
     const finding = scanRedOnMain(input({ runs: [run({ conclusion: "cancelled" })] }));
     expect(finding).toHaveLength(1);
-    expect(finding[0]?.detail.runs).toEqual([expect.objectContaining({ conclusion: "cancelled" })]);
+    expect(finding[0]?.class_key.startsWith("unverified-ci-")).toBe(true);
+    expect(finding[0]?.statement).toContain("never verified");
+    expect(finding[0]?.severity).toBe("S3");
+    expect(finding[0]?.detail.kind).toBe("unverified");
+  });
+
+  test("a cancelled run followed by a green run on the same SHA produces no candidate", () => {
+    const finding = scanRedOnMain(
+      input({
+        runs: [
+          run({ id: "200", conclusion: "cancelled", at: "2026-12-09T00:00:00Z" }),
+          run({ id: "201", conclusion: "success", at: "2026-12-09T00:10:00Z" }),
+        ],
+      }),
+    );
+    expect(finding).toHaveLength(0);
+  });
+
+  test("a cancelled run followed by a green run on a different SHA is still unverified", () => {
+    const finding = scanRedOnMain(
+      input({
+        runs: [
+          run({ id: "200", conclusion: "cancelled", sha: SHA_A, at: "2026-12-09T00:00:00Z" }),
+          run({ id: "201", conclusion: "success", sha: SHA_B, at: "2026-12-09T00:10:00Z" }),
+        ],
+      }),
+    );
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.class_key.startsWith("unverified-")).toBe(true);
+  });
+
+  test("a failure is red, not unverified", () => {
+    const finding = scanRedOnMain(input({ runs: [run({ conclusion: "failure" })] }));
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.class_key.startsWith("red-")).toBe(true);
+    expect(finding[0]?.detail.kind).toBe("red");
   });
 
   test("an issue that names the run claims the red and suppresses the candidate", () => {
