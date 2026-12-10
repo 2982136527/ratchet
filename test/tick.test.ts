@@ -14,7 +14,8 @@ import type {
   ScannerInput,
 } from "../src/tick/model";
 import { classifyPulls, scanFixReleases, scanRedOnMain, scanRepeatFixes, scanReverts } from "../src/tick/scan";
-import { applyProposals, planProposals } from "../src/tick/plan";
+import { applyProposals, applyProposalsIsolated, planProposals } from "../src/tick/plan";
+import { violation } from "../src/ledger/messages";
 import { runTick } from "../src/tick/run";
 import { TickApiError, type TickReader } from "../src/tick/github";
 
@@ -123,6 +124,7 @@ describe("S1 revert", () => {
     expect(finding).toHaveLength(1);
     expect(finding[0]?.class_key).toBe(`revert-${SHA_A}`);
     expect(finding[0]?.severity).toBe("S2");
+    expect(finding[0]?.why).toMatch(/\d/);
     expect(finding[0]?.evidence.some((item) => item.type === "pr" && item.number === 9)).toBe(true);
   });
 
@@ -345,7 +347,8 @@ describe("S4 fix release", () => {
       }),
     );
     expect(finding).toHaveLength(1);
-    expect(finding[0]?.class_key).toBe("hotfix-v1.0.0-v1.0.1");
+    expect(finding[0]?.class_key).toBe("hotfix-v1-0-0-v1-0-1");
+    expect(finding[0]?.class_key).toMatch(/^[a-z][a-z0-9-]{2,63}$/);
     expect(finding[0]?.severity).toBe("S2");
   });
 
@@ -468,6 +471,21 @@ describe("tick idempotency", () => {
     };
   }
 
+  function setSessionBudget(root: string, lines: number): void {
+    const config = defaultConfig("acme/app");
+    config.ledger.budget.session_max_lines = lines;
+    writeFileSync(join(root, "ratchet.yaml"), serializeConfig(config));
+  }
+
+  function revertReader(): TickReader {
+    return {
+      ...fakeReader(),
+      pulls: async () => [
+        pull({ number: 9, title: 'Revert "add queue"', body: `This reverts commit ${SHA_A}.` }),
+      ],
+    };
+  }
+
   test("an unreadable source marks the run partial, names the source, and suppresses dependent signals", async () => {
     const root = skeleton();
     const now = new Date("2026-12-10T01:00:00Z");
@@ -568,6 +586,60 @@ describe("tick idempotency", () => {
     expect(second.exitCode).toBe(0);
     expect(first.data.stats).toMatchObject({ merged_prs: 1, findings: 1, new_candidates: 1 });
   });
+
+  test("a rejected candidate is skipped while the rest are written", async () => {
+    const root = skeleton();
+    setSessionBudget(root, 60);
+    const result = await runTick({
+      root,
+      since: "2026-12-01T00:00:00Z",
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs", "issues", "releases", "checks"],
+      dryRun: false,
+      strict: false,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: false,
+      now: new Date("2026-12-10T01:00:00Z"),
+      reader: revertReader(),
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.data.stats).toMatchObject({ findings: 2, new_candidates: 2, skipped_candidates: 1 });
+    const skipped = result.data.skipped as Array<{ class_key: string; violations: Array<{ code: string }> }>;
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0]?.violations.length).toBeGreaterThan(0);
+    const release = readFileSync(join(root, "docs/ledger/shards/release.yaml"), "utf8");
+    const verification = readFileSync(join(root, "docs/ledger/shards/verification.yaml"), "utf8");
+    expect(release).toContain("entries: []");
+    expect(verification).toContain("L-verification-0001");
+    expect(skipped[0]?.class_key).toContain("revert-");
+    expect(skipped[0]?.violations[0]?.code).toBe("evidence.url_mismatch");
+    const markdown = readFileSync(join(root, "docs/ticks", `${String(result.data.tick_id)}.md`), "utf8");
+    expect(markdown).toContain("Skipped candidates");
+    expect(markdown).toContain(skipped[0]!.class_key);
+  });
+
+  test("when every candidate fails validation the tick writes nothing and exits 4", async () => {
+    const root = skeleton();
+    setSessionBudget(root, 40);
+    const beforeRelease = readFileSync(join(root, "docs/ledger/shards/release.yaml"), "utf8");
+    const result = await runTick({
+      root,
+      since: "2026-12-01T00:00:00Z",
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs", "issues", "releases", "checks"],
+      dryRun: false,
+      strict: false,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: false,
+      now: new Date("2026-12-10T01:00:00Z"),
+      reader: revertReader(),
+    });
+    expect(result.exitCode).toBe(4);
+    expect(result.summary).toContain("all 2 candidates failed validation");
+    expect(readFileSync(join(root, "docs/ledger/shards/release.yaml"), "utf8")).toBe(beforeRelease);
+  });
 });
 
 describe("proposal planning", () => {
@@ -609,5 +681,90 @@ describe("proposal planning", () => {
     expect(entry?.state).toBe("candidate");
     expect(entry?.created_by).toBe("alice");
     expect(applied.events[0]?.action).toBe("add");
+  });
+});
+
+describe("candidate isolation", () => {
+  test("a rejected proposal is skipped while the others are kept", () => {
+    const s1 = scanReverts(
+      input({ pulls: [pull({ number: 9, title: 'Revert "add queue"', body: `This reverts commit ${SHA_A}.` })] }),
+    );
+    const s3 = scanRedOnMain(input({ runs: [run()] }));
+    const proposals = planProposals([...s1, ...s3], [], new Set(), "T-acme_app-20261210T0000Z", {
+      min_distinct_dates: 3,
+      allow_s1_single_event: true,
+    });
+    const docs = new Map([
+      ["release", { schema_version: 1 as const, shard: "release", updated_at: "", entries: [] }],
+      ["verification", { schema_version: 1 as const, shard: "verification", updated_at: "", entries: [] }],
+    ]);
+    const shards = [
+      { name: "release", owner: "role:release-owner", handle: "alice" },
+      { name: "verification", owner: "role:verification-owner", handle: "alice" },
+    ];
+    const isolated = applyProposalsIsolated(
+      proposals,
+      docs,
+      shards,
+      new Set(),
+      "T-acme_app-20261210T0000Z",
+      "2026-12-10T00:00:00Z",
+      defaultConfig("acme/app").ledger.budget,
+      (candidate) =>
+        (candidate.shardDocs.get("release")?.entries.length ?? 0) > 0
+          ? [
+              violation("schema.invalid", "release candidate rejected", {
+                path: "docs/ledger/shards/release.yaml",
+                entryId: "L-release-0001",
+              }),
+            ]
+          : [],
+    );
+    expect(isolated.skipped).toHaveLength(1);
+    expect(isolated.skipped[0]?.proposal.finding.class_key).toBe(s1[0]?.class_key);
+    expect(isolated.skipped[0]?.entry_id).toBe("L-release-0001");
+    expect(isolated.result.shardDocs.get("release")?.entries).toHaveLength(0);
+    expect(isolated.result.shardDocs.get("verification")?.entries).toHaveLength(1);
+    expect(isolated.result.events.map((event) => event.action)).toEqual(["add"]);
+  });
+
+  test("kept proposals share one audit sequence without duplicate ids", () => {
+    const findings = scanRedOnMain(
+      input({
+        runs: [
+          run(),
+          run({
+            id: "101",
+            name: "release",
+            sha: SHA_B,
+            url: "https://github.com/acme/app/actions/runs/101",
+          }),
+        ],
+      }),
+    );
+    expect(findings).toHaveLength(2);
+    const proposals = planProposals(findings, [], new Set(), "T-acme_app-20261210T0000Z", {
+      min_distinct_dates: 3,
+      allow_s1_single_event: true,
+    });
+    const docs = new Map([
+      ["verification", { schema_version: 1 as const, shard: "verification", updated_at: "", entries: [] }],
+    ]);
+    const isolated = applyProposalsIsolated(
+      proposals,
+      docs,
+      [{ name: "verification", owner: "role:verification-owner", handle: "alice" }],
+      new Set(),
+      "T-acme_app-20261210T0000Z",
+      "2026-12-10T00:00:00Z",
+      defaultConfig("acme/app").ledger.budget,
+      () => [],
+    );
+    expect(isolated.skipped).toHaveLength(0);
+    const ids = isolated.result.events.map((event) => event.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    expect(ids.every((id) => id.endsWith("-01") || id.endsWith("-02"))).toBe(true);
+    expect(isolated.result.shardDocs.get("verification")?.entries).toHaveLength(2);
   });
 });

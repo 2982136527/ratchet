@@ -159,6 +159,7 @@ export interface TickReport {
     new_candidates: number;
     updated_entries: number;
     promotions_proposed: number;
+    skipped_candidates: number;
     api_calls: number;
   };
   coverage: number;
@@ -171,6 +172,13 @@ export interface TickReport {
     proposal: "new_candidate" | "add_evidence" | "verify_open" | "propose_promotion" | "none";
     evidence: FindingEvidence[];
     proposed_promotion: { scope: string[] } | null;
+  }>;
+  skipped: Array<{
+    signal: TickSignal;
+    class_key: string;
+    entry_id: string | null;
+    proposal: "new_candidate" | "add_evidence" | "verify_open" | "propose_promotion" | "none";
+    violations: Array<{ code: string; message: string }>;
   }>;
   errors: Array<{ source: string; code: string; message: string; retryable: boolean }>;
   cost: { model: null; tokens_in: 0; tokens_out: 0; usd: 0; api_calls: number };

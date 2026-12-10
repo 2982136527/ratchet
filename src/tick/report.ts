@@ -51,7 +51,8 @@ export function renderTickMarkdown(input: RenderInput): string {
   const lines: string[] = [];
   lines.push(`# tick ${report.tick_id}`);
   lines.push("");
-  lines.push(`repo: ${report.repo} · status: **${report.status}**${input.dryRun ? " · dry run" : ""}`);
+  const skippedLabel = report.skipped.length > 0 ? ` · ${report.skipped.length} candidate${report.skipped.length === 1 ? "" : "s"} skipped` : "";
+  lines.push(`repo: ${report.repo} · status: **${report.status}**${skippedLabel}${input.dryRun ? " · dry run" : ""}`);
   lines.push("");
 
   lines.push("## 1. Window and watermarks");
@@ -112,6 +113,7 @@ export function renderTickMarkdown(input: RenderInput): string {
 
   lines.push("## 4. Candidates");
   lines.push("");
+  const skippedKeys = new Set(report.skipped.map((item) => item.class_key));
   const groups: Array<[string, string]> = [
     ["new_candidate", "New candidates"],
     ["add_evidence", "Evidence appended"],
@@ -120,12 +122,25 @@ export function renderTickMarkdown(input: RenderInput): string {
     ["none", "No change"],
   ];
   for (const [action, title] of groups) {
-    const group = proposals.filter((item) => item.proposal.action === action);
+    const group = proposals.filter(
+      (item) => item.proposal.action === action && !skippedKeys.has(item.proposal.finding.class_key),
+    );
     if (group.length === 0) continue;
     lines.push(`**${title}**`);
     lines.push("");
     for (const item of group) {
       lines.push(`- \`${item.proposal.finding.class_key}\`${item.proposal.entry_id ? ` → ${item.proposal.entry_id}` : ""}`);
+    }
+    lines.push("");
+  }
+
+  if (report.skipped.length > 0) {
+    lines.push("**Skipped candidates (validation failed; the rest were written)**");
+    lines.push("");
+    for (const item of report.skipped) {
+      const target = item.entry_id ? `, would be ${item.entry_id}` : "";
+      const reasons = item.violations.map((violation) => `\`${violation.code}\` ${violation.message}`).join("; ");
+      lines.push(`- \`${item.class_key}\` (${item.signal}, ${proposalLabel(item.proposal)}${target}): ${reasons}`);
     }
     lines.push("");
   }

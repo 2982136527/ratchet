@@ -1,5 +1,6 @@
 import type { LedgerBudget } from "../config";
 import type { Entry, Evidence, ShardDoc } from "../ledger/model";
+import type { Violation } from "../ledger/messages";
 import { evidenceKey } from "../ledger/evidence";
 import type { Finding, FindingEvidence } from "./model";
 
@@ -200,12 +201,13 @@ export function applyProposals(
   tickId: string,
   atIso: string,
   budget: LedgerBudget,
+  startSequence = 0,
 ): ApplyResult {
   const docs = new Map<string, ShardDoc>();
   for (const [name, doc] of shardDocs) docs.set(name, { ...doc, entries: doc.entries.map((entry) => ({ ...entry, evidence: entry.evidence.slice(), dates: entry.dates.slice() })) });
   const events: AuditEventLine[] = [];
   const applied: ApplyResult["applied"] = [];
-  const sequence = { value: 0 };
+  const sequence = { value: startSequence };
   const epoch = Date.parse(atIso);
 
   const record = (
@@ -339,4 +341,73 @@ export function applyProposals(
   }
 
   return { shardDocs: docs, events, applied };
+}
+
+export interface SkippedProposal {
+  proposal: Proposal;
+  entry_id: string | null;
+  violations: Violation[];
+}
+
+export interface IsolatedApplyResult {
+  result: ApplyResult;
+  skipped: SkippedProposal[];
+}
+
+export type ProposalValidator = (result: ApplyResult) => Violation[];
+
+/**
+ * Apply proposals one at a time and drop a proposal only when the validator
+ * reports an error for the ledger after that proposal. Kept proposals stay in
+ * order; discarded proposals do not reserve an entry id or write audit events.
+ */
+export function applyProposalsIsolated(
+  proposals: Proposal[],
+  shardDocs: Map<string, ShardDoc>,
+  shards: Array<{ name: string; owner: string; handle: string }>,
+  allIds: Set<string>,
+  tickId: string,
+  atIso: string,
+  budget: LedgerBudget,
+  validate: ProposalValidator,
+): IsolatedApplyResult {
+  let currentDocs = shardDocs;
+  let currentIds = new Set(allIds);
+  const events: AuditEventLine[] = [];
+  const applied: ApplyResult["applied"] = [];
+  const skipped: SkippedProposal[] = [];
+
+  for (const proposal of proposals) {
+    const candidateIds = new Set(currentIds);
+    const candidate = applyProposals(
+      [proposal],
+      currentDocs,
+      shards,
+      candidateIds,
+      tickId,
+      atIso,
+      budget,
+      events.length,
+    );
+    const candidateResult: ApplyResult = {
+      shardDocs: candidate.shardDocs,
+      events: [...events, ...candidate.events],
+      applied: [...applied, ...candidate.applied],
+    };
+    const violations = validate(candidateResult).filter((item) => item.severity === "error");
+    if (violations.length > 0) {
+      skipped.push({
+        proposal,
+        entry_id: candidate.applied.find((item) => item.proposal === proposal)?.entry_id ?? null,
+        violations,
+      });
+      continue;
+    }
+    currentDocs = candidate.shardDocs;
+    currentIds = candidateIds;
+    events.push(...candidate.events);
+    applied.push(...candidate.applied);
+  }
+
+  return { result: { shardDocs: currentDocs, events, applied }, skipped };
 }

@@ -536,7 +536,7 @@ history_rewritten:
   "stats": {
     "merged_prs": 12, "classified_prs": 12, "excluded_prs": 0,
     "findings": 3, "new_candidates": 1, "updated_entries": 1,
-    "promotions_proposed": 1, "api_calls": 143
+    "promotions_proposed": 1, "skipped_candidates": 1, "api_calls": 143
   },
   "coverage": 1.0,
   "classifications": [
@@ -553,6 +553,15 @@ history_rewritten:
       "evidence": [{"type": "pr", "repo": "acme/app", "number": 1245,
                     "observed_at": "2026-12-10T18:22:41Z", "note": "revert 了 9f2c1ab"}],
       "proposed_promotion": null
+    }
+  ],
+  "skipped": [
+    {
+      "signal": "S4",
+      "class_key": "hotfix-v0-1-0-v0-1-1",
+      "entry_id": "L-release-0003",
+      "proposal": "new_candidate",
+      "violations": [{"code": "session.over_budget", "message": "worst-case session is 51/48 lines"}]
     }
   ],
   "errors": [],
@@ -573,11 +582,13 @@ history_rewritten:
 | `stats.excluded_prs` | int | 有 `excluded` 分类的数量 |
 | `coverage` | float | `(classified + excluded) / merged`；分母 0 记 `1.0` 但 `stats.merged_prs=0` |
 | `classifications[]` | array | 每个 merged PR 恰好一条；`verdict` ∈ `reviewed|excluded`；`excluded` 必须有 `reason`，枚举：`bot`、`docs_only`、`dependency`、`no_code`、`label:skip-tick`、`author:<handle>` |
-| `findings[]` | array | `signal` ∈ `S1..S4`；`proposal` ∈ `new_candidate|add_evidence|verify_open|propose_promotion|none`；`proposed_promotion` 仅 `propose_promotion` 时非空：`{scope: [glob]}`；S2 的 evidence 可以早于 `window.from`（回看 `repeat_window_days`） |
+| `findings[]` | array | `signal` ∈ `S1..S4`；`proposal` ∈ `new_candidate|add_evidence|verify_open|propose_promotion|none`；`proposed_promotion` 仅 `propose_promotion` 时非空：`{scope: [glob]}`；S2 的 evidence 可以早于 `window.from`（回看 `repeat_window_days`）；被跳过的候选 `entry_id` 为 `null`，见 `skipped[]` |
+| `stats.skipped_candidates` | int | 因单条候选 lint/渲染失败而被跳过的数量；不等于 `findings` 的失败数 |
+| `skipped[]` | array | `{signal, class_key, entry_id, proposal, violations[{code,message}]}`；必须点名每一条被跳过的候选；空数组表示没有跳过 |
 | `errors[]` | array | `{source, code, message, retryable}`；不允许吞错 |
 | `cost` | object | v0.1 `model=null`、token 0；`api_calls` 必填 |
 
-**硬校验**：`classified_prs + excluded_prs == merged_prs`；`coverage == (classified+excluded)/merged`；`findings` 中 `new_candidate` 必须带完整 entry 草稿（`statement/why/kind/class_key/severity/evidence/shard/owner`）。
+**硬校验**：`classified_prs + excluded_prs == merged_prs`；`coverage == (classified+excluded)/merged`；`findings` 中 `new_candidate` 必须带完整 entry 草稿（`statement/why/kind/class_key/severity/evidence/shard/owner`），被跳过的候选除外；`skipped[]` 必须为每条被跳过的候选给出至少一个 `violations[]`。
 
 ### 7.2 `<report-dir>/<tick_id>.md`（人读；默认 `docs/ticks/`）
 
@@ -586,7 +597,7 @@ history_rewritten:
 1. **窗口与水位线**：from/to、before/after、状态、manual。
 2. **覆盖清单**：每个 merged PR 一行，`reviewed`/`excluded` + 原因（不能只写「无发现」）。
 3. **发现**：按信号分组，每条带证据链接、建议动作、严重度。
-4. **候选**：新建/追加/建议晋升/建议退役，分开列。
+4. **候选**：新建/追加/建议晋升/建议退役，分开列；被跳过的候选放在 `Skipped candidates`，写明 `class_key`、signal、本来会分配的 entry id、错误码和消息。
 5. **成本与失败**：API 调用、耗时、错误、补跑。
 6. **自检**：`classified + excluded = merged`；覆盖率 < `tick.coverage_target`（v0.1 默认 1.0）标红。
 
