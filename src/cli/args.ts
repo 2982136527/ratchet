@@ -32,6 +32,77 @@ export type Command =
       branch: string | null;
       tag: string | null;
       requireAncestor: boolean | null;
+    }
+  | {
+      kind: "ledger-lint";
+      path: string | null;
+      strict: boolean;
+      online: boolean;
+    }
+  | {
+      kind: "ledger-add";
+      from: string | null;
+      statement: string | null;
+      why: string | null;
+      entryKind: "seen" | "open_since" | null;
+      classKey: string | null;
+      severity: "S1" | "S2" | "S3" | null;
+      evidence: string[];
+      observedAt: string | null;
+      dates: string[];
+      since: string | null;
+      shard: string | null;
+      owner: string | null;
+      id: string | null;
+      by: string | null;
+      allowDirty: boolean;
+      dryRun: boolean;
+    }
+  | {
+      kind: "ledger-promote";
+      id: string;
+      reviewedBy: string | null;
+      by: string | null;
+      scope: string[];
+      ruleId: string | null;
+      mechanizable: boolean | null;
+      waiverDays: number | null;
+      waiverReason: string | null;
+      reasonCode: string | null;
+      manualQuestion: string | null;
+      manualWhere: string | null;
+      pr: string | null;
+      online: boolean;
+      allowDirty: boolean;
+      dryRun: boolean;
+    }
+  | {
+      kind: "ledger-retire";
+      id: string;
+      reason: string | null;
+      by: string | null;
+      reviewedBy: string | null;
+      replacedBy: string | null;
+      pr: string | null;
+      note: string | null;
+      date: string | null;
+      allowDirty: boolean;
+      dryRun: boolean;
+    }
+  | {
+      kind: "ledger-list";
+      shard: string | null;
+      states: string | null;
+      entryKind: "seen" | "open_since" | null;
+      owner: string | null;
+      classKey: string | null;
+      sha: string | null;
+      ref: string | null;
+      since: string | null;
+      until: string | null;
+      sort: "severity" | "age" | "last-evidence";
+      limit: number | null;
+      short: boolean;
     };
 
 export interface ParsedArgs {
@@ -94,6 +165,9 @@ export function parseArgs(argv: string[]): ParsedArgs {
   }
   if (first === "gate") {
     return { global, command: parseGate(rest.slice(1)) };
+  }
+  if (first === "ledger") {
+    return { global, command: parseLedger(rest.slice(1)) };
   }
 
   throw new UsageError(`unknown command: ${first}`);
@@ -256,6 +330,517 @@ function parseGate(argv: string[]): Command {
   }
 
   return { kind: "gate-verify", sha, workflows, event, pr, branch, tag, requireAncestor };
+}
+
+function parseLedger(argv: string[]): Command {
+  const subcommand = argv[0];
+  if (subcommand === "--help" || subcommand === "-h") return { kind: "help" };
+  if (subcommand === undefined) {
+    throw new UsageError("ledger requires a subcommand: lint, add, promote, retire, or list");
+  }
+  const rest = argv.slice(1);
+  if (subcommand === "lint") return parseLedgerLint(rest);
+  if (subcommand === "add") return parseLedgerAdd(rest);
+  if (subcommand === "promote") return parseLedgerPromote(rest);
+  if (subcommand === "retire") return parseLedgerRetire(rest);
+  if (subcommand === "list") return parseLedgerList(rest);
+  throw new UsageError(`unknown ledger subcommand: ${subcommand}`);
+}
+
+function parseLedgerLint(argv: string[]): Command {
+  let path: string | null = null;
+  let strict = false;
+  let online = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) break;
+    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--strict") {
+      strict = true;
+      continue;
+    }
+    if (arg === "--online") {
+      online = true;
+      continue;
+    }
+    if (arg === "--path" || arg.startsWith("--path=")) {
+      const option = readValue(argv, index, arg, "--path");
+      path = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    throw new UsageError(`unknown option for ledger lint: ${arg}`);
+  }
+  return { kind: "ledger-lint", path, strict, online };
+}
+
+function parseLedgerAdd(argv: string[]): Command {
+  let from: string | null = null;
+  let statement: string | null = null;
+  let why: string | null = null;
+  let entryKind: "seen" | "open_since" | null = null;
+  let classKey: string | null = null;
+  let severity: "S1" | "S2" | "S3" | null = null;
+  const evidence: string[] = [];
+  let observedAt: string | null = null;
+  const dates: string[] = [];
+  let since: string | null = null;
+  let shard: string | null = null;
+  let owner: string | null = null;
+  let id: string | null = null;
+  let by: string | null = null;
+  let allowDirty = false;
+  let dryRun = false;
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) break;
+    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--allow-dirty") {
+      allowDirty = true;
+      continue;
+    }
+    if (arg === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (arg === "--from" || arg.startsWith("--from=")) {
+      const option = readValue(argv, index, arg, "--from");
+      from = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--statement" || arg.startsWith("--statement=")) {
+      const option = readValue(argv, index, arg, "--statement");
+      statement = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--why" || arg.startsWith("--why=")) {
+      const option = readValue(argv, index, arg, "--why");
+      why = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--kind" || arg.startsWith("--kind=")) {
+      const option = readValue(argv, index, arg, "--kind");
+      if (option.value !== "seen" && option.value !== "open_since") {
+        throw new UsageError("--kind must be seen or open_since");
+      }
+      entryKind = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--class-key" || arg.startsWith("--class-key=")) {
+      const option = readValue(argv, index, arg, "--class-key");
+      classKey = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--severity" || arg.startsWith("--severity=")) {
+      const option = readValue(argv, index, arg, "--severity");
+      if (option.value !== "S1" && option.value !== "S2" && option.value !== "S3") {
+        throw new UsageError("--severity must be S1, S2, or S3");
+      }
+      severity = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--evidence" || arg.startsWith("--evidence=")) {
+      const option = readValue(argv, index, arg, "--evidence");
+      evidence.push(option.value);
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--observed-at" || arg.startsWith("--observed-at=")) {
+      const option = readValue(argv, index, arg, "--observed-at");
+      observedAt = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--date" || arg.startsWith("--date=")) {
+      const option = readValue(argv, index, arg, "--date");
+      dates.push(option.value);
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--since" || arg.startsWith("--since=")) {
+      const option = readValue(argv, index, arg, "--since");
+      since = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--shard" || arg.startsWith("--shard=")) {
+      const option = readValue(argv, index, arg, "--shard");
+      shard = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--owner" || arg.startsWith("--owner=")) {
+      const option = readValue(argv, index, arg, "--owner");
+      owner = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--id" || arg.startsWith("--id=")) {
+      const option = readValue(argv, index, arg, "--id");
+      id = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--by" || arg.startsWith("--by=")) {
+      const option = readValue(argv, index, arg, "--by");
+      by = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    throw new UsageError(`unknown option for ledger add: ${arg}`);
+  }
+
+  if (from !== null && (statement !== null || why !== null || entryKind !== null || classKey !== null || evidence.length > 0 || observedAt !== null || dates.length > 0 || since !== null)) {
+    throw new UsageError("--from cannot be combined with content flags; edit the YAML entry instead");
+  }
+
+  return {
+    kind: "ledger-add",
+    from,
+    statement,
+    why,
+    entryKind,
+    classKey,
+    severity,
+    evidence,
+    observedAt,
+    dates,
+    since,
+    shard,
+    owner,
+    id,
+    by,
+    allowDirty,
+    dryRun,
+  };
+}
+
+function parseLedgerPromote(argv: string[]): Command {
+  let id: string | null = null;
+  let reviewedBy: string | null = null;
+  let by: string | null = null;
+  const scope: string[] = [];
+  let ruleId: string | null = null;
+  let mechanizable: boolean | null = null;
+  let waiverDays: number | null = null;
+  let waiverReason: string | null = null;
+  let reasonCode: string | null = null;
+  let manualQuestion: string | null = null;
+  let manualWhere: string | null = null;
+  let pr: string | null = null;
+  let online = false;
+  let allowDirty = false;
+  let dryRun = false;
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) break;
+    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--online") {
+      online = true;
+      continue;
+    }
+    if (arg === "--allow-dirty") {
+      allowDirty = true;
+      continue;
+    }
+    if (arg === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (arg === "--reviewed-by" || arg.startsWith("--reviewed-by=")) {
+      const option = readValue(argv, index, arg, "--reviewed-by");
+      reviewedBy = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--by" || arg.startsWith("--by=")) {
+      const option = readValue(argv, index, arg, "--by");
+      by = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--scope" || arg.startsWith("--scope=")) {
+      const option = readValue(argv, index, arg, "--scope");
+      scope.push(option.value);
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--rule-id" || arg.startsWith("--rule-id=")) {
+      const option = readValue(argv, index, arg, "--rule-id");
+      ruleId = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--mechanizable" || arg.startsWith("--mechanizable=")) {
+      if (arg === "--mechanizable") {
+        const next = argv[index + 1];
+        if (next === "true" || next === "false") {
+          mechanizable = next === "true";
+          index += 1;
+        } else {
+          mechanizable = true;
+        }
+        continue;
+      }
+      const option = readValue(argv, index, arg, "--mechanizable");
+      if (option.value !== "true" && option.value !== "false") {
+        throw new UsageError("--mechanizable must be true or false");
+      }
+      mechanizable = option.value === "true";
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--waiver-days" || arg.startsWith("--waiver-days=")) {
+      const option = readValue(argv, index, arg, "--waiver-days");
+      const parsed = Number(option.value);
+      if (!Number.isInteger(parsed)) throw new UsageError("--waiver-days must be an integer");
+      waiverDays = parsed;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--waiver-reason" || arg.startsWith("--waiver-reason=")) {
+      const option = readValue(argv, index, arg, "--waiver-reason");
+      waiverReason = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--reason-code" || arg.startsWith("--reason-code=")) {
+      const option = readValue(argv, index, arg, "--reason-code");
+      reasonCode = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--manual-question" || arg.startsWith("--manual-question=")) {
+      const option = readValue(argv, index, arg, "--manual-question");
+      manualQuestion = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--manual-where" || arg.startsWith("--manual-where=")) {
+      const option = readValue(argv, index, arg, "--manual-where");
+      manualWhere = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--pr" || arg.startsWith("--pr=")) {
+      const option = readValue(argv, index, arg, "--pr");
+      pr = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (!arg.startsWith("-") && id === null) {
+      id = arg;
+      continue;
+    }
+    throw new UsageError(`unknown option for ledger promote: ${arg}`);
+  }
+
+  if (id === null) throw new UsageError("ledger promote requires an entry id");
+  return {
+    kind: "ledger-promote",
+    id,
+    reviewedBy,
+    by,
+    scope,
+    ruleId,
+    mechanizable,
+    waiverDays,
+    waiverReason,
+    reasonCode,
+    manualQuestion,
+    manualWhere,
+    pr,
+    online,
+    allowDirty,
+    dryRun,
+  };
+}
+
+function parseLedgerRetire(argv: string[]): Command {
+  let id: string | null = null;
+  let reason: string | null = null;
+  let by: string | null = null;
+  let reviewedBy: string | null = null;
+  let replacedBy: string | null = null;
+  let pr: string | null = null;
+  let note: string | null = null;
+  let date: string | null = null;
+  let allowDirty = false;
+  let dryRun = false;
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) break;
+    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--allow-dirty") {
+      allowDirty = true;
+      continue;
+    }
+    if (arg === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (arg === "--reason" || arg.startsWith("--reason=")) {
+      const option = readValue(argv, index, arg, "--reason");
+      reason = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--by" || arg.startsWith("--by=")) {
+      const option = readValue(argv, index, arg, "--by");
+      by = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--reviewed-by" || arg.startsWith("--reviewed-by=")) {
+      const option = readValue(argv, index, arg, "--reviewed-by");
+      reviewedBy = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--replaced-by" || arg.startsWith("--replaced-by=")) {
+      const option = readValue(argv, index, arg, "--replaced-by");
+      replacedBy = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--pr" || arg.startsWith("--pr=")) {
+      const option = readValue(argv, index, arg, "--pr");
+      pr = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--note" || arg.startsWith("--note=")) {
+      const option = readValue(argv, index, arg, "--note");
+      note = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--date" || arg.startsWith("--date=")) {
+      const option = readValue(argv, index, arg, "--date");
+      date = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (!arg.startsWith("-") && id === null) {
+      id = arg;
+      continue;
+    }
+    throw new UsageError(`unknown option for ledger retire: ${arg}`);
+  }
+
+  if (id === null) throw new UsageError("ledger retire requires an entry or rule id");
+  return { kind: "ledger-retire", id, reason, by, reviewedBy, replacedBy, pr, note, date, allowDirty, dryRun };
+}
+
+function parseLedgerList(argv: string[]): Command {
+  let shard: string | null = null;
+  let states: string | null = null;
+  let entryKind: "seen" | "open_since" | null = null;
+  let owner: string | null = null;
+  let classKey: string | null = null;
+  let sha: string | null = null;
+  let ref: string | null = null;
+  let since: string | null = null;
+  let until: string | null = null;
+  let sort: "severity" | "age" | "last-evidence" = "severity";
+  let limit: number | null = null;
+  let short = false;
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) break;
+    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--short") {
+      short = true;
+      continue;
+    }
+    if (arg === "--shard" || arg.startsWith("--shard=")) {
+      const option = readValue(argv, index, arg, "--shard");
+      shard = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--state" || arg.startsWith("--state=")) {
+      const option = readValue(argv, index, arg, "--state");
+      states = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--kind" || arg.startsWith("--kind=")) {
+      const option = readValue(argv, index, arg, "--kind");
+      if (option.value !== "seen" && option.value !== "open_since") {
+        throw new UsageError("--kind must be seen or open_since");
+      }
+      entryKind = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--owner" || arg.startsWith("--owner=")) {
+      const option = readValue(argv, index, arg, "--owner");
+      owner = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--class-key" || arg.startsWith("--class-key=")) {
+      const option = readValue(argv, index, arg, "--class-key");
+      classKey = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--sha" || arg.startsWith("--sha=")) {
+      const option = readValue(argv, index, arg, "--sha");
+      sha = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--ref" || arg.startsWith("--ref=")) {
+      const option = readValue(argv, index, arg, "--ref");
+      ref = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--since" || arg.startsWith("--since=")) {
+      const option = readValue(argv, index, arg, "--since");
+      since = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--until" || arg.startsWith("--until=")) {
+      const option = readValue(argv, index, arg, "--until");
+      until = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--sort" || arg.startsWith("--sort=")) {
+      const option = readValue(argv, index, arg, "--sort");
+      if (option.value !== "severity" && option.value !== "age" && option.value !== "last-evidence") {
+        throw new UsageError("--sort must be severity, age, or last-evidence");
+      }
+      sort = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--limit" || arg.startsWith("--limit=")) {
+      const option = readValue(argv, index, arg, "--limit");
+      const parsed = Number(option.value);
+      if (!Number.isInteger(parsed) || parsed < 1) throw new UsageError("--limit must be a positive integer");
+      limit = parsed;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    throw new UsageError(`unknown option for ledger list: ${arg}`);
+  }
+
+  return { kind: "ledger-list", shard, states, entryKind, owner, classKey, sha, ref, since, until, sort, limit, short };
 }
 
 function readValue(

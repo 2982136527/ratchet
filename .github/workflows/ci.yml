@@ -32,6 +32,9 @@ jobs:
       - name: Lint (typecheck + repo invariants)
         run: bun run lint
 
+      - name: Ledger lint (budget is a hard failure)
+        run: bun src/cli/index.ts ledger lint
+
       - name: Build standalone binary
         run: bun run build
 

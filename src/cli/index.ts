@@ -5,6 +5,7 @@ import { VERSION } from "../version";
 import { ConfigError } from "../config";
 import { runInit } from "./commands/init";
 import { runGateVerify } from "./commands/gate";
+import { runLedger } from "./commands/ledger";
 import { error, printResult, result } from "./output";
 import type { CommandResult, GlobalOptions } from "./types";
 
@@ -29,8 +30,8 @@ async function main(): Promise<number> {
           error(
             caught.code,
             caught.message,
-            "The command line is the only input; an ambiguous command can run the wrong check or write the wrong files.",
-            "the command line",
+            "1 mistyped or ambiguous flag can run the wrong check or write the wrong files.",
+            "the command line (docs/cli.md §1.1)",
             "Run `ratchet --help` and use the documented flags.",
             "ratchet --help",
           ),
@@ -63,6 +64,15 @@ async function main(): Promise<number> {
       printResult(value, global);
       return value.exitCode;
     }
+    case "ledger-lint":
+    case "ledger-add":
+    case "ledger-promote":
+    case "ledger-retire":
+    case "ledger-list": {
+      const value = await runLedger(command, global);
+      printResult(value, global);
+      return value.exitCode;
+    }
   }
 }
 
@@ -71,7 +81,12 @@ try {
   process.exit(code);
 } catch (caught) {
   if (caught instanceof ConfigError) {
-    console.error(caught.message);
+    console.error(`[ratchet:config] ${caught.message}`);
+    console.error("");
+    console.error("Why it is expensive: 1 unreadable or mistyped config makes every command guess its repository, budgets, or workflows.");
+    console.error("Where to fix: ratchet.yaml at the repository root (docs/data-model.md §3).");
+    console.error("What to write: fix the reported key, or run \`ratchet init\` to create the file; unknown keys are rejected on purpose.");
+    console.error("How to verify: ratchet ledger lint");
     process.exit(3);
   }
   const detail = caught instanceof Error ? caught.message : String(caught);

@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: help install build test lint check clean release-dry-run
+.PHONY: help install build test lint ledger-lint check clean release-dry-run
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -17,7 +17,10 @@ test: ## Run the test suite
 lint: ## Typecheck plus repository invariants
 	bun run lint
 
-check: lint build test ## What CI runs
+ledger-lint: ## Validate the ledger schema and budgets; exit 4 on overrun
+	bun run ledger:lint
+
+check: lint ledger-lint build test ## What CI runs
 
 clean: ## Remove build output
 	rm -rf dist

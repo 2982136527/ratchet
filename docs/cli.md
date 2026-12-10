@@ -476,6 +476,15 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
 
 账本子命令。所有写操作默认检查工作树：目标账本文件有未提交改动时 exit 6（`ledger.dirty_tree`），`--allow-dirty` 可覆盖（只建议本地实验）。
 
+> **v0.1 实现状态（2026-12-11）**：`lint`、`add`、`promote`、`retire`、`list` 已实现并由 CLI 测试覆盖；
+> `observe` / `verify` 仍是本节契约但尚未接线。在它们落地前，给已存在条目补证据的做法是：
+> 直接编辑分片的 `evidence[]`、`dates[]`、`last_verified`，然后跑 `ratchet ledger lint`。
+> `ledger lint --online` 未接 GitHub，按 fail-closed 返回 exit 5（`ledger.online_unavailable`）。
+>
+> 实现细节：`add` 自动填写 `id`/`shard`/`owner`/`created_by`/`created_at`/`updated_at`/`last_evidence_at`；
+> `seen` 缺省从 `evidence[].observed_at` 派生 `dates[]`，`open_since` 的 `last_verified` 缺省等于 `since`。
+> 重复提交同一事故（同 statement/why/kind/severity/class_key/evidence）返回 0 且 `deduplicated=true`，不写文件。
+
 ### 5.1 `ratchet ledger add`
 
 新增一个候选 entry。
@@ -512,7 +521,7 @@ ratchet ledger add (--from <file|-> | --statement S --why W --kind seen|open_sin
 - 证据 ≥1；sha 必须 40 位；日期必须能对上证据。
 - `kind=seen`：`dates[]` 非空；`since` 禁止。
 - `kind=open_since`：`dates[]` 禁止；`since` 必填；`last_verified` = `since`。
-- 同类（`class_key`）已有 active 条目：exit 6，消息要求改用 `observe`/`verify`。
+- 同类（`class_key`）已有 active 条目：exit 6，消息要求把新证据与日期追加到已有条目，不新建。完全相同的重复提交返回 0（`deduplicated=true`）。
 - 分片行数/条数超预算：exit 4（预算硬失败）。
 
 成功输出：
@@ -630,14 +639,19 @@ L-ci-0007       S2  promoted  open_since=2026-09-11  verified=2026-12-11  ci/rel
 把候选晋升为 rule。**v0.1 只支持 1 entry ↔ 1 rule**；合并多 entry 是 v0.2。
 
 ```
-ratchet ledger promote <entry-id> --reviewed-by <handle>
+ratchet ledger promote <entry-id> --reviewed-by <handle> --pr <owner/repo#n>
   [--by <handle>] [--scope <glob>]... [--rule-id R-...]
   [--mechanizable true|false]
   --waiver-days N --waiver-reason "..."     # mechanizable=true 时必填
   [--reason-code JUDGMENT|PROD_DATA|REAL_ACCOUNT|VISUAL|FLAKY|SECURITY|TOOLING]
   [--manual-question "..."] [--manual-where "..."]
-  [--pr <owner/repo#n>] [--dry-run] [--json]
+  [--online] [--dry-run] [--json]
 ```
+
+`--pr` **必填**（2026-12-11 起）：晋升必须能追到一次真实评审，`--pr` 的 `owner/repo` 必须等于账本仓库。
+独立性校验：`--online` 用 GitHub API 证明 PR 作者 ≠ `reviewed_by`，且 `reviewed_by` 有
+write/admin/maintain 权限或已 approve；离线时 `reviewed_by` 必须是 `index.yaml` 的
+`owners[].backup` 中登记过的 handle。任一校验失败都拒绝（fail closed）；网络/限流/无 token 返回 exit 5。
 
 **必须全部满足**（缺一项 exit 4，消息给出缺的字段）：
 
@@ -649,6 +663,8 @@ ratchet ledger promote <entry-id> --reviewed-by <handle>
 6. `mechanizable=true`：`--waiver-days 1..90` + `--waiver-reason` 必填。v0.1 的 guard 在晋升之后单独用 YAML + lint 登记（guard 的 `rule_ids` 必须指向 active rule，无法在 rule 创建前存在）；waiver 覆盖这段空窗，到期前必须机械化。
 7. `mechanizable=false`：`--reason-code`、`--manual-question`、`--manual-where` 必填。
 8. 写入后 `rules.yaml` 行数 ≤ 配置 `ledger.budget.rules_max_lines`，否则 exit 4。
+9. `--pr` 必填且属于账本仓库（`promotion.pr_required` / `promotion.pr_repo`，exit 2）。
+10. 独立性：离线时 `reviewed_by` ∈ `index.yaml owners[].backup`（`promotion.reviewer_unverified`，exit 4）；`--online` 时由 GitHub 证明作者 ≠ 复核人且有 write 权限或已 approve（`promotion.self_review` / `promotion.reviewer_unprivileged`，exit 4；认证/网络 `promotion.online_auth` / `promotion.online_error`，exit 5）。
 
 副作用：entry `state=promoted` + `promoted{rule_id,at,by,reviewed_by,pr}`；`rules.yaml` 新增 rule；`AuditEvent(action=promote)`；`version++`。
 
@@ -668,10 +684,16 @@ Next:
 ### 5.6 `ratchet ledger retire`
 
 ```
-ratchet ledger retire <entry-id> --reason sunset|merged|superseded|rejected|duplicate
-  --by <handle> [--replaced-by R-...] [--pr <owner/repo#n>]
-  [--note "..."] [--dry-run] [--json]
+ratchet ledger retire <entry-id|rule-id> --reason sunset|merged|superseded|rejected|duplicate
+  --by <handle> [--reviewed-by <handle>] [--replaced-by R-...] [--pr <owner/repo#n>]
+  [--note "..."] [--date YYYY-MM-DD] [--dry-run] [--json]
 ```
+
+`<rule-id>`（`R-...`）会退役该 rule 及其来源 entry；墓碑仍写在 `archive/<entry-id>.yaml`。
+`--date` 默认今天（UTC）；`reason=sunset` 要求该日期 ≥ 派生 `sunset_at`。
+`reason=rejected|duplicate` 必填 `--reviewed-by`：必须是 `index.yaml owners[].backup` 中登记过、
+且不等于 `--by`、`created_by`、分片 owner handle 的第二人；墓碑与审计事件写入 `reviewed_by`。
+其他 reason 不强制，但给了 `--reviewed-by` 就按同一套身份校验。
 
 - `entry` 必须 active（candidate 或 promoted）。
 - `reason=merged|superseded` 必须给 `--replaced-by`；`rejected|duplicate` 必须给 `--note`（≥20 字）；`reason=sunset` 要求 `sunset_at <= 今天`，未到期请用 `merged|superseded|rejected`。

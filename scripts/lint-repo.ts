@@ -385,7 +385,7 @@ check("source imports are acyclic and leave cli at the edge", () => {
 
 check("workflows encode the gates", () => {
   const ci = read(".github/workflows/ci.yml");
-  for (const token of ["name: ci", "bun run lint", "bun run build", "bun test"]) {
+  for (const token of ["name: ci", "bun run lint", "ledger lint", "bun run build", "bun test"]) {
     expect(ci.includes(token), `ci.yml missing ${token}`);
   }
   const reviewed = read(".github/workflows/reviewed-head.yml");

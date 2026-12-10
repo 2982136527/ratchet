@@ -176,6 +176,23 @@ entries:
 - 文件 ≤150 行（按渲染器输出计，YAML 缩进按 2 空格）、≤40 条、≤8KB。
 - `updated_at` 每次写入更新；不参与业务判断。
 
+#### 4.2.1 墓碑文件 `archive/<id>.yaml`
+
+退役是移动，不是删除。墓碑复用 entry 文档但用 `entry:` 包一层，便于归档多个字段而不与分片格式混淆：
+
+```yaml
+schema_version: 1
+archived_at: "2026-12-11T02:00:00Z"
+shard: release
+entry:
+  id: L-release-0001
+  # ... 完整 entry；state=retired；retired{reason,at,by,replaced_by,pr,note}
+```
+
+约束：文件名（去掉 `.yaml`）必须等于 `entry.id`；`entry.state` 必须是 `retired`；`retired.reason/at/by` 必填；
+`reason=merged|superseded` 需要 `replaced_by`，`reason=rejected|duplicate` 需要 ≥20 字的 `note`。
+`ledger lint` 校验墓碑完整性；`ledger list --state retired` 从 `archive/` 读取。
+
 ### 4.3 Entry
 
 ```yaml
@@ -254,6 +271,7 @@ updated_at: 2026-10-21T02:00:00Z
 | `number` | int | 条件 | `type=pr/issue`：≥1 |
 | `tag` | string | 条件 | `type=release`：非空；不要求 semver（可能是预发布） |
 | `run_id` | string | 条件 | `type=check_run`：数字字符串 |
+| `url` | string | 否 | 可解析的 `https://github.com/...` 链接；host 必须是 github.com，且路径指向同一个对象（commit sha / PR 或 issue 编号 / tag / run id）。`ledger lint` 离线校验结构与一致性，不请求网络 |
 | `observed_at` | datetime | 是 | UTC；事件发生时间，不是录入时间 |
 | `note` | string | 否 | ≤200 字符；说明这条证据证明了什么 |
 
@@ -314,12 +332,13 @@ promoted:
   at: 2026-10-21T02:00:00Z     # UTC；晋升命令执行时间
   by: alice                    # 执行人 handle
   reviewed_by: bob             # 第二人；≠ created_by、≠ by
-  pr: acme/app#1201            # 可空；空且 >7 天 → warning promoted.no_pr
+  pr: acme/app#1201            # schema 可空（读旧数据）；2026-12-11 起 CLI promote 必填；空且 >7 天 → warning promoted.no_pr
 
 retired:
   reason: sunset               # sunset|merged|superseded|rejected|duplicate
   at: 2027-04-20T02:00:00Z
   by: alice
+  reviewed_by: bob             # rejected/duplicate 必填；其他可空；≠ by/created_by/owner handle
   replaced_by: R-runtime-0050  # merged/superseded 必填；其他可空
   pr: acme/app#1400            # 可空
   note: 180 天无命中；已被 R-runtime-0050 合并。   # rejected/duplicate 必填，≥20 字
@@ -743,6 +762,47 @@ records:
 | `dirty.version_mismatch` | error | 写入时 version 不是期望值 | rebase 后重跑 |
 
 ---
+
+### 10.1 v0.1 CLI 新增的错误码
+
+`ledger lint` 与写命令在 2026-12-11 的 v0.1 实现中新增以下 code（其余沿用 §10 表）：
+
+| 错误码 | 严重度 | 触发 | 修复指令（Where/What 的要点） |
+| --- | --- | --- | --- |
+| `session.over_budget` | error | 最坏会话 > `session_max_bytes` 或 `session_max_lines` | 退役/合并最大分片；不要提高预算 |
+| `evidence.duplicate` | error | 同一 `(type, repo, 引用)` 出现两次 | 删除重复证据；不同事件才加证据 |
+| `evidence.url_invalid` | error | `url` 不是可解析的 GitHub 链接 | 换成 canonical `https://github.com/...` |
+| `evidence.url_mismatch` | error | `url` 指向的对象与 typed ref 不一致 | 让 `url`、`repo`、`sha/number/tag/run_id` 指同一对象 |
+| `evidence.last_mismatch` | error | `last_evidence_at` ≠ `max(evidence[].observed_at)` | 写最新一条 evidence 的 UTC 时间 |
+| `kind.verified_future` | error | `last_verified` > 今天 | 写实际复查日；未来日期不算证据 |
+| `promotion.already_promoted` | error | `promote` 作用在已 promoted 的 entry | 先退役旧 rule，再用新 entry 晋升 |
+| `rule.no_manual_check` | error | `mechanizable=false` 但缺 `manual_check` | 补 reason_code/question/where |
+| `rule.sunset_stale` | error | `rule.sunset_at` ≠ entry 派生值 | 按 entry 的 `last_evidence_at + sunset_days` 重算 |
+| `rule.unknown_entry` | error | rule 的 entry 不存在/未 promoted | 通过 `ledger promote` 建 rule，或修正 `entry_ids` |
+| `retire.incomplete` | error | 墓碑缺 reason/at/by，或 `reason=sunset` 未到期 | 用 `ledger retire` 重写墓碑；不要手改状态 |
+| `retire.replaced_by` | error | merged/superseded 缺 `replaced_by` | 指向仍存在的 rule |
+| `retire.note` | error | rejected/duplicate 缺 ≥20 字 note | 写反证或重复对象 |
+| `retire.already_retired` | error | 第二次退役同一 ID | 读已有墓碑；不要覆盖 |
+| `retire.review_required` | error | rejected/duplicate 缺 `reviewed_by` | 补已登记的第二人 handle |
+| `retire.review_self` | error | `reviewed_by` = by/created_by/owner handle | 找独立复核人 |
+| `retire.reviewer_unverified` | error | `reviewed_by` 不在 `owners[].backup` | 先在 index.yaml 登记 backup |
+| `promotion.pr_required` | error | `promote` 缺 `--pr` | 指向真实评审 PR |
+| `promotion.pr_repo` | error | `--pr` 不是账本仓库 | 用本仓库的 `owner/repo#n` |
+| `promotion.reviewer_unverified` | error | 离线时 reviewer 不在 `owners[].backup` | 登记 backup，或用 `--online` |
+| `promotion.self_review` | error | PR 作者 = 复核人，或复核人 = 作者/执行人/owner | 换第二人 |
+| `promotion.reviewer_unprivileged` | error | 复核人只有 read/triage 且未 approve | 让有 write 权限的人 approve |
+| `promotion.online_auth` | error | `--online` 缺 token 或 401/403 | 配 `RATCHET_GITHUB_TOKEN`，或离线走 backup |
+| `promotion.online_error` | error | 网络/限流/响应不合法 | 重试；不要用假 handle 绕过 |
+| `promotion.pr_missing` | error | `--pr` 指向的 PR 不存在 | 用存在的评审 PR |
+| `index.repo_mismatch` | error | `index.yaml repo` ≠ `ratchet.yaml repo` | 修 repo 或重新 init |
+| `cross_ref.invalid` | error | cross_ref 指向不存在/已退役的 entry | 指向 active entry，或删除 |
+| `supersede.invalid` | error | supersedes 指向未退役 entry | 只引用 archive 中的 ID |
+| `ledger.missing` | error | 账本目录/必需文件缺失 | 跑 `ratchet init`，或修 `--path` |
+| `ledger.config` | error | 缺 `ratchet.yaml` | 跑 `ratchet init` 或传 `--config` |
+| `ledger.online_unavailable` | error | `lint --online` 在 v0.1 未接 GitHub | 去掉 `--online`；精确 SHA 证据用 `gate verify` |
+
+**`retired.at` 的日期来源**：`ledger retire --date YYYY-MM-DD`（默认今天，UTC）；写入
+`YYYY-MM-DDT00:00:00Z`。`reason=sunset` 要求该日期 ≥ 派生 `sunset_at`。
 
 ## 11. 状态机
 
