@@ -55,6 +55,7 @@ import { parseYamlText } from "../../ledger/yaml";
 import type { CommandResult, ExitCode, GlobalOptions } from "../types";
 import { error, result } from "../output";
 import type { Command } from "../args";
+import { spawnSync } from "../../runtime";
 
 type LedgerCommand = Extract<Command, { kind: `ledger-${string}` }>;
 
@@ -181,12 +182,7 @@ function detectHandle(explicit: string | null, root: string): string | null {
   if (explicit !== null) return HANDLE.test(explicit) ? explicit : null;
   const env = process.env.RATCHET_USER;
   if (env !== undefined && HANDLE.test(env)) return env;
-  const gh = Bun.spawnSync({
-    cmd: ["gh", "api", "user", "--jq", ".login"],
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 4000,
-  });
+  const gh = spawnSync(["gh", "api", "user", "--jq", ".login"], { timeout: 4000 });
   if (gh.exitCode === 0) {
     const handle = gh.stdout.toString().trim();
     if (HANDLE.test(handle)) return handle;

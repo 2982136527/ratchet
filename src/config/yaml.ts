@@ -1,11 +1,13 @@
-type YamlApi = {
+import { parse as parseWithYamlLibrary } from "yaml";
+
+type BunYamlApi = {
   parse(input: string): unknown;
 };
 
 export function parseYaml(text: string): unknown {
-  const api = (Bun as unknown as { YAML?: YamlApi }).YAML;
-  if (!api || typeof api.parse !== "function") {
-    throw new Error("Bun.YAML is unavailable; Bun >= 1.4 is required");
+  const bun = (globalThis as { Bun?: { YAML?: BunYamlApi } }).Bun;
+  if (bun?.YAML !== undefined && typeof bun.YAML.parse === "function") {
+    return bun.YAML.parse(text);
   }
-  return api.parse(text);
+  return parseWithYamlLibrary(text);
 }

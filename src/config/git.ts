@@ -1,3 +1,5 @@
+import { spawnSync } from "../runtime";
+
 export interface GitResult {
   ok: boolean;
   stdout: string;
@@ -10,12 +12,7 @@ export interface GitRootLookup {
 }
 
 export function runGit(cwd: string, args: string[]): GitResult {
-  const result = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const result = spawnSync(["git", ...args], { cwd });
   return {
     ok: result.exitCode === 0,
     stdout: result.stdout.toString().trim(),
@@ -29,12 +26,7 @@ function isMissingExecutable(caught: unknown): boolean {
 
 export function locateGitRoot(start: string): GitRootLookup {
   try {
-    const result = Bun.spawnSync({
-      cmd: ["git", "rev-parse", "--show-toplevel"],
-      cwd: start,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    const result = spawnSync(["git", "rev-parse", "--show-toplevel"], { cwd: start });
     const root = result.exitCode === 0 ? result.stdout.toString().trim() : "";
     return { root: root.length > 0 ? root : null, missing: false };
   } catch (caught) {

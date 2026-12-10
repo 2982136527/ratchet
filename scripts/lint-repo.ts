@@ -436,7 +436,37 @@ check("version is single-sourced", () => {
   const version = read("src/version.ts");
   expect(typeof pkg.version === "string", "package.json has no version");
   expect(version.includes(`VERSION = "${pkg.version}"`), `src/version.ts does not match ${pkg.version}`);
+  const npmPkg = JSON.parse(read("npm/package.json")) as { version?: string };
+  expect(npmPkg.version === pkg.version, `npm/package.json is ${npmPkg.version}; package.json is ${pkg.version}`);
   return pkg.version;
+});
+
+check("npm package is lean and self-contained", () => {
+  const pkg = JSON.parse(read("npm/package.json")) as {
+    name?: string;
+    bin?: Record<string, string>;
+    files?: string[];
+    engines?: { node?: string };
+    dependencies?: unknown;
+    optionalDependencies?: unknown;
+    peerDependencies?: unknown;
+    scripts?: Record<string, string>;
+  };
+  expect(pkg.name === "@ratchet/cli", `npm package name must be @ratchet/cli (got ${pkg.name})`);
+  expect(pkg.bin?.ratchet === "dist/ratchet.js", "bin.ratchet must point at the built Node bundle");
+  expect(Array.isArray(pkg.files) && pkg.files.includes("dist/ratchet.js"), "files must ship dist/ratchet.js");
+  expect((pkg.files ?? []).includes("THIRD_PARTY_NOTICES.md"), "files must ship THIRD_PARTY_NOTICES.md (the Node bundle includes yaml)");
+  expect((pkg.files ?? []).length <= 4, `files has ${pkg.files?.length ?? 0} entries; keep the tarball lean`);
+  expect(
+    pkg.dependencies === undefined && pkg.optionalDependencies === undefined && pkg.peerDependencies === undefined,
+    "the Node bundle must not declare runtime dependencies",
+  );
+  expect(pkg.scripts?.postinstall === undefined, "npm package must not run postinstall");
+  expect(pkg.engines?.node === ">=20", "npm package must declare node >= 20");
+  expect(existsSync(join(root, "scripts/build-npm.ts")), "scripts/build-npm.ts is missing");
+  const notices = read("THIRD_PARTY_NOTICES.md").toLowerCase();
+  expect(notices.includes("yaml") && notices.includes("isc"), "THIRD_PARTY_NOTICES.md must carry the yaml ISC notice");
+  return "@ratchet/cli, bin ratchet, 0 runtime dependencies";
 });
 
 check("build output and dependencies are not committed", () => {

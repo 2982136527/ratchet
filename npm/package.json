@@ -1,0 +1,38 @@
+{
+  "name": "@ratchet/cli",
+  "version": "0.1.2",
+  "description": "Process-native guardrails for agent-written code: exact-SHA release gates, a git-backed lessons ledger, and scheduled review ticks.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ratchet": "dist/ratchet.js"
+  },
+  "files": [
+    "dist/ratchet.js",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2982136527/ratchet.git",
+    "directory": "npm"
+  },
+  "homepage": "https://github.com/2982136527/ratchet",
+  "bugs": {
+    "url": "https://github.com/2982136527/ratchet/issues"
+  },
+  "keywords": [
+    "release-gate",
+    "code-review",
+    "agents",
+    "ci",
+    "ledger"
+  ],
+  "scripts": {
+    "prepack": "bun ../scripts/build-npm.ts"
+  }
+}

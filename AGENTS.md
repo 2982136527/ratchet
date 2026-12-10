@@ -43,7 +43,9 @@
 
 ```bash
 bun install          # 会跑 postinstall，把 bin 链到 node_modules/.bin
-bun run build        # 产出 dist/ratchet
+bun run build        # 产出 dist/ratchet（Bun 单文件二进制）
+bun run build:npm    # 产出 npm/dist/ratchet.js（Node bundle）
+bun run pack:npm     # 生成 ratchet-cli-<version>.tgz（不发布）
 bun test             # 5 个最小测试
 bun run lint         # tsc --noEmit + 仓库不变量
 make check           # lint + build + test（与 CI 的 ci job 相同）
@@ -71,7 +73,7 @@ bunx ratchet gate verify --sha <40hex>
 | `docs/code-standards.md` | 15 条 founding rules；每条带防的事故与检查方式 |
 | `docs/gates.md` | ruleset、workflow、负例、残余缺口 |
 | `.github/workflows/` | `ci`、`reviewed-head`、`release-gate`、`readme-pair` |
-| `scripts/` | `link-self.ts`、`lint-repo.ts` |
+| `scripts/` | `link-self.ts`、`lint-repo.ts`、`build-npm.ts`、`check-npm-tarball.ts` |
 
 依赖方向：`cli → {config, gate, ledger, tick}`；`tick → ledger`；其余模块不互相导入。
 不允许环；除 `cli` 外任何模块不得导入 `cli`。`bun run lint` 会拦。

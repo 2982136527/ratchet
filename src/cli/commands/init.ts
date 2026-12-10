@@ -23,6 +23,8 @@ import {
 import type { CommandResult, GlobalOptions } from "../types";
 import { error, result } from "../output";
 import type { Command } from "../args";
+import { spawnSync } from "../../runtime";
+import { VERSION } from "../../version";
 
 type InitCommand = Extract<Command, { kind: "init" }>;
 
@@ -178,7 +180,7 @@ export function runInit(
     const errors = conflicts.map((item) =>
       error(
         "init.conflict",
-        `${item.path} exists and differs from the v0.1.1 template`,
+        `${item.path} exists and differs from the v${VERSION} template`,
         "Silently overwriting a customized workflow or template discards work you cannot recover from git; leaving it silently stale makes the required check run an older predicate than ratchet.yaml promises.",
         item.path,
         `Review the diff against docs/adopt/${item.path.replace(/^\.github\//, "")}, then rerun \`ratchet init --github --force\` to overwrite it (the run lists every overwritten file).`,
@@ -409,12 +411,7 @@ function resolveHandle(originRepo: string | null, explicitRepo: string | null): 
 const HANDLE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 function detectHandle(): string | null {
-  const result = Bun.spawnSync({
-    cmd: ["gh", "api", "user", "--jq", ".login"],
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 4000,
-  });
+  const result = spawnSync(["gh", "api", "user", "--jq", ".login"], { timeout: 4000 });
   if (result.exitCode !== 0) return null;
   const handle = result.stdout.toString().trim();
   return handle.length > 0 ? handle : null;
