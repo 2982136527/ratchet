@@ -61,7 +61,8 @@ Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门�
 
 ## 30 秒快速开始
 
-三条路，任选一条；都不需要 sudo。
+五条路，任选一条。安装脚本、release 二进制和 `bunx` 不需要 sudo；`npm install -g` 可能需要可写的
+npm prefix。
 
 **安装脚本 — macOS 与 Linux。** 下载对应平台的 release 二进制，校验 `SHA256SUMS` 后装到
 `~/.local/bin`：
@@ -87,8 +88,14 @@ bunx --bun github:2982136527/ratchet --version
 [releases 页面](https://github.com/2982136527/ratchet/releases)。运行前先校验：
 `sha256sum -c SHA256SUMS`（Linux）或 `shasum -a 256 -c SHA256SUMS`（macOS）。
 
-**npm — 即将可用。** `@ratchet-dev/cli` 已经打包成 Node bundle，但还没有发布到 npm registry；
-在那之前请用上面任意一种安装方式。
+**npm — Node >= 20。** `@ratchet-dev/cli` 已发布到 npm registry：
+
+```bash
+npm install -g @ratchet-dev/cli
+ratchet version
+```
+
+不想全局安装时，每条命令前加 `npx @ratchet-dev/cli`，例如 `npx @ratchet-dev/cli doctor --offline`。
 
 然后在任意仓库里，两条命令接好门禁并告诉你还缺什么：
 
@@ -101,13 +108,21 @@ git add -A && git commit -q -m "chore: adopt Ratchet"
 ratchet doctor --offline
 ```
 
+运行 `init` 前把 `acme/demo` 换成你自己的 `owner/name`：已有的 `ratchet.yaml` 会被复用，现在写进去的
+占位符会一直留着。
+
 `init --github` 会写 `.github/workflows/ratchet-gate.yml`、`ratchet-reviewed-head.yml`、
 `ratchet-tick.yml`、PR 模板、`ratchet.yaml` 和 `docs/ledger/`。它幂等：已有的
 `ratchet.yaml` 复用，已有的 PR 模板只追加缺失的段，被改过的 workflow 算冲突（exit 6），
 `--force` 才覆盖。`doctor` 检查 git、token、三个 workflow、模板、账本和当前分支的
-required checks，需要修的地方一律非 0 退出；不加 `--offline` 时还会调 GitHub 验证 token 的权限。
+required checks。error 非 0 退出；warning（需要 admin、缺 token）默认 exit 0，加 `--strict` 才变 4。
+不加 `--offline` 时还会调 GitHub 验证 token 的权限。
 
 门禁本身还是一条命令。先拿短 SHA 问它：
+
+```bash
+ratchet gate verify --sha "$(git rev-parse --short HEAD)"
+```
 
 你会看到一次拒绝，这正是产品在工作：
 
@@ -124,6 +139,13 @@ ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 有能读 Actions 的 token（`GH_TOKEN` 或 `GITHUB_TOKEN`，需要 `contents:read` 与 `actions:read`）时，
 门禁会查询 GitHub：只有该精确 SHA 在 `main` 上有 completed/success 的 `ci` **push** run、且是
 `main` 的祖先，才 exit 0。没有 token 时 exit 5（EXTERNAL）——它拒绝猜。
+
+这里的 `ci` 指 workflow 的 `name:`，不是文件名，也不是 job 名。测试 workflow 叫别的名字时，先在
+`ratchet.yaml` 里改 `gate.required_workflows`；仓库里没有匹配的 workflow 时 exit 3
+（`workflow_unknown`），消息里带修法——这是配置错误，不是一次绿色通过。
+
+另外，`doctor` 会从 keyring 读 `gh auth token`，但 `gate verify`、`tick run`、`audit` 只读环境变量。
+依赖 `gh` 时先导出：`export GH_TOKEN="$(gh auth token)"`。
 
 如果 `~/.local/bin` 不在 `PATH` 里，加上它（`export PATH="$HOME/.local/bin:$PATH"`）。用 `bunx`
 路线时，每条命令前加 `bunx --bun github:2982136527/ratchet`，例如
