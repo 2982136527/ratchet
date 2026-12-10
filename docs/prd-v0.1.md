@@ -174,6 +174,12 @@ tick 的「形式主义」防线：`classified_prs + excluded_prs == merged_prs`
 | `.github/workflows/ratchet-tick.yml` | `ratchet-tick` | `schedule` + `workflow_dispatch` | 跑 `ratchet tick run --strict`，把产物提交到 `ratchet/tick/<tick_id>` 分支并开 PR |
 | `.github/workflows/ratchet-audit.yml` | `ratchet-audit` | 每周 `schedule` + `workflow_dispatch` | 跑 `ratchet audit --strict`，上传 artifact；可选开报告 PR |
 
+> **bootstrap 过渡（2026-12-11）：** 本仓库当前的 required checks 是 `ci`、`reviewed-head`、
+> `readme-pair`，不是上表的 `ratchet-gate` / `ratchet-reviewed-head`。`ci` 负责 lint/test/build
+> 并产出精确 SHA 的 release-green 证据；`ratchet-gate` 是未来消费这份证据的 PR 检查，两者不是
+> 同一个谓词。改名会短暂移除 required check 并卡住合并，所以 v0.1 bootstrap 保留现有名字；
+> 迁移顺序见 [ADR-0003](decisions/0003-check-names.md)。
+
 **事件口径必须分开**（混用会把「PR 上跑过」当成「main 上跑过」）：
 
 | 场景 | `event` | `head_sha` | `head_branch` |
@@ -189,15 +195,22 @@ tick 的「形式主义」防线：`classified_prs + excluded_prs == merged_prs`
 **main 分支**（`ratchet init` 打印，`--apply` 可选执行）：
 
 - 要求 PR 合并；禁止直接 push；禁止 force push；禁止删除。
-- required status checks：`ratchet-gate`、`ratchet-reviewed-head`。
+- required status checks：**bootstrap 实际为 `ci`、`reviewed-head`、`readme-pair`**；v0.1 目标为
+  `ratchet-gate`、`ratchet-reviewed-head`（迁移条件见 [ADR-0003](decisions/0003-check-names.md)）。
 - 要求 1 个 approval；dismiss stale approvals；require approval of the most recent push；require conversation resolution。
 - bypass 列表：只允许组织 admin 角色（显式列出，不默认给 bot）。
+
+> **bootstrap 过渡：** 当前仓库是单人维护，required approval 为 0（CODEOWNERS 已声明，但未强制）。
+> 残余缺口见 [gates.md §8](../gates.md) 与 [ADR-0001](decisions/0001-bootstrap.md)。
 
 **tag `v*`**：
 
 - 只有 release bot（GitHub App）能创建 `v*`；禁止 update/delete；bypass 为空。
 - tag 必须指向一个**已通过 release-green 的完整 40 位 SHA**；不允许本地 `git tag && git push`。
 - 已存在的 tag 永不移动/覆盖；发布错了发下一个 patch。
+
+> **bootstrap 过渡：** 当前 tag ruleset 只禁 update，未把 `v*` 创建限制到 release bot
+> （不引入 App/PAT secret）；创建仍靠 release-gate 验证兜底。见 [gates.md §8](../gates.md)。
 
 **边界要说清**：「不可绕过」只对没有 admin 权限的人成立。admin 仍可改 ruleset/强制合并，但会留下审计记录，并且必须补一条 break-glass（有第二人、有到期日）。break-glass 是**记录**，不是放行开关：`gate verify` 不会因为它返回 0；绕过由 admin 在平台完成，审计负责把例外单列。规格要求的是**可审计的例外**，不是「物理上永远不可能」。
 
@@ -377,9 +390,9 @@ Next 3 steps:
 ## 10. 与 bootstrap 骨架的关系（冲突声明）
 
 - `docs/architecture.md`、`README.md`、`AGENTS.md`、`docs/code-standards.md`、`docs/lessons/` 由 bootstrap 线程（MAGP-11）创建；本文不修改这些文件。
-- **目录冲突**：bootstrap 任务书写 `docs/lessons/`（schema + 3 分片 + 回填 10 条），本文定义账本根为 `docs/ledger/`。理由：产品概念是 ledger，命令族是 `ratchet ledger *`；两个目录会造成双写与水位线分裂。**建议 bootstrap 把方法层样例迁到 `docs/ledger/`；若 Captain 决定保留 `docs/lessons/`，则需改本文与 CLI 默认值，不能在两边各放一份。**
+- **目录冲突（已解决）**：bootstrap 最初写 `docs/lessons/`，本文定义账本根为 `docs/ledger/`。Captain 决定统一为 `docs/ledger/`，bootstrap 已按此落地；不再保留 `docs/lessons/`，也不在两边各放一份。
 - **行为冲突**：若 README/architecture 描述的命令、退出码、字段与 [cli.md](cli.md) / [data-model.md](data-model.md) 不一致，以实现契约文档为准；模块边界以 architecture 为准。
-- 本文不引入任何代码依赖、付费服务或云端组件；`ratchet init` 生成物与 bootstrap 的 `ci.yml` 通过 required check 名称 `ratchet-gate` 解耦，不要求改 `ci.yml` 的 job 名。
+- 本文不引入任何代码依赖、付费服务或云端组件；`ratchet init` 生成物与 bootstrap 的 `ci.yml` 通过 required check 名称分层解耦：bootstrap 用 `ci` 产出证据，目标用 `ratchet-gate` 消费证据，不要求改 `ci.yml` 的 job 名。理由与迁移顺序见 [ADR-0003](decisions/0003-check-names.md)。
 
 ---
 
