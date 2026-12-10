@@ -1,6 +1,6 @@
 {
   "name": "ratchet",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Process-native guardrails for agent-written code: exact-SHA release gates, a git-backed lessons ledger, and scheduled review ticks.",
@@ -11,10 +11,12 @@
   "scripts": {
     "postinstall": "bun scripts/link-self.ts",
     "build": "bun build --compile src/cli/index.ts --outfile dist/ratchet",
+    "build:npm": "bun scripts/build-npm.ts",
+    "pack:npm": "bun scripts/build-npm.ts && cd npm && npm pack --pack-destination ..",
     "test": "bun test",
     "lint": "tsc --noEmit && bun scripts/lint-repo.ts",
     "check": "bun run lint && bun run ledger:lint && bun run build && bun test",
-    "clean": "rm -rf dist",
+    "clean": "rm -rf dist npm/dist",
     "ledger:lint": "bun src/cli/index.ts ledger lint"
   },
   "engines": {
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.3.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "yaml": "^2.9.1"
   }
 }

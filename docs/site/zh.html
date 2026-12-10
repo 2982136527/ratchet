@@ -80,15 +80,17 @@
   <section id="install">
     <div class="wrap">
       <h2>30 秒安装</h2>
-      <p class="sub">v0.1 还没有上 npm。从源码构建单个二进制；运行时零依赖，整个 CLI 只有一个 TypeScript 入口。</p>
-      <pre><code>git clone https://github.com/2982136527/ratchet.git
-cd ratchet
-bun install
-bun run build
-export PATH="$PWD/dist:$PATH"
-ratchet version   # 0.1.0</code></pre>
-      <p class="small muted">需要 Bun ≥ 1.4。CI 里用 <code>oven-sh/setup-bun@v2</code> 和 <code>bun-version: 1.4.4</code>。<a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.zh-CN.md">接入指南</a>里有三个 workflow 模板和每一步的真实输出。</p>
-      <div class="note"><strong>Alpha 的实话：</strong>还没有 npm 包、没有 Homebrew、没有预编译二进制 release。先源码构建，并在 CI 模板里 pin 完整 commit SHA。v1.0 之前命令面可能变化。</div>
+      <p class="sub">安装签名的单文件二进制，或从源码构建。运行时零依赖，整个 CLI 只有一个 TypeScript 入口。</p>
+      <pre><code>curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+ratchet version   # 0.1.2
+
+# 或从源码构建
+git clone https://github.com/2982136527/ratchet.git &amp;&amp; cd ratchet
+bun install &amp;&amp; bun run build
+export PATH="$PWD/dist:$PATH"</code></pre>
+      <p class="small muted">源码路线需要 Bun ≥ 1.4；CI 里用 <code>oven-sh/setup-bun@v2</code> 与 <code>bun-version: 1.4.4</code>。<a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.zh-CN.md">接入指南</a>现在是两条命令：<code>ratchet init --github</code> → <code>ratchet doctor</code>。</p>
+      <div class="note"><strong>Alpha 的实话：</strong>没有 Homebrew tap；npm 包（<code>@ratchet/cli</code>）已经打包但尚未发布。v1.0 之前命令面可能变化。</div>
     </div>
   </section>
 
@@ -326,7 +328,7 @@ WROTE docs/ticks/T-....md</code></pre>
       <p class="sub">v0.1 已实现：精确 SHA 的 <code>gate verify</code>、带硬预算的 YAML 账本、确定性的 <code>tick run</code>（S1–S4）、<code>audit</code>。本页描述的是已经存在的东西，不是计划。</p>
       <ul class="list">
         <li><strong>v0.1.0 已知问题，v0.1.1 已修复：</strong> fix-release 扫描器（S4）用 release tag 拼 class key；semver tag 带点，账本拒绝，tick 会整轮不写。升级命令：<code>curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh -s -- --version v0.1.1</code>；仍在 v0.1.0 时关掉 S4 或手写 hotfix 条目。</li>
-        <li><strong>Alpha 缺口：</strong>没有 npm 包；<code>init</code> 还不生成 workflow；没有 merge queue；不支持 GitHub Enterprise；没有桌面客户端。</li>
+        <li><strong>Alpha 缺口：</strong>npm 包尚未发布；没有 merge queue；不支持 GitHub Enterprise；没有桌面客户端。</li>
         <li><strong>v0.2：</strong>带红证明的守卫测试、merge queue 集成、crew mode（多个 agent 共用一个账本，带 actor 归属）。</li>
         <li><strong>不是承诺：</strong>v1.0 之前命令面可能变化。账本 schema 有版本号，未知键会被拒绝。</li>
       </ul>

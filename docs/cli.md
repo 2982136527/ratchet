@@ -154,7 +154,7 @@ CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lin
 | `--dry-run` | 关 | 只打印计划，不写文件 |
 | `--json` | 关 | JSON 输出 |
 
-v0.1.1 **不实现** `--with-workflows`、`--with-rulesets`、`--apply`、`--upgrade`：使用任一参数
+v0.1.2 **不实现** `--with-workflows`、`--with-rulesets`、`--apply`、`--upgrade`：使用任一参数
 exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt.md`。
 
 `--github` 生成的四个受管文件与 `docs/adopt/` 下的模板逐字节相同（CLI 构建时内嵌这些文件）：
@@ -245,7 +245,7 @@ Created 0 file(s), skipped 16, overwritten 1 (.github/workflows/ratchet-gate.yml
 冲突消息示例：
 
 ```text
-[ratchet:init.conflict] .github/workflows/ratchet-gate.yml exists and differs from the v0.1.1 template
+[ratchet:init.conflict] .github/workflows/ratchet-gate.yml exists and differs from the v0.1.2 template
 
 Why it is expensive: 静默覆盖会丢掉你改过的门禁；保留旧版本又会让 required check 用旧谓词判定精确 SHA。
 Where to fix: .github/workflows/ratchet-gate.yml
@@ -320,7 +320,7 @@ gate 在 tag 时的拒绝。`--strict` 下它变成失败，适合放进采用�
 ### 3.3 人类输出
 
 ```text
-Ratchet doctor · owner/repo · ratchet 0.1.1
+Ratchet doctor · owner/repo · ratchet 0.1.2
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml

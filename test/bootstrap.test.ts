@@ -64,7 +64,7 @@ test("cli prints help and version", () => {
 
   const version = run(["--version"], process.cwd());
   expect(version.exitCode).toBe(0);
-  expect(version.stdout.toString().trim()).toBe("0.1.1");
+  expect(version.stdout.toString().trim()).toBe("0.1.2");
 });
 
 test("init creates ratchet.yaml and the ledger skeleton, then is idempotent", () => {

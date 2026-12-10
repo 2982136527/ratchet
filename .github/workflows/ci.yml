@@ -41,6 +41,34 @@ jobs:
       - name: Test
         run: bun test
 
+      # The npm tarball is the future distribution path; keep the Node build honest.
+      - name: Pack the npm bundle and install it globally under Node
+        run: |
+          set -euo pipefail
+          npm pack --pack-destination "$RUNNER_TEMP" ./npm >/dev/null
+          TARBALL="$(ls "$RUNNER_TEMP"/ratchet-cli-*.tgz)"
+          npm i -g --prefix "$RUNNER_TEMP/npm-prefix" --no-audit --no-fund "$TARBALL"
+
+      - name: Smoke-test the installed package under Node
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/npm-prefix/bin:$PATH"
+          ratchet --version
+          mkdir -p "$RUNNER_TEMP/npm-smoke" && cd "$RUNNER_TEMP/npm-smoke"
+          git init -q -b main
+          git -c user.name=ci -c user.email=ci@example.invalid commit --allow-empty -q -m init
+          ratchet init --github --repo acme/npm-smoke
+          RATCHET_GITHUB_TOKEN=offline-dummy ratchet doctor --offline
+          set +e
+          env -u RATCHET_GITHUB_TOKEN -u GH_TOKEN -u GITHUB_TOKEN             ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor >/dev/null 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 5 ]; then
+            echo "::error::gate verify without a token exited $code; expected 5 (fail closed)"
+            exit 1
+          fi
+          echo "npm package smoke: version, doctor, and offline gate fail-closed all passed"
+
   # Observation only: this job is NOT a required check. This repository predates
   # `ratchet init --github` (it runs release-gate.yml and reviewed-head.yml, and has
   # no scheduled tick), so `doctor --offline` exits 4 on the three generated files

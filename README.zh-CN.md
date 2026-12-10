@@ -87,6 +87,9 @@ bunx --bun github:2982136527/ratchet --version
 [releases 页面](https://github.com/2982136527/ratchet/releases)。运行前先校验：
 `sha256sum -c SHA256SUMS`（Linux）或 `shasum -a 256 -c SHA256SUMS`（macOS）。
 
+**npm — 即将可用。** `@ratchet/cli` 已经打包成 Node bundle，但还没有发布到 npm registry；
+在那之前请用上面任意一种安装方式。
+
 然后在任意仓库里，两条命令接好门禁并告诉你还缺什么：
 
 ```bash

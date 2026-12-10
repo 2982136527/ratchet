@@ -1,6 +1,6 @@
 # Adopting Ratchet in an existing repository
 
-> Written against `ratchet 0.1.1` (commit `4e05d6120497fb5db4e429de184634289c591e19`).
+> Written against `ratchet 0.1.2` (tag `v0.1.2`).
 > Scope: one GitHub repository that already uses GitHub Actions. Private repositories work with a token.
 > Time: about five minutes for the two-command path. Nothing here is destructive; you can stop after
 > any step and inspect what changed.
@@ -41,7 +41,7 @@ ratchet version
 Expected output:
 
 ```text
-0.1.1
+0.1.2
 ```
 
 Windows:
@@ -93,7 +93,7 @@ skeleton if they do not exist yet.
 | `ratchet.yaml` | — | Repository, default branch, ledger budget, tick windows. |
 | `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |
 
-Expected output (the file list is stable in v0.1.1):
+Expected output (the file list is stable in v0.1.2):
 
 ```text
 Ratchet init · you/repo · github
@@ -165,7 +165,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.1.1
+Ratchet doctor · you/repo · ratchet 0.1.2
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml

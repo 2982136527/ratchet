@@ -9,6 +9,7 @@ import { MANAGED_FILES, NEGATIVE_SPACE_SECTIONS, PR_TEMPLATE_PATH, missingTempla
 import type { CliError, CommandResult, ExitCode, GlobalOptions } from "../types";
 import { error, result } from "../output";
 import type { Command } from "../args";
+import { spawnSync } from "../../runtime";
 
 type DoctorCommand = Extract<Command, { kind: "doctor" }>;
 type Status = "ok" | "warn" | "error" | "skip";
@@ -370,12 +371,7 @@ function resolveDoctorToken(command: DoctorCommand): TokenLookup {
   }
   if (!command.offline) {
     try {
-      const gh = Bun.spawnSync({
-        cmd: ["gh", "auth", "token"],
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 3000,
-      });
+      const gh = spawnSync(["gh", "auth", "token"], { timeout: 3000 });
       const value = gh.exitCode === 0 ? gh.stdout.toString().trim() : "";
       if (value.length > 0) return { kind: "found", token: value, source: "gh auth token" };
     } catch {

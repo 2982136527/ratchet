@@ -8,3 +8,5 @@ coverage/
 .env.*
 !.env.example
 .ratchet/local/
+*.tgz
+npm/LICENSE

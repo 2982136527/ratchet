@@ -51,6 +51,9 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
   `ratchet-windows-x64.exe`、跑 `--version`、在临时仓库 `ratchet init`，并对已知绿 SHA
   `0390ef5…` 跑 `gate verify` 断言 exit 0。它是**观察项，不在 required checks 里**：先收集真机
   证据，等它稳定后再讨论是否提升为 required。
+- `ci` 里还有 npm 打包冒烟：`npm pack ./npm`（prepack 跑 `bun scripts/build-npm.ts`）、在
+  `/npm-prefix` 全局安装 tarball，然后在 Node 下跑 `--version`、`init --github`、
+  `doctor --offline`，并断言无 token 的 `gate verify` exit 5。registry 尚未发布（`@ratchet/cli`）。
 - 另有 `doctor`（**观察项，不在 required checks 里**）：跑 `bun src/cli/index.ts doctor --offline`。
   本仓库早于 `init --github`（用 `release-gate.yml` / `reviewed-head.yml`，没有定时 tick），
   doctor 会对三个生成文件报 policy error（exit 4）；job 把这个已知缺口转成 warning，其余退出码
@@ -73,7 +76,7 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
 
 ```bash
 gh workflow run release-gate.yml \
-  -f sha=<40-hex> -f tag=v0.1.1 -f dry_run=true
+  -f sha=<40-hex> -f tag=v0.1.2 -f dry_run=true
 # 确认后 dry_run=false
 ```
 
