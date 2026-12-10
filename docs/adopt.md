@@ -441,6 +441,25 @@ current state. Bump the pin in its own PR.
 - **Tick PRs created with `GITHUB_TOKEN` do not trigger CI.** Add `RATCHET_BOT_TOKEN` for write mode.
 - **No npm package.** Use the release binary or build from source, and keep the full SHA pin.
 
+## This repository is not a stock adopter
+
+`ratchet doctor --offline` reports `doctor.workflow_missing` errors when it runs against
+`2982136527/ratchet` itself. They are expected: the `doctor` CI job deliberately turns that exit 4
+into a warning, and the three generated files were never the plan here.
+
+| Generated file | What this repository actually runs | Why it is not a fault |
+| --- | --- | --- |
+| `.github/workflows/ratchet-gate.yml` | `.github/workflows/ci.yml` (lint, ledger lint, build, `bun test`, pack, npm smoke) | This repository *is* the tool, and it has run its own ci since before `init --github` existed. [ADR-0003](decisions/0003-check-names.md) keeps the check names `ci` / `reviewed-head` / `readme-pair`. |
+| `.github/workflows/ratchet-reviewed-head.yml` | `.github/workflows/reviewed-head.yml` — same predicate, older name | Renaming a required check is its own migration, not a side effect of adding a workflow file. |
+| `.github/workflows/ratchet-tick.yml` | `.github/workflows/ratchet-tick.yml` — exists, but builds this checkout instead of pinning `RATCHET_REF` | Ticking with a pinned clone of ourselves would run a binary we already replaced. Doctor reports the missing pin as `workflow.tick` **warn**, not an error. |
+
+So on this repository `doctor.workflow_missing` means "not generated here", not "broken".
+Do **not** copy `docs/adopt/workflows/*.yml` over the hand-maintained files to silence it: that
+would replace the release gate and the reviewed-head check with pinned adopter copies. A clean
+`doctor` needs the generated names, which is a migration under ADR-0003, in its own PR.
+
+Every other repository, `ratchet-example` included, should treat all three as real errors.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |

@@ -1,3 +1,59 @@
 schema_version: 1
-updated_at: "2026-12-11T04:00:00Z"
-rules: []
+updated_at: "2026-12-10T23:30:00Z"
+rules:
+  - id: R-merge-0101
+    statement: update-branch 之后要重审合并提交带进来的 diff，再重填 Reviewed-head；check 变红只说明 body 旧。
+    scope: ["**"]
+    owner: role:rules-owner
+    entry_ids: [L-merge-0101]
+    status: active
+    mechanizable: false
+    guard_ids: []
+    guard_waiver: null
+    manual_check:
+      reason_code: JUDGMENT
+      question: 这个 head 是 update-branch 生成的合并提交吗？如果是，评审人看过合并进来的那些 commit，还是只把 Reviewed-head 换成了新 sha？
+      where: .github/workflows/reviewed-head.yml
+    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    sunset_at: "2027-06-08"
+    version: 1
+    created_at: "2026-12-10T23:30:00Z"
+    updated_at: "2026-12-10T23:30:00Z"
+
+  - id: R-artifact-0101
+    statement: 发布后必须用匿名读取证明可安装；publish 返回 0、版本 manifest 200 都不算证据。
+    scope: [".github/workflows/publish-npm.yml", ".github/workflows/npm-access-check.yml", "npm/**"]
+    owner: role:release-owner
+    entry_ids: [L-artifact-0101]
+    status: active
+    mechanizable: false
+    guard_ids: []
+    guard_waiver: null
+    manual_check:
+      reason_code: TOOLING
+      question: 这个版本有没有一次匿名 `npm view <pkg>@<version> version` 的成功输出？404 是被判成 restricted 还是传播延迟，谁看过？
+      where: .github/workflows/npm-access-check.yml
+    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    sunset_at: "2027-06-08"
+    version: 1
+    created_at: "2026-12-10T23:30:00Z"
+    updated_at: "2026-12-10T23:30:00Z"
+
+  - id: R-artifact-0102
+    statement: 发布的默认产物要在干净机器上跑通用户入口；"发出来"不等于"能用"。
+    scope: [".github/workflows/release-gate.yml", "scripts/**", "docs/npm-publish.md"]
+    owner: role:release-owner
+    entry_ids: [L-artifact-0102]
+    status: active
+    mechanizable: false
+    guard_ids: []
+    guard_waiver: null
+    manual_check:
+      reason_code: TOOLING
+      question: 这个 tag 的默认下载有没有在干净机器上跑过 `--version` 和一次真实命令？输出在哪里？
+      where: docs/npm-publish.md
+    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    sunset_at: "2027-06-08"
+    version: 1
+    created_at: "2026-12-10T23:30:00Z"
+    updated_at: "2026-12-10T23:30:00Z"

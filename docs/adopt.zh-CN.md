@@ -421,6 +421,24 @@ ratchet doctor
 - **用 `GITHUB_TOKEN` 创建的 tick PR 不触发 CI。** 写入模式需要 `RATCHET_BOT_TOKEN`。
 - **没有 npm 包。** 用 release 二进制或从源码构建，并保留完整 SHA pin。
 
+## 本仓库不是标准接入方
+
+`ratchet doctor --offline` 在 `2982136527/ratchet` 自己身上会报 `doctor.workflow_missing`。这是预期的：
+CI 里的 `doctor` job 故意把这个 exit 4 降级成 warning，而那三个生成物本来就不在计划里。
+
+| 生成物 | 本仓库实际跑的 | 为什么不是故障 |
+| --- | --- | --- |
+| `.github/workflows/ratchet-gate.yml` | `.github/workflows/ci.yml`（lint、ledger lint、build、`bun test`、pack、npm smoke） | 这个仓库**就是**工具本身，`init --github` 出现之前它就有自己的 ci。[ADR-0003](decisions/0003-check-names.md) 保留 `ci` / `reviewed-head` / `readme-pair` 这三个 check 名。 |
+| `.github/workflows/ratchet-reviewed-head.yml` | `.github/workflows/reviewed-head.yml`——同一个谓词，更早的名字 | 改 required check 的名字是一次独立迁移，不是加一个文件的副作用。 |
+| `.github/workflows/ratchet-tick.yml` | `.github/workflows/ratchet-tick.yml`——文件存在，但构建当前 checkout，不 pin `RATCHET_REF` | 拿自己的克隆去 tick，等于用一个已经被替换掉的二进制。doctor 把缺 pin 报成 `workflow.tick` **warn**，不是 error。 |
+
+所以在本仓库里 `doctor.workflow_missing` 的含义是「这里不是生成出来的」，不是「坏了」。
+**不要**把 `docs/adopt/workflows/*.yml` 覆盖到手维护的文件上来让它闭嘴：那会把发布门禁和
+reviewed-head 检查换成 pin 死的接入方副本。要一个干净的 `doctor`，得按 ADR-0003 单独开迁移 PR
+换生成物名字。
+
+其它仓库（包括 `ratchet-example`）应当把这三条都当作真错误。
+
 ## 排错
 
 | 症状 | 原因 | 修法 |

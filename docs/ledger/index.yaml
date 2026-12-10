@@ -1,6 +1,6 @@
 schema_version: 1
 repo: 2982136527/ratchet
-updated_at: "2026-12-11T04:00:00Z"
+updated_at: "2026-12-10T23:30:00Z"
 shards:
   - name: release
     path: shards/release.yaml
@@ -11,10 +11,19 @@ shards:
   - name: process
     path: shards/process.yaml
     owner: role:rules-owner
+  - name: merge
+    path: shards/merge.yaml
+    owner: role:rules-owner
+  - name: artifact
+    path: shards/artifact.yaml
+    owner: role:release-owner
 owners:
   - role: role:release-owner
     handle: "2982136527"
+    backup: "capy-ai"
   - role: role:verification-owner
     handle: "2982136527"
+    backup: "capy-ai"
   - role: role:rules-owner
     handle: "2982136527"
+    backup: "capy-ai"

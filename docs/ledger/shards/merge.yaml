@@ -1,0 +1,47 @@
+schema_version: 1
+shard: merge
+updated_at: "2026-12-10T23:30:00Z"
+entries:
+  - id: L-merge-0101
+    statement: "update-branch 之后要重审合并提交带进来的 diff，再重填 Reviewed-head；check 变红只说明 body 旧，不说明代码已审。"
+    why: "PR #16 的 branch update 生成合并提交 3639068f，body 里还是 7d8cf3bd，required check 立刻红（run 48665616022，22:45:31Z），25 秒后重填才绿（run 48665689284）。重填时只看冲突解决、不看 2caa29f 带进来的改动，等于合并了一个没审过的 head。"
+    kind: seen
+    class_key: merge-update-branch-invalidates-reviewed-head
+    severity: S1
+    evidence:
+      - {type: commit, repo: 2982136527/ratchet, sha: 3639068fb466ec07dca7670d1c15c190d7af5ba5, observed_at: "2026-12-10T22:45:24Z", note: "Merge branch 'main' into feat/opencode-plugin；2 parents：7d8cf3bd + 2caa29f"}
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48665616022", observed_at: "2026-12-10T22:45:31Z", note: "reviewed-head 在 3639068f 上红，因为 body 还写着 7d8cf3bd"}
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48665689284", observed_at: "2026-12-10T22:45:56Z", note: "同一个 head，重填 body 后绿"}
+      - {type: pr, repo: 2982136527/ratchet, number: 16, observed_at: "2026-12-10T22:46:43Z", note: "绿后 47 秒合并"}
+    dates: ["2026-12-10"]
+    last_evidence_at: "2026-12-10T22:46:43Z"
+    state: promoted
+    owner: role:rules-owner
+    shard: merge
+    created_by: "2982136527"
+    promoted: {rule_id: R-merge-0101, at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    retired: null
+    version: 1
+    created_at: "2026-12-10T23:30:00Z"
+    updated_at: "2026-12-10T23:30:00Z"
+
+  - id: L-merge-0102
+    statement: "单 PR 的 diff 规模必须有上限；几千行的 PR 无法逐行审，评审退化成抽查。"
+    why: "PR #6 是 6,603 行 / 24 个文件（81c5a5a），PR #7 是 5,255 行 / 29 个文件（63712f2），同一天合并；事后要指出账本预算那段逻辑属于哪次改动，只能靠猜。"
+    kind: seen
+    class_key: merge-single-goal-pr-size
+    severity: S3
+    evidence:
+      - {type: pr, repo: 2982136527/ratchet, number: 6, observed_at: "2026-12-10T20:27:37Z", note: "6,603 additions / 24 files"}
+      - {type: pr, repo: 2982136527/ratchet, number: 7, observed_at: "2026-12-10T20:53:30Z", note: "5,255 additions / 29 files"}
+    dates: ["2026-12-10"]
+    last_evidence_at: "2026-12-10T20:53:30Z"
+    state: candidate
+    owner: role:rules-owner
+    shard: merge
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    version: 1
+    created_at: "2026-12-10T23:30:00Z"
+    updated_at: "2026-12-10T23:30:00Z"
