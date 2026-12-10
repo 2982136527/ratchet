@@ -41,9 +41,13 @@ ratchet init
 ratchet tick run --since <watermark>
 ```
 
+## Ratchet 在什么位置
+
+Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门禁、放在 git 里的账本，以及按钟点评审已合并工作的 tick；任何编排器——人工评审队列、CI，或「船长/船员」式的多 agent 团队——都坐在它上面调用这些操作，Ratchet 自己不调度 agent、不派活、也不决定谁审谁。v0.1 是 CLI + CI，尚不支持船长/船员拓扑，桌面客户端要到 v0.3。v0.2 才会设计多写者共用账本的语义（见路线图）。
+
 ## 30 秒快速开始
 
-前置：Bun >= 1.4 和 git。Ratchet 还没有发布到 npm，所以从源码安装。
+前置：Bun >= 1.4 和 git。Ratchet 还没有发布到 npm，所以从源码安装。下面的流程在 2026-12-11 从 fresh clone 实测过；短 SHA 的拒绝是预期结果。
 
 ```bash
 git clone https://github.com/2982136527/ratchet.git
@@ -116,6 +120,10 @@ Ratchet 不替代 CI、review 或 issue tracker。它把这三者接到一条在
   `release-gate`、分支与 tag ruleset 已就位。v0.1 剩余的命令面（GitHub 证据、`ledger lint`、
   确定性 `tick run` S1-S4、`audit`）定义在 PRD 里。
 - **v0.2 — 加固。** 带红证明的守卫测试、账本查询命令、merge queue 集成、第一次季度审计。
+  - **Crew mode（未发布）。** 多个 agent 共用一本账本与同一套门禁：每个条目记 actor（谁写的）、
+    claim/lease（谁在改，超时释放）、独立审计（不能自己审自己），以及「issue 不是状态机」的教训。
+- **v0.3 — Studio（未发布）。** 面向不写 CI 的人的桌面客户端：打开仓库、跑 gate、看账本、跑 tick。
+  形态对齐 OpenCode/Capy 这类客户端，但定位是「闭环的工作台」，不是又一个聊天窗口。
 - **1.0 — 之后。** 多仓库账本、用 App 创建 tag、从 git 重建的审计面板。
 
 ## 贡献
