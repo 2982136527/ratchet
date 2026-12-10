@@ -432,6 +432,15 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
 
 账本子命令。所有写操作默认检查工作树：目标账本文件有未提交改动时 exit 6（`ledger.dirty_tree`），`--allow-dirty` 可覆盖（只建议本地实验）。
 
+> **v0.1 实现状态（2026-12-11）**：`lint`、`add`、`promote`、`retire`、`list` 已实现并由 CLI 测试覆盖；
+> `observe` / `verify` 仍是本节契约但尚未接线。在它们落地前，给已存在条目补证据的做法是：
+> 直接编辑分片的 `evidence[]`、`dates[]`、`last_verified`，然后跑 `ratchet ledger lint`。
+> `ledger lint --online` 未接 GitHub，按 fail-closed 返回 exit 5（`ledger.online_unavailable`）。
+>
+> 实现细节：`add` 自动填写 `id`/`shard`/`owner`/`created_by`/`created_at`/`updated_at`/`last_evidence_at`；
+> `seen` 缺省从 `evidence[].observed_at` 派生 `dates[]`，`open_since` 的 `last_verified` 缺省等于 `since`。
+> 重复提交同一事故（同 statement/why/kind/severity/class_key/evidence）返回 0 且 `deduplicated=true`，不写文件。
+
 ### 5.1 `ratchet ledger add`
 
 新增一个候选 entry。
@@ -468,7 +477,7 @@ ratchet ledger add (--from <file|-> | --statement S --why W --kind seen|open_sin
 - 证据 ≥1；sha 必须 40 位；日期必须能对上证据。
 - `kind=seen`：`dates[]` 非空；`since` 禁止。
 - `kind=open_since`：`dates[]` 禁止；`since` 必填；`last_verified` = `since`。
-- 同类（`class_key`）已有 active 条目：exit 6，消息要求改用 `observe`/`verify`。
+- 同类（`class_key`）已有 active 条目：exit 6，消息要求把新证据与日期追加到已有条目，不新建。完全相同的重复提交返回 0（`deduplicated=true`）。
 - 分片行数/条数超预算：exit 4（预算硬失败）。
 
 成功输出：
@@ -624,10 +633,13 @@ Next:
 ### 5.6 `ratchet ledger retire`
 
 ```
-ratchet ledger retire <entry-id> --reason sunset|merged|superseded|rejected|duplicate
+ratchet ledger retire <entry-id|rule-id> --reason sunset|merged|superseded|rejected|duplicate
   --by <handle> [--replaced-by R-...] [--pr <owner/repo#n>]
-  [--note "..."] [--dry-run] [--json]
+  [--note "..."] [--date YYYY-MM-DD] [--dry-run] [--json]
 ```
+
+`<rule-id>`（`R-...`）会退役该 rule 及其来源 entry；墓碑仍写在 `archive/<entry-id>.yaml`。
+`--date` 默认今天（UTC）；`reason=sunset` 要求该日期 ≥ 派生 `sunset_at`。
 
 - `entry` 必须 active（candidate 或 promoted）。
 - `reason=merged|superseded` 必须给 `--replaced-by`；`rejected|duplicate` 必须给 `--note`（≥20 字）；`reason=sunset` 要求 `sunset_at <= 今天`，未到期请用 `merged|superseded|rejected`。

@@ -1,7 +1,7 @@
 # Architecture
 
-> 状态：v0.1 bootstrap。`init` 与 `gate verify` 是骨架；其它命令按
-> [docs/prd-v0.1.md](prd-v0.1.md) 与 [docs/cli.md](cli.md) 在后续线程实现。
+> 状态：v0.1。`init`、`gate verify`、`ledger lint/add/promote/retire/list` 已实现；
+> `ledger observe/verify`、`tick`、`audit` 按 [docs/prd-v0.1.md](prd-v0.1.md) 与 [docs/cli.md](cli.md) 在后续线程实现。
 > 本文讲**三个平面、模块边界、依赖方向、失败语义**；字段与命令契约以 PRD 为准。
 
 ## 1. 三个平面
@@ -44,7 +44,7 @@ S5「review 漏掉的验证」在 v0.1 **不做**，也不预留扫描器。
 flowchart LR
   CLI["src/cli<br/>参数、help、命令编排"] --> CFG["src/config<br/>ratchet.yaml / YAML 解析 / git 适配"]
   CLI --> GATE["src/gate<br/>纯判定"]
-  CLI --> LEDGER["src/ledger<br/>水位线类型"]
+  CLI --> LEDGER["src/ledger<br/>schema / lint / list / 序列化"]
   CLI --> TICK["src/tick<br/>窗口与信号"]
   TICK -->|"只依赖类型与解析"| LEDGER
 ```

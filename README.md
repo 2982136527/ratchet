@@ -36,10 +36,18 @@ ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 A lesson ledger next to the code: every entry has evidence, an owner, a review date, and a check.
 Lessons are reviewable diffs, not a wiki. A linter enforces the schema and a strict shard budget, so
 the ledger cannot grow into a second knowledge base nobody reads. Promotion from lesson to hard rule
-requires independent incidents, not a strong opinion.
+requires independent incidents, not a strong opinion. The budget is a hard failure: over 150 lines per
+shard or 24KB for the worst-case session, the pull request goes red with a fix instruction, because an
+over-budget ledger is loaded into every future session.
 
 ```bash
 ratchet init
+ratchet ledger add --from entry.yaml     # evidence[] is mandatory; no incident link, no entry
+ratchet ledger lint                      # exit 4, not a warning, on schema or budget violations
+ratchet ledger promote L-release-0001 --reviewed-by bob --scope 'src/**' --mechanizable false \
+  --reason-code JUDGMENT --manual-question '<question>' --manual-where '<file:line>'
+ratchet ledger retire L-release-0001 --reason sunset --by alice
+ratchet ledger list --shard release --json
 ```
 
 ### Tick — review the merged work on a clock
@@ -78,6 +86,7 @@ mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
 git init -q -b main
 git commit --allow-empty -q -m init
 ratchet init --repo acme/demo --owner-handle octocat
+ratchet ledger lint
 ratchet gate verify --sha "$(git rev-parse --short HEAD)"
 ```
 

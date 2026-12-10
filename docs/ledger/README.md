@@ -36,6 +36,20 @@ docs/ledger/
 一个分片一个 YAML 文件，只放 active 条目；退役条目移到 `archive/`，不要留在分片里。
 分片预算：`<=150` 行、`<=40` 条、`<=8KB`；超限先合并同类项或退役，不提高预算。
 
+## 命令（v0.1）
+
+```bash
+ratchet ledger lint                      # schema、证据、分片与会话预算；超限 exit 4
+ratchet ledger add --from entry.yaml     # 只产 candidate；evidence[] 为空直接拒绝
+ratchet ledger promote L-release-0001 --reviewed-by <second> --scope 'src/**' \
+  --mechanizable false --reason-code JUDGMENT \
+  --manual-question '<question>' --manual-where '<file:line>'
+ratchet ledger retire R-release-0001 --reason sunset --by <handle>
+ratchet ledger list --shard release --state candidate --json
+```
+
+`observe` / `verify` 尚未接线；在它们落地前，追加证据直接编辑分片 YAML，然后重新跑 `lint`。
+
 ## 条目
 
 字段与约束以 [data-model §4](../data-model.md) 为准。最小形态：

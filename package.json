@@ -13,8 +13,9 @@
     "build": "bun build --compile src/cli/index.ts --outfile dist/ratchet",
     "test": "bun test",
     "lint": "tsc --noEmit && bun scripts/lint-repo.ts",
-    "check": "bun run lint && bun run build && bun test",
-    "clean": "rm -rf dist"
+    "check": "bun run lint && bun run ledger:lint && bun run build && bun test",
+    "clean": "rm -rf dist",
+    "ledger:lint": "bun src/cli/index.ts ledger lint"
   },
   "engines": {
     "bun": ">=1.4.0"
