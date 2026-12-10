@@ -87,16 +87,24 @@ bunx --bun github:2982136527/ratchet --version
 [releases 页面](https://github.com/2982136527/ratchet/releases)。运行前先校验：
 `sha256sum -c SHA256SUMS`（Linux）或 `shasum -a 256 -c SHA256SUMS`（macOS）。
 
-然后在任意仓库里：
+然后在任意仓库里，两条命令接好门禁并告诉你还缺什么：
 
 ```bash
 mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
 git init -q -b main
 git commit --allow-empty -q -m init
-ratchet init --repo acme/demo --owner-handle octocat
-ratchet ledger lint
-ratchet gate verify --sha "$(git rev-parse --short HEAD)"
+ratchet init --github --repo acme/demo --owner-handle octocat
+git add -A && git commit -q -m "chore: adopt Ratchet"
+ratchet doctor --offline
 ```
+
+`init --github` 会写 `.github/workflows/ratchet-gate.yml`、`ratchet-reviewed-head.yml`、
+`ratchet-tick.yml`、PR 模板、`ratchet.yaml` 和 `docs/ledger/`。它幂等：已有的
+`ratchet.yaml` 复用，已有的 PR 模板只追加缺失的段，被改过的 workflow 算冲突（exit 6），
+`--force` 才覆盖。`doctor` 检查 git、token、三个 workflow、模板、账本和当前分支的
+required checks，需要修的地方一律非 0 退出；不加 `--offline` 时还会调 GitHub 验证 token 的权限。
+
+门禁本身还是一条命令。先拿短 SHA 问它：
 
 你会看到一次拒绝，这正是产品在工作：
 

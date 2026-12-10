@@ -115,16 +115,25 @@ bunx --bun github:2982136527/ratchet --version
 [releases page](https://github.com/2982136527/ratchet/releases). Verify before running:
 `sha256sum -c SHA256SUMS` (Linux) or `shasum -a 256 -c SHA256SUMS` (macOS).
 
-Then, in any repository:
+Then, in any repository, two commands wire the gate and tell you what is still missing:
 
 ```bash
 mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
 git init -q -b main
 git commit --allow-empty -q -m init
-ratchet init --repo acme/demo --owner-handle octocat
-ratchet ledger lint
-ratchet gate verify --sha "$(git rev-parse --short HEAD)"
+ratchet init --github --repo acme/demo --owner-handle octocat
+git add -A && git commit -q -m "chore: adopt Ratchet"
+ratchet doctor --offline
 ```
+
+`init --github` writes `.github/workflows/ratchet-gate.yml`, `ratchet-reviewed-head.yml`,
+`ratchet-tick.yml`, the PR template, `ratchet.yaml`, and `docs/ledger/`. It is idempotent; an
+existing `ratchet.yaml` is reused, an existing PR template is appended to, and a customized workflow
+is a conflict (exit 6) until you rerun with `--force`. `doctor` checks git, the token, all three
+workflows, the template, the ledger, and the branch's required checks, and exits non-zero on anything
+that needs fixing. Without `--offline` it also calls GitHub and checks the token's scopes.
+
+The gate itself is still one command. Ask it about a short SHA:
 
 You will get a refusal, and that is the product working:
 

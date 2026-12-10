@@ -1,27 +1,39 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
-  configPath,
+  ConfigError,
   defaultConfig,
+  loadConfig,
   serializeConfig,
   type RatchetConfig,
 } from "../../config";
+import { parseYaml } from "../../config/yaml";
 import {
   defaultRemoteBranch,
   detectGitHubRepo,
   findGitRoot,
 } from "../../config/git";
+import {
+  MANAGED_FILES,
+  PR_TEMPLATE,
+  PR_TEMPLATE_PATH,
+  appendTemplateParts,
+  missingTemplateParts,
+} from "../templates";
 import type { CommandResult, GlobalOptions } from "../types";
 import { error, result } from "../output";
 import type { Command } from "../args";
 
 type InitCommand = Extract<Command, { kind: "init" }>;
 
+type Action = "create" | "skip" | "append" | "overwrite" | "conflict";
+
 interface PlanItem {
   path: string;
-  action: "create" | "skip";
-  managed: "once" | "data";
+  action: Action;
+  managed: "once" | "data" | "managed";
   content: string;
+  note: string | null;
 }
 
 export function runInit(
@@ -70,8 +82,29 @@ export function runInit(
     ]);
   }
 
-  const handle = command.ownerHandle ?? detectHandle();
-  if (handle === null || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(handle)) {
+  const branch = defaultRemoteBranch(root) ?? "main";
+  const existing = readExistingConfig(root, global.config ?? undefined);
+  const ledger = resolveLedgerDir(command, existing.config);
+  if (ledger === null) {
+    return result("init", 3, "--ledger-dir conflicts with ratchet.yaml", { root, repo }, [
+      error(
+        "init.ledger_dir",
+        `ratchet.yaml sets ledger.dir to ${existing.config?.ledger.dir}, but --ledger-dir says ${command.ledgerDir}`,
+        "Two answers for where the ledger lives means lint and tick read one directory while init writes another.",
+        "ratchet.yaml, or the --ledger-dir flag.",
+        "Drop --ledger-dir (the config wins), or edit ledger.dir in ratchet.yaml first.",
+        "ratchet ledger lint",
+      ),
+    ]);
+  }
+
+  const config = existing.config ?? defaultConfig(repo, branch, ledger);
+  const repoForLedger = config.repo;
+  const shards = resolveShards(root, ledger, command.shards, command.github);
+  const now = new Date().toISOString();
+  const indexExists = existsSync(join(root, ledger, "index.yaml"));
+  const handle = command.ownerHandle ?? (indexExists ? null : detectHandle());
+  if (!indexExists && (handle === null || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(handle))) {
     return result("init", 3, "cannot determine owner handle", { root, repo }, [
       error(
         "init.owner_handle",
@@ -84,89 +117,282 @@ export function runInit(
     ]);
   }
 
-  const branch = defaultRemoteBranch(root) ?? "main";
-  const config = defaultConfig(repo, branch, command.ledgerDir);
-  const ledger = command.ledgerDir;
-  const now = "2026-12-11T00:00:00Z";
   const plan: PlanItem[] = [];
 
-  addOnce(plan, root, "ratchet.yaml", serializeConfig(config));
-  addOnce(plan, root, join(ledger, "index.yaml"), indexYaml(repo, command.shards, handle, now));
-  for (const shard of command.shards) {
+  addOnce(
+    plan,
+    root,
+    "ratchet.yaml",
+    serializeConfig(config),
+    "once",
+    existing.config !== null
+      ? "exists; reused"
+      : existing.error !== null
+        ? "exists; cannot be parsed (doctor will report it)"
+        : null,
+  );
+  addOnce(
+    plan,
+    root,
+    join(ledger, "index.yaml"),
+    indexYaml(repoForLedger, shards, handle ?? "ratchet-owner", now),
+    "once",
+    indexExists ? "exists; reused" : null,
+  );
+  for (const shard of shards) {
     addOnce(plan, root, join(ledger, "shards", `${shard}.yaml`), shardYaml(shard, now), "data");
   }
   addOnce(plan, root, join(ledger, "rules.yaml"), `schema_version: 1\nupdated_at: "${now}"\nrules: []\n`, "data");
   addOnce(plan, root, join(ledger, "guards.yaml"), `schema_version: 1\nupdated_at: "${now}"\nguards: []\n`, "data");
-  addOnce(plan, root, join(ledger, "state", "watermarks.yaml"), watermarksYaml(repo, now), "data");
+  addOnce(plan, root, join(ledger, "state", "watermarks.yaml"), watermarksYaml(repoForLedger, now), "data");
   addOnce(plan, root, join(ledger, "state", "seen-events.jsonl"), "", "data");
   addOnce(plan, root, join(ledger, "state", "audit.jsonl"), "", "data");
   addOnce(plan, root, join(ledger, "state", "rule-hits.jsonl"), "", "data");
   addOnce(plan, root, join(ledger, "state", "break-glass.yaml"), `schema_version: 1\nupdated_at: "${now}"\nrecords: []\n`, "data");
   addOnce(plan, root, join(ledger, "README.md"), ledgerReadme());
 
-  if (!command.dryRun) {
-    mkdirSync(join(root, ledger, "ticks"), { recursive: true });
-    mkdirSync(join(root, ledger, "archive"), { recursive: true });
-    mkdirSync(join(root, ledger, "audit"), { recursive: true });
+  if (command.github) {
+    for (const file of MANAGED_FILES) {
+      addManaged(plan, root, file.path, file.content, command.force);
+    }
+    addPullRequestTemplate(plan, root);
+  }
+
+  const counts = countActions(plan);
+  const conflicts = plan.filter((item) => item.action === "conflict");
+
+  if (!global.json && !global.quiet) {
+    console.log(
+      `Ratchet init · ${repoForLedger} · ${command.github ? "github" : `preset=${command.preset}`}${command.dryRun ? " · dry-run" : ""}`,
+    );
+    console.log("");
+    console.log("PLAN");
     for (const item of plan) {
-      if (item.action !== "create") continue;
+      console.log(`  ${item.action.padEnd(9)} ${item.path}${item.note === null ? "" : `  (${item.note})`}`);
+    }
+    console.log("");
+  }
+
+  if (conflicts.length > 0) {
+    const errors = conflicts.map((item) =>
+      error(
+        "init.conflict",
+        `${item.path} exists and differs from the v0.1.1 template`,
+        "Silently overwriting a customized workflow or template discards work you cannot recover from git; leaving it silently stale makes the required check run an older predicate than ratchet.yaml promises.",
+        item.path,
+        `Review the diff against docs/adopt/${item.path.replace(/^\.github\//, "")}, then rerun \`ratchet init --github --force\` to overwrite it (the run lists every overwritten file).`,
+        "ratchet init --github --dry-run",
+      ),
+    );
+    return result(
+      "init",
+      6,
+      `${conflicts.length} generated file(s) differ from the templates; nothing was ${command.dryRun ? "would be " : ""}written.`,
+      planData(repoForLedger, command, ledger, plan, counts, existing.error),
+      errors,
+      [`ratchet init --github --force`],
+      humanNextSteps(command, ledger),
+    );
+  }
+
+  if (!command.dryRun) {
+    for (const directory of ["ticks", "archive", "audit"]) {
+      mkdirSync(join(root, ledger, directory), { recursive: true });
+    }
+    for (const item of plan) {
+      if (item.action !== "create" && item.action !== "append" && item.action !== "overwrite") continue;
       const absolute = join(root, item.path);
       mkdirSync(dirname(absolute), { recursive: true });
       writeFileSync(absolute, item.content, "utf8");
     }
   }
 
-  const created = plan.filter((item) => item.action === "create").length;
-  const skipped = plan.length - created;
-  const human = [
-    `Ratchet init · ${repo} · preset=${command.preset}${command.dryRun ? " · dry-run" : ""}`,
-    "",
-    "PLAN",
-    ...plan.map((item) => `  ${item.action.padEnd(6)} ${item.path}`),
-    "",
-    "Next 3 steps:",
-    `  1. Commit ratchet.yaml and ${ledger}/.`,
-    "  2. Review docs/prd-v0.1.md and wire the gates described in docs/gates.md.",
-    "  3. ratchet gate verify --sha <latest full 40-character SHA on main>",
-  ];
-  if (command.preset === "standard") {
-    human.push(
-      "",
-      "Note: the standard preset's workflows and PR template are not generated by the bootstrap.",
-    );
-  }
-
   return result(
     "init",
     0,
-    command.dryRun
-      ? `Would create ${created} file(s), skip ${skipped}.`
-      : created === 0
-        ? `Everything is up to date (${skipped} file(s) unchanged).`
-        : `Created ${created} file(s), skipped ${skipped}.`,
-    {
-      repo,
-      preset: command.preset,
-      ledger_dir: ledger,
-      applied: !command.dryRun,
-      plan: plan.map(({ path, action, managed }) => ({ path, action, managed })),
-      note:
-        command.preset === "standard"
-          ? "Standard workflows and PR template are not generated by the bootstrap."
-          : null,
-    },
+    summaryLine(command.dryRun, counts, plan),
+    planData(repoForLedger, command, ledger, plan, counts, existing.error),
     [],
-    [
-      "ratchet gate verify --sha <latest full 40-character SHA on main>",
-      `read ${ledger}/README.md`,
-    ],
-    human,
+    nextSteps(command, ledger),
+    humanNextSteps(command, ledger),
   );
 }
 
-function addOnce(plan: PlanItem[], root: string, path: string, content: string, managed: "once" | "data" = "once"): void {
-  const action = existsSync(join(root, path)) ? "skip" : "create";
-  plan.push({ path, action, managed, content });
+interface ExistingConfig {
+  config: RatchetConfig | null;
+  error: string | null;
+}
+
+function readExistingConfig(root: string, explicitPath?: string): ExistingConfig {
+  const file = explicitPath ?? join(root, "ratchet.yaml");
+  if (!existsSync(file)) return { config: null, error: null };
+  try {
+    return { config: loadConfig(root, explicitPath), error: null };
+  } catch (caught) {
+    if (!(caught instanceof ConfigError)) throw caught;
+    return { config: null, error: caught.message };
+  }
+}
+
+function resolveLedgerDir(command: InitCommand, config: RatchetConfig | null): string | null {
+  if (config === null) return command.ledgerDir ?? "docs/ledger";
+  if (command.ledgerDir !== null && command.ledgerDir !== config.ledger.dir) return null;
+  return config.ledger.dir;
+}
+
+function resolveShards(
+  root: string,
+  ledger: string,
+  requested: string[] | null,
+  github: boolean,
+): string[] {
+  if (requested !== null) return requested;
+  const index = join(root, ledger, "index.yaml");
+  if (existsSync(index)) {
+    try {
+      const document = parseYaml(readFileSync(index, "utf8")) as { shards?: Array<{ name?: unknown }> };
+      const names = (document.shards ?? [])
+        .map((shard) => shard.name)
+        .filter((name): name is string => typeof name === "string" && name.length > 0);
+      if (names.length > 0) return names;
+    } catch {
+      // A broken index.yaml is doctor's job to report; init must not rewrite it.
+    }
+  }
+  return github ? ["release", "verification", "process"] : ["core"];
+}
+
+function addOnce(
+  plan: PlanItem[],
+  root: string,
+  path: string,
+  content: string,
+  managed: "once" | "data" = "once",
+  note: string | null = null,
+): void {
+  const exists = existsSync(join(root, path));
+  plan.push({ path, action: exists ? "skip" : "create", managed, content, note });
+}
+
+function addManaged(plan: PlanItem[], root: string, path: string, content: string, force: boolean): void {
+  const absolute = join(root, path);
+  if (!existsSync(absolute)) {
+    plan.push({ path, action: "create", managed: "managed", content, note: null });
+    return;
+  }
+  if (readFileSync(absolute, "utf8") === content) {
+    plan.push({ path, action: "skip", managed: "managed", content, note: "identical" });
+    return;
+  }
+  plan.push({
+    path,
+    action: force ? "overwrite" : "conflict",
+    managed: "managed",
+    content,
+    note: force ? "--force" : "differs; rerun with --force",
+  });
+}
+
+function addPullRequestTemplate(plan: PlanItem[], root: string): void {
+  const absolute = join(root, PR_TEMPLATE_PATH);
+  if (!existsSync(absolute)) {
+    plan.push({ path: PR_TEMPLATE_PATH, action: "create", managed: "managed", content: PR_TEMPLATE, note: null });
+    return;
+  }
+  const existing = readFileSync(absolute, "utf8");
+  if (existing === PR_TEMPLATE) {
+    plan.push({ path: PR_TEMPLATE_PATH, action: "skip", managed: "managed", content: PR_TEMPLATE, note: "identical" });
+    return;
+  }
+  const missing = missingTemplateParts(existing);
+  const merged = appendTemplateParts(existing);
+  if (merged === null) {
+    plan.push({ path: PR_TEMPLATE_PATH, action: "skip", managed: "managed", content: PR_TEMPLATE, note: "Reviewed-head and negative-space sections present" });
+    return;
+  }
+  plan.push({
+    path: PR_TEMPLATE_PATH,
+    action: "append",
+    managed: "managed",
+    content: merged,
+    note: `added ${missing.length} missing section(s)`,
+  });
+}
+
+interface ActionCounts {
+  create: number;
+  skip: number;
+  append: number;
+  overwrite: number;
+  conflict: number;
+}
+
+function countActions(plan: PlanItem[]): ActionCounts {
+  const counts: ActionCounts = { create: 0, skip: 0, append: 0, overwrite: 0, conflict: 0 };
+  for (const item of plan) counts[item.action] += 1;
+  return counts;
+}
+
+function summaryLine(dryRun: boolean, counts: ActionCounts, plan: PlanItem[]): string {
+  const changed = counts.create + counts.append + counts.overwrite;
+  if (changed === 0) {
+    return `Everything is up to date (${counts.skip} file(s) unchanged).`;
+  }
+  const overwritten = plan.filter((item) => item.action === "overwrite").map((item) => item.path);
+  const extras = [
+    counts.append > 0 ? `appended ${counts.append}` : null,
+    counts.overwrite > 0
+      ? `overwritten ${counts.overwrite}${overwritten.length > 0 ? ` (${overwritten.join(", ")})` : ""}`
+      : null,
+  ].filter((item): item is string => item !== null);
+  const tail = extras.length > 0 ? `, ${extras.join(", ")}` : "";
+  return dryRun
+    ? `Would create ${counts.create} file(s), skip ${counts.skip}${tail}.`
+    : `Created ${counts.create} file(s), skipped ${counts.skip}${tail}.`;
+}
+
+function planData(
+  repo: string,
+  command: InitCommand,
+  ledger: string,
+  plan: PlanItem[],
+  counts: ActionCounts,
+  configError: string | null,
+): Record<string, unknown> {
+  return {
+    repo,
+    preset: command.preset,
+    github: command.github,
+    ledger_dir: ledger,
+    applied: !command.dryRun,
+    plan: plan.map(({ path, action, managed, note }) => ({ path, action, managed, note })),
+    created: plan.filter((item) => item.action === "create").map((item) => item.path),
+    skipped: plan.filter((item) => item.action === "skip").map((item) => item.path),
+    appended: plan.filter((item) => item.action === "append").map((item) => item.path),
+    overwritten: plan.filter((item) => item.action === "overwrite").map((item) => item.path),
+    conflicts: plan.filter((item) => item.action === "conflict").map((item) => item.path),
+    counts,
+    config_error: configError,
+  };
+}
+
+function humanNextSteps(command: InitCommand, ledger: string): string[] {
+  return ["Next 3 steps:", ...nextSteps(command, ledger).map((step, index) => `  ${index + 1}. ${step}`)];
+}
+
+function nextSteps(command: InitCommand, ledger: string): string[] {
+  if (!command.github) {
+    return [
+      `git add ratchet.yaml ${ledger} && git commit -m "chore: initialize the Ratchet ledger"`,
+      "ratchet ledger lint",
+      "ratchet gate verify --sha <latest full 40-character SHA on main>",
+    ];
+  }
+  return [
+    `git add .github ratchet.yaml ${ledger} && git commit -m "chore: adopt Ratchet"`,
+    "git push",
+    "ratchet doctor",
+  ];
 }
 
 function detectHandle(): string | null {
@@ -174,6 +400,7 @@ function detectHandle(): string | null {
     cmd: ["gh", "api", "user", "--jq", ".login"],
     stdout: "pipe",
     stderr: "pipe",
+    timeout: 4000,
   });
   if (result.exitCode !== 0) return null;
   const handle = result.stdout.toString().trim();

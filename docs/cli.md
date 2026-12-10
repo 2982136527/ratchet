@@ -144,179 +144,211 @@ CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lin
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `--repo <owner/name>` | origin 推断 | 无 origin 且未给则 exit 3 |
 | `--dir <path>` | `.` | 目标仓库根 |
-| `--preset minimal\|standard` | `standard` | minimal：配置 + 账本骨架；standard：加 workflow、PR 模板、AGENTS 路由块 |
-| `--shards <a,b,c>` | `core` | 初始分片名；每段匹配 `^[a-z][a-z0-9-]*$` |
-| `--owner-handle <handle>` | 见说明 | 写入 `index.yaml` 的 owner handle；缺省用 `gh api user --jq .login` |
-| `--ledger-dir <path>` | `docs/ledger` | 账本根；写入 `ratchet.yaml` |
-| `--with-workflows` | preset 决定 | 生成四个 workflow |
-| `--with-rulesets` | 关 | 打印 main/tag ruleset 的 `gh api` 命令 |
-| `--apply` | 关 | 实际执行 ruleset 命令；需要 admin；隐含 `--with-rulesets` |
-| `--upgrade` | 关 | 只更新受管标记块；要求工作树干净（否则 exit 6） |
-| `--force` | 关 | 只覆盖受管**块**文件（workflow、PR 模板、AGENTS 块）；不覆盖 `ratchet.yaml`、`index.yaml`、已有数据的分片 |
+| `--ledger-dir <path>` | `docs/ledger` | 账本根；`ratchet.yaml` 已存在时以 config 为准，两者不一致 exit 3 |
+| `--shards <a,b,c>` | `core`；`--github` 时为 `release,verification,process` | 初始分片名；`index.yaml` 已存在时按其中的登记保留 |
+| `--owner-handle <handle>` | `gh api user --jq .login` | 写入 `index.yaml` 的 owner handle；`index.yaml` 已存在时不需要 |
+| `--github` | 关 | 额外生成三个 workflow 与 PR 模板（见 2.2） |
+| `--force` | 关 | 覆盖与模板不一致的 workflow；PR 模板始终只追加缺失段；不覆盖 `ratchet.yaml`、`index.yaml`、账本数据 |
+| `--preset minimal\|standard` | `minimal` | 兼容保留；只有 `--github` 生成 workflow |
 | `--dry-run` | 关 | 只打印计划，不写文件 |
 | `--json` | 关 | JSON 输出 |
 
-互斥：`--apply` 与 `--dry-run`；`--force` 与 `--upgrade`。
+v0.1.1 **不实现** `--with-workflows`、`--with-rulesets`、`--apply`、`--upgrade`：使用任一参数
+exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt.md`。
 
-### 2.2 人类输出
+`--github` 生成的四个受管文件与 `docs/adopt/` 下的模板逐字节相同（CLI 构建时内嵌这些文件）：
 
-```
-Ratchet init · owner/repo · preset=standard
+| 路径 | 作用 |
+| --- | --- |
+| `.github/workflows/ratchet-gate.yml` | tag / dispatch 时验证精确 SHA，通过后才建 tag |
+| `.github/workflows/ratchet-reviewed-head.yml` | PR body 的 `Reviewed-head:` 与负空间三段检查 |
+| `.github/workflows/ratchet-tick.yml` | 每日 `ratchet tick run`（cron `17 3 * * *`） |
+| `.github/pull_request_template.md` | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` |
+
+### 2.2 所有权模式
+
+| 模式 | 文件 | init 行为 |
+| --- | --- | --- |
+| `once` | `ratchet.yaml`、`index.yaml`、账本 `README.md` | 不存在才创建；存在则 `skip`，永不改写 |
+| `data` | 分片、`rules.yaml`、`guards.yaml`、`state/**` | 不存在才创建空骨架；存在则 `skip`；绝不覆盖 |
+| `managed` | 三个 workflow、PR 模板 | workflow：不存在 `create`，相同 `skip`，不同 `conflict`（exit 6），`--force` 时 `overwrite`；PR 模板：不存在 `create`，缺段 `append`，齐全 `skip`，永不覆盖 |
+
+受管文件的冲突是**整次运行不写任何文件**：要么全部按计划落盘，要么先解决冲突。
+
+### 2.3 人类输出
+
+写文件之前先打印计划；`--dry-run` 只打印。
+
+```text
+Ratchet init · owner/repo · github
 
 PLAN
-  create   ratchet.yaml
-  create   docs/ledger/index.yaml
-  create   docs/ledger/shards/core.yaml
-  create   docs/ledger/rules.yaml
-  create   docs/ledger/guards.yaml
-  create   docs/ledger/state/watermarks.yaml
-  create   docs/ledger/state/seen-events.jsonl
-  create   docs/ledger/state/audit.jsonl
-  create   docs/ledger/state/rule-hits.jsonl
-  create   docs/ledger/state/break-glass.yaml
-  create   docs/ledger/README.md
-  create   .github/workflows/ratchet-gate.yml
-  create   .github/workflows/ratchet-reviewed-head.yml
-  create   .github/workflows/ratchet-tick.yml
-  create   .github/workflows/ratchet-audit.yml
-  create   .github/pull_request_template.md (标记块)
-  create   AGENTS.md (标记块)
-
-RULESETS (not applied; run with --apply or copy commands)
-  main: require PR + required checks [ratchet-gate, ratchet-reviewed-head]
-  tag v*: create restricted to release bot; update/delete blocked
+  create    ratchet.yaml
+  create    docs/ledger/index.yaml
+  create    docs/ledger/shards/release.yaml
+  create    docs/ledger/shards/verification.yaml
+  create    docs/ledger/shards/process.yaml
+  create    docs/ledger/rules.yaml
+  create    docs/ledger/guards.yaml
+  create    docs/ledger/state/watermarks.yaml
+  create    docs/ledger/state/seen-events.jsonl
+  create    docs/ledger/state/audit.jsonl
+  create    docs/ledger/state/rule-hits.jsonl
+  create    docs/ledger/state/break-glass.yaml
+  create    docs/ledger/README.md
+  create    .github/workflows/ratchet-gate.yml
+  create    .github/workflows/ratchet-reviewed-head.yml
+  create    .github/workflows/ratchet-tick.yml
+  create    .github/pull_request_template.md
 
 Next 3 steps:
-  1. ratchet doctor
-  2. ratchet init --apply --with-rulesets
-  3. ratchet gate verify --sha <最近一次 main 的完整 40 位 SHA>
+  1. git add .github ratchet.yaml docs/ledger && git commit -m "chore: adopt Ratchet"
+  2. git push
+  3. ratchet doctor
+Created 17 file(s), skipped 0.
 ```
 
 第二次运行：
 
+```text
+PLAN
+  skip      ratchet.yaml  (exists; reused)
+  ...
+Everything is up to date (17 file(s) unchanged).
 ```
-Ratchet init · owner/repo · preset=standard
-Everything is up to date (13 files unchanged).
+
+冲突与 `--force`：
+
+```text
+  conflict  .github/workflows/ratchet-gate.yml  (differs; rerun with --force)
+1 generated file(s) differ from the templates; nothing was written.
 ```
 
-**所有权模式**（避免把用户配置当漂移）：
+```text
+  overwrite .github/workflows/ratchet-gate.yml  (--force)
+Created 0 file(s), skipped 16, overwritten 1 (.github/workflows/ratchet-gate.yml).
+```
 
-| 模式 | 文件 | init 行为 |
-| --- | --- | --- |
-| `once` | `ratchet.yaml`、`docs/ledger/README.md`、空分片、`index.yaml` | 只在不存在时创建；存在则 `skip`，永不改写 |
-| `block` | workflow 的 `ratchet:begin/end` 块、PR 模板块、`AGENTS.md` 路由块 | 块内受管；块外不动；缺标记 → drift |
-| `data` | 分片、`rules.yaml`、`guards.yaml`、`state/**` | 只在不存在时创建空骨架；存在则 `skip`；绝不覆盖 |
+`action` 枚举：`create|skip|append|overwrite|conflict`。
 
-`--upgrade` 只处理 `block` 文件；`once/data` 文件只报告差异（写进 stdout 的 `suggest`），不自动修改。
-
-### 2.3 失败与退出码
+### 2.4 失败与退出码
 
 | 情况 | 码 | 错误码 |
 | --- | --- | --- |
 | 目录不是 git 仓库 | 3 | `init.not_git` |
 | 无 origin 且无 `--repo` | 3 | `init.no_repo` |
-| 无法确定 owner handle（gh 不可用且未给 `--owner-handle`） | 3 | `init.owner_handle` |
-| 受管块文件存在但缺标记/内容不同 | 6 | `init.drift` |
-| `--upgrade` 时工作树不干净 | 6 | `init.dirty_tree` |
-| `gh api` 失败（`--apply`） | 5 | `init.ruleset_failed` |
-| 参数互斥 | 2 | `usage.conflict` |
+| 无法确定 owner handle，且 `index.yaml` 尚不存在 | 3 | `init.owner_handle` |
+| `--ledger-dir` 与 `ratchet.yaml` 的 `ledger.dir` 不一致 | 3 | `init.ledger_dir` |
+| 受管文件与模板不一致且未 `--force` | 6 | `init.conflict` |
 
-漂移消息示例（块文件）：
+冲突消息示例：
 
-```
-[ratchet:init.drift] .github/workflows/ratchet-gate.yml 存在 ratchet:begin/end 块，但块内内容与 v0.1.0 不一致。
+```text
+[ratchet:init.conflict] .github/workflows/ratchet-gate.yml exists and differs from the v0.1.1 template
 
-Why it is expensive: 这个 workflow 是 required check 的唯一来源；保留旧版本会让 gate 用旧谓词判定精确 SHA，发布满足率会虚高。
-Where to fix: .github/workflows/ratchet-gate.yml 的 ratchet:begin/end 块（约 12–48 行）。
-What to write: 运行 `ratchet init --upgrade --dry-run` 查看 diff；确认后去掉 --dry-run 重新运行。块外内容不会被改。
-How to verify: ratchet init --upgrade --dry-run && ratchet doctor
+Why it is expensive: 静默覆盖会丢掉你改过的门禁；保留旧版本又会让 required check 用旧谓词判定精确 SHA。
+Where to fix: .github/workflows/ratchet-gate.yml
+What to write: 先与 docs/adopt/workflows/ratchet-gate.yml diff，再决定是否 `ratchet init --github --force`；覆盖时输出会列出每个被覆盖的文件。
+How to verify: ratchet init --github --dry-run
 ```
 
-### 2.4 JSON
+### 2.5 JSON
 
 ```json
 {
   "schema_version": 1, "command": "init", "ok": true, "exit_code": 0,
-  "summary": "created 10 files, updated 2 blocks",
+  "summary": "Created 17 file(s), skipped 0.",
   "data": {
     "repo": "owner/repo",
-    "preset": "standard",
+    "preset": "minimal",
+    "github": true,
+    "ledger_dir": "docs/ledger",
+    "applied": true,
     "plan": [
-      {"path": "ratchet.yaml", "action": "create", "managed": "once"},
-      {"path": "AGENTS.md", "action": "update", "managed": "block", "block": "ratchet:ledger-routing"}
+      {"path": "ratchet.yaml", "action": "create", "managed": "once", "note": null},
+      {"path": ".github/workflows/ratchet-gate.yml", "action": "create", "managed": "managed", "note": null}
     ],
-    "applied": false,
-    "rulesets": {"mode": "printed", "main": ["ratchet-gate", "ratchet-reviewed-head"], "tag": "v*"}
+    "created": ["ratchet.yaml"],
+    "skipped": [],
+    "appended": [],
+    "overwritten": [],
+    "conflicts": [],
+    "counts": {"create": 17, "skip": 0, "append": 0, "overwrite": 0, "conflict": 0},
+    "config_error": null
   },
   "errors": [],
-  "next": ["ratchet doctor", "ratchet init --apply --with-rulesets"]
+  "next": ["git add .github ratchet.yaml docs/ledger && git commit -m \"chore: adopt Ratchet\"", "git push", "ratchet doctor"]
 }
 ```
 
-`action` 枚举：`create|update|skip|conflict`。
+`config_error` 非空表示 `ratchet.yaml` 存在但不可解析：init 不覆盖它，doctor 会报 `config.parse`。
 
 ---
 
 ## 3. `ratchet doctor`
 
-只读诊断。回答「这台机器和这个仓库能不能跑 v0.1」。
+只读诊断。回答「这台机器和这个仓库能不能跑 v0.1」，每个非 ok 项都给可执行的修复指令。
 
 ### 3.1 参数
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `--online` | 自动 | 有 token 时默认联网检查；`--offline` 跳过 API |
-| `--offline` | 关 | 只查本地文件与二进制 |
+| `--offline` | 关 | 只查本地文件与 git；不探测 `gh` token，不调 GitHub API |
+| `--online` | 自动 | 有 token 时默认联网；显式给出可覆盖环境里的 `--offline` 习惯 |
 | `--strict` | 关 | 任何 `warn` 也 exit 4 |
 | `--json` | 关 | JSON 输出 |
 
 ### 3.2 检查项
 
-| ID | 检查 | 失败码 |
+| ID | 检查 | 状态与退出 |
 | --- | --- | --- |
-| `binary.version` | 二进制版本与 `schema_version` 支持范围 | 3 |
-| `config.parse` | `ratchet.yaml` 可解析、必填字段齐全 | 3 |
-| `ledger.present` | `index.yaml`、分片、`rules.yaml`、`guards.yaml` 存在 | 3 |
-| `ledger.lint` | 跑一次离线 lint | 4 |
-| `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN` 至少一个 | warn（离线仍可诊断；gate/tick 会另报错） |
-| `token.scopes` | 探测 `GET /repos/{repo}`、`GET /actions/runs?per_page=1`、`GET /rulesets`；rulesets 403 记 `skip`（非 admin 无法读） | 5（401/网络）/ warn（403） |
-| `workflow.gate` | 默认分支存在 `ratchet-gate.yml`，且 job 名含 `ratchet-gate` | 4 |
-| `workflow.reviewed_head` | 存在 `ratchet-reviewed-head.yml` | 4 |
-| `ruleset.main` | required checks 含 `ratchet-gate`、`ratchet-reviewed-head` | 4 |
-| `ruleset.tag` | `v*` 创建受限、update/delete 禁止 | 4 |
-| `watermark.freshness` | 最新 tick 的窗口结束时间距今 ≤ 2× 调度周期 | 4（warn） |
-| `breakglass.expiry` | 无过期未关闭记录 | 4 |
-| `token.pr_trigger` | 是否配置 bot token（否则提示 GITHUB_TOKEN PR 不触发 CI） | warn |
+| `git.present` | `git --version` 可执行 | 缺失 `error` → 4 |
+| `config.parse` | `ratchet.yaml` 可解析、键已知 | `error` → 3 |
+| `ledger.lint` | 复用 `ledger lint` 的离线判定 | 违规 `error` → 4；缺 `index.yaml` → 3；有 warning → `warn` |
+| `workflow.gate` | `ratchet-gate.yml` 存在，且 `RATCHET_REF` 是 40 位 SHA | 缺失 → 4；未 pin → `warn` |
+| `workflow.reviewed_head` | `ratchet-reviewed-head.yml` 存在 | 缺失 → 4 |
+| `workflow.tick` | `ratchet-tick.yml` 存在，且 `RATCHET_REF` 是 40 位 SHA | 缺失 → 4；未 pin → `warn` |
+| `template.reviewed_head` | PR 模板含 `Reviewed-head:` 与负空间三段 | 缺失 → 4 |
+| `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`，或 `gh auth token` | 缺失 → `warn`（`--offline` 时只看环境变量） |
+| `token.scopes` | `GET /repos/{repo}` 与 `/actions/runs?per_page=1` | 401/网络 → 5；403/404 → `warn`；`--offline` → `skip` |
+| `branch.required_checks` | 当前分支（无规则时回退默认分支）的 rules/protection 是否含 reviewed-head workflow 的 `name:`（默认 `ratchet-reviewed-head`） | 缺失 → `warn`；无 token/`--offline`/游离 HEAD → `skip` |
+
+`branch.required_checks` 是 warning 而不是 error：设 required checks 需要 admin 权限，而且不回填
+gate 在 tag 时的拒绝。`--strict` 下它变成失败，适合放进采用者自己的 CI。
 
 ### 3.3 人类输出
 
-```
-Ratchet doctor · owner/repo · v0.1.0
+```text
+Ratchet doctor · owner/repo · ratchet 0.1.1
 
-  ✓ binary.version       ratchet 0.1.0 (schema 1)
-  ✓ config.parse         ratchet.yaml
-  ✓ ledger.present       3 shards, 12 entries
-  ✓ ledger.lint          0 violations
-  ✓ token.present        RATCHET_GITHUB_TOKEN
-  ✓ token.scopes         contents:read checks:read actions:read
-  ! workflow.gate        ratchet-gate.yml 未在默认分支找到
-      Why it is expensive: 没有这个 required check，非绿的 PR 仍可合并；发布门禁只在 tag 时才拦。
-      Where to fix: .github/workflows/ratchet-gate.yml
-      What to write: 运行 `ratchet init --with-workflows`，把生成文件提交到 main。
-      How to verify: ratchet doctor --online
-  ! ruleset.main         required checks 缺少 ratchet-reviewed-head
-  ✓ ruleset.tag          v* restricted
-  ✓ watermark.freshness  last tick 6h ago
-  ✓ breakglass.expiry    0 open, 0 expired
+  ok    git.present              git version 2.39.5
+  ok    config.parse             ratchet.yaml
+  ok    ledger.lint              0 entries · 3 shards · 0 errors
+  ok    workflow.gate            .github/workflows/ratchet-gate.yml · pinned
+  ok    workflow.reviewed_head   .github/workflows/ratchet-reviewed-head.yml
+  ok    workflow.tick            .github/workflows/ratchet-tick.yml · pinned
+  ok    template.reviewed_head   .github/pull_request_template.md · Reviewed-head + Ran / Broke manually / Not tried
+  ok    token.present            gh auth token
+  ok    token.scopes             repository + actions visible · owner/repo
+  warn  branch.required_checks   no required status checks on main
+        Why it is expensive: ...
+        Where to fix: branch protection or a ruleset for main
+        What to write: Settings -> Branches -> Add ruleset, or copy the `gh api .../rulesets` command from docs/adopt.md (needs admin).
+        How to verify: gh api repos/owner/repo/rules/branches/main
 
-2 warnings · 0 errors
+0 errors · 1 warning · 0 skipped
 ```
+
+`warn` 的四段修复内嵌在该行之后；`error` 的完整四段写到 stderr（与其它命令一致），所以 `--json`
+的 `errors[]` 只含 error。
 
 ### 3.4 退出码
 
-`0` 全部通过（允许 warning，除非 `--strict`）；`4` 有 error，或 `--strict` 下有 warning；`3` 配置/账本不可读；`5` 需要联网但认证/网络失败。JSON 的 `data.checks[]` 含 `id/status(ok|warn|error|skip)/detail/error`。
+`0` 全部通过（允许 warning，除非 `--strict`）；`4` 有 error，或 `--strict` 下有 warning；
+`3` 配置/账本不可读；`5` 认证或网络失败；`2` 用法错误。
+JSON 的 `data.checks[]` 含 `id/status(ok|warn|error|skip)/detail/error`，
+`data.summary` 含 `errors/warnings/skipped`。
 
 ---
 

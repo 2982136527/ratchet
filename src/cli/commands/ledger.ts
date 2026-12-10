@@ -58,7 +58,7 @@ import type { Command } from "../args";
 
 type LedgerCommand = Extract<Command, { kind: `ledger-${string}` }>;
 
-interface Context {
+export interface Context {
   root: string;
   cwd: string;
   ledgerDir: string;
@@ -141,7 +141,7 @@ function buildSnapshot(root: string, ledgerAbsolute: string, ledgerDir: string):
   };
 }
 
-function loadContext(global: GlobalOptions, ledgerPathOverride: string | null, cwd: string): Loaded {
+export function loadContext(global: GlobalOptions, ledgerPathOverride: string | null, cwd: string): Loaded {
   const root = findGitRoot(cwd) ?? cwd;
   let config: RatchetConfig;
   try {

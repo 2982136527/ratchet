@@ -1,7 +1,7 @@
 # Architecture
 
-> 状态：v0.1。`init`、`gate verify`（含 GitHub 证据适配器）、`ledger lint/add/promote/retire/list` 已实现；
-> `ledger observe/verify`、`tick`、`audit` 按 [docs/prd-v0.1.md](prd-v0.1.md) 与 [docs/cli.md](cli.md) 在后续线程实现。
+> 状态：v0.1。`init`（含 `--github` 生成 workflow）、`doctor`、`gate verify`（含 GitHub 证据适配器）、`ledger lint/add/promote/retire/list`、`tick run`、`audit` 已实现；
+> `ledger observe/verify` 按 [docs/prd-v0.1.md](prd-v0.1.md) 与 [docs/cli.md](cli.md) 在后续线程实现。
 > 本文讲**三个平面、模块边界、依赖方向、失败语义**；字段与命令契约以 PRD 为准。
 
 ## 1. 三个平面

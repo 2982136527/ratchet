@@ -1,0 +1,720 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ConfigError, loadConfig, type RatchetConfig } from "../../config";
+import { currentBranch, locateGitRoot, runGit } from "../../config/git";
+import { GITHUB_API_BASE, GITHUB_API_VERSION, resolveToken } from "../../gate/github";
+import { VERSION } from "../../version";
+import { loadContext } from "./ledger";
+import { MANAGED_FILES, NEGATIVE_SPACE_SECTIONS, PR_TEMPLATE_PATH, missingTemplateParts } from "../templates";
+import type { CliError, CommandResult, ExitCode, GlobalOptions } from "../types";
+import { error, result } from "../output";
+import type { Command } from "../args";
+
+type DoctorCommand = Extract<Command, { kind: "doctor" }>;
+type Status = "ok" | "warn" | "error" | "skip";
+
+interface Check {
+  id: string;
+  status: Status;
+  detail: string;
+  issue: CliError | null;
+  exitHint: 3 | 4 | 5 | null;
+}
+
+type ApiResult =
+  | { kind: "response"; status: number; body: unknown }
+  | { kind: "network"; message: string };
+
+const REQUIRED_CHECK = "ratchet-reviewed-head";
+const REVIEWED_HEAD_WORKFLOW = ".github/workflows/ratchet-reviewed-head.yml";
+
+export async function runDoctor(
+  command: DoctorCommand,
+  global: GlobalOptions,
+): Promise<CommandResult> {
+  const cwd = process.cwd();
+  const lookup = locateGitRoot(cwd);
+  const root = lookup.root ?? cwd;
+  const checks: Check[] = [];
+
+  checks.push(checkGit(lookup.missing));
+  const gitAvailable = !lookup.missing;
+
+  let config: RatchetConfig | null = null;
+  const configFile = global.config ?? "ratchet.yaml";
+  try {
+    config = loadConfig(root, global.config ?? undefined);
+    checks.push(ok("config.parse", configFile));
+  } catch (caught) {
+    if (!(caught instanceof ConfigError)) throw caught;
+    checks.push({
+      id: "config.parse",
+      status: "error",
+      detail: caught.message,
+      issue: error(
+        "doctor.config",
+        caught.message,
+        "Every check after this one reads repository, ledger, and workflow names from 1 file; without ratchet.yaml doctor would guess.",
+        configFile,
+        "Run `ratchet init` to create ratchet.yaml, or fix the reported key; unknown keys are rejected on purpose.",
+        "ratchet init --dry-run",
+      ),
+      exitHint: 3,
+    });
+  }
+
+  const repo = global.repo ?? config?.repo ?? null;
+  const defaultBranch = config?.default_branch ?? "main";
+
+  checks.push(checkLedger(global, config, gitAvailable, cwd));
+  checks.push(...checkWorkflows(root));
+  checks.push(checkTemplate(root));
+
+  const token = resolveDoctorToken(command);
+  if (token.kind === "invalid") {
+    checks.push({
+      id: "token.present",
+      status: "error",
+      detail: token.message,
+      issue: error(
+        "doctor.token_invalid",
+        token.message,
+        "1 token with control characters cannot be sent in an HTTP header; every API call fails in a way that looks like an outage.",
+        "RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+        "Export a token produced by `gh auth token`, without quotes or newlines.",
+        "gh auth token",
+      ),
+      exitHint: 5,
+    });
+  } else if (token.kind === "found") {
+    checks.push(ok("token.present", token.source));
+  } else {
+    checks.push({
+      id: "token.present",
+      status: "warn",
+      detail: "no RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+      issue: error(
+        "doctor.token_missing",
+        "no GitHub token is visible to this shell",
+        "gate verify and tick exit 5 without one, and doctor cannot check token scopes or required checks; offline diagnosis still works.",
+        "RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+        "Export a token with contents:read and actions:read (`export RATCHET_GITHUB_TOKEN=\"$(gh auth token)\"`). CI sets GITHUB_TOKEN for you.",
+        "ratchet doctor",
+      ),
+      exitHint: null,
+    });
+  }
+
+  const usableToken = token.kind === "found" ? token.token : null;
+  checks.push(await checkTokenScopes(command, usableToken, repo));
+  checks.push(await checkRequiredChecks(command, usableToken, repo, root, gitAvailable, defaultBranch, requiredCheckName(root)));
+
+  const errors = checks.filter((check) => check.status === "error");
+  const warnings = checks.filter((check) => check.status === "warn");
+  const skipped = checks.filter((check) => check.status === "skip");
+  const exitCode = doctorExit(errors, warnings, command.strict);
+
+  const human: string[] = [
+    `Ratchet doctor · ${repo ?? "no repository"} · ratchet ${VERSION}${command.offline ? " · offline" : ""}`,
+    "",
+  ];
+  for (const check of checks) {
+    human.push(`  ${check.status.padEnd(5)} ${check.id.padEnd(24)} ${clip(check.detail, 110)}`);
+    if (check.status !== "warn" || check.issue === null) continue;
+    human.push(
+      `        Why it is expensive: ${check.issue.why}`,
+      `        Where to fix: ${check.issue.where}`,
+      `        What to write: ${check.issue.what}`,
+      `        How to verify: ${check.issue.how}`,
+    );
+  }
+  human.push("");
+
+  return result(
+    "doctor",
+    exitCode,
+    `${plural(errors.length, "error")} · ${plural(warnings.length, "warning")} · ${skipped.length} skipped`,
+    {
+      repo,
+      default_branch: defaultBranch,
+      offline: command.offline,
+      strict: command.strict,
+      checks: checks.map((check) => ({
+        id: check.id,
+        status: check.status,
+        detail: check.detail,
+        error: check.issue === null ? null : { code: check.issue.code, message: check.issue.message },
+      })),
+      summary: { errors: errors.length, warnings: warnings.length, skipped: skipped.length },
+    },
+    errors.map((check) => check.issue).filter((issue): issue is CliError => issue !== null),
+    exitCode === 0
+      ? ["ratchet gate verify --sha <full 40-character SHA on the default branch>"]
+      : ["ratchet init --github --dry-run", "ratchet ledger lint", "ratchet doctor"],
+    human,
+  );
+}
+
+function checkGit(missing: boolean): Check {
+  if (missing) {
+    return {
+      id: "git.present",
+      status: "error",
+      detail: "git executable not found on PATH",
+      issue: error(
+        "doctor.git_missing",
+        "git is not installed or not on PATH",
+        "The gate compares commits and ancestry and the ledger lives in a repository; without git 3 checks degrade to guesswork.",
+        "PATH",
+        "Install git (https://git-scm.com/downloads) and confirm `git --version` works in this shell.",
+        "git --version",
+      ),
+      exitHint: 4,
+    };
+  }
+  const version = runGit(process.cwd(), ["--version"]);
+  return ok("git.present", version.ok ? version.stdout : "git present");
+}
+
+function checkLedger(
+  global: GlobalOptions,
+  config: RatchetConfig | null,
+  gitAvailable: boolean,
+  cwd: string,
+): Check {
+  if (config === null) {
+    return skip("ledger.lint", "skipped: ratchet.yaml is unreadable (see config.parse)");
+  }
+  if (!gitAvailable) {
+    return skip("ledger.lint", "skipped: git is required to locate the repository root");
+  }
+  const loaded = loadContext(global, null, cwd);
+  if (!loaded.ok) {
+    const issue = loaded.failure.errors[0] ?? null;
+    return {
+      id: "ledger.lint",
+      status: "error",
+      detail: loaded.failure.summary,
+      issue:
+        issue ??
+        error(
+          "doctor.ledger",
+          loaded.failure.summary,
+          "An unreadable ledger makes every later tick and lint result untrustworthy.",
+          `${config.ledger.dir}/`,
+          "Run `ratchet ledger lint` for the full violation list, then fix the reported file.",
+          "ratchet ledger lint",
+        ),
+      exitHint: loaded.failure.exitCode === 3 ? 3 : 4,
+    };
+  }
+  const analysis = loaded.context.analysis;
+  const errors = analysis.violations.filter((item) => item.severity === "error");
+  const warnings = analysis.violations.filter((item) => item.severity === "warning");
+  if (errors.length > 0) {
+    const first = errors[0];
+    return {
+      id: "ledger.lint",
+      status: "error",
+      detail: `${plural(errors.length, "error")}: ${first?.entry_id ?? first?.path} ${first?.code ?? ""}`.trim(),
+      issue: error(
+        "doctor.ledger",
+        first?.message ?? `${errors.length} ledger violations`,
+        first?.why ?? "An over-budget or schema-invalid ledger is a red check by design; ignoring it makes the ledger decorative.",
+        first?.where ?? analysis.ledgerDir,
+        first?.what ?? "Run `ratchet ledger lint` for the full list, then fix the reported entry.",
+        first?.how ?? "ratchet ledger lint",
+      ),
+      exitHint: 4,
+    };
+  }
+  if (warnings.length > 0) {
+    const first = warnings[0];
+    return {
+      id: "ledger.lint",
+      status: "warn",
+      detail: `${plural(warnings.length, "warning")}: ${first?.code ?? ""}`.trim(),
+      issue: error(
+        "doctor.ledger_warning",
+        first?.message ?? `${warnings.length} ledger warnings`,
+        first?.why ?? "Warnings become failures under --strict and tend to become stale entries.",
+        first?.where ?? analysis.ledgerDir,
+        first?.what ?? "Resolve or retire the reported entry.",
+        first?.how ?? "ratchet ledger lint --strict",
+      ),
+      exitHint: null,
+    };
+  }
+  return ok(
+    "ledger.lint",
+    `${analysis.counts.entries} entries · ${analysis.counts.shards} shards · 0 errors`,
+  );
+}
+
+function checkWorkflows(root: string): Check[] {
+  return MANAGED_FILES.map((file) => {
+    const absolute = join(root, file.path);
+    if (!existsSync(absolute)) {
+      return {
+        id: workflowId(file.path),
+        status: "error" as Status,
+        detail: `${file.path} is missing`.slice(0, 110),
+        issue: error(
+          "doctor.workflow_missing",
+          `${file.path} is missing`,
+          "Without it 1 of the 3 checks never runs: a stale Reviewed-head or an unreviewed merge is not caught by anything.",
+          file.path,
+          "Run `ratchet init --github` and commit the generated file.",
+          "ratchet init --github --dry-run",
+        ),
+        exitHint: 4 as const,
+      };
+    }
+    const text = readFileSync(absolute, "utf8");
+    const needsPin = !file.path.includes("reviewed-head");
+    const pinned = /^\s*RATCHET_REF:\s*[0-9a-f]{40}\s*$/m.test(text);
+    if (needsPin && !pinned) {
+      return {
+        id: workflowId(file.path),
+        status: "warn" as Status,
+        detail: `${file.path} has no RATCHET_REF pin`.slice(0, 110),
+        issue: error(
+          "doctor.workflow_unpinned",
+          `${file.path} does not pin RATCHET_REF to a full 40-character SHA`,
+          "A workflow that builds whatever `main` is today can change its verdict without a commit; 1 unpinned file makes the gate move under you.",
+          file.path,
+          "Restore the `RATCHET_REF: <40-hex>` line from docs/adopt/workflows/ and bump it deliberately in its own PR.",
+          "git grep -n RATCHET_REF -- " + file.path,
+        ),
+        exitHint: null,
+      };
+    }
+    return {
+      id: workflowId(file.path),
+      status: "ok" as Status,
+      detail: needsPin ? `${file.path} · pinned` : file.path,
+      issue: null,
+      exitHint: null,
+    };
+  });
+}
+
+function requiredCheckName(root: string): string {
+  const file = join(root, REVIEWED_HEAD_WORKFLOW);
+  if (!existsSync(file)) return REQUIRED_CHECK;
+  const match = readFileSync(file, "utf8").match(/^name:\s*["']?([^"'\n#]+)["']?\s*$/m);
+  const name = match?.[1]?.trim();
+  return name !== undefined && name.length > 0 ? name : REQUIRED_CHECK;
+}
+
+function workflowId(path: string): string {
+  if (path.includes("reviewed-head")) return "workflow.reviewed_head";
+  if (path.includes("tick")) return "workflow.tick";
+  return "workflow.gate";
+}
+
+function checkTemplate(root: string): Check {
+  const absolute = join(root, PR_TEMPLATE_PATH);
+  if (!existsSync(absolute)) {
+    return {
+      id: "template.reviewed_head",
+      status: "error",
+      detail: `${PR_TEMPLATE_PATH} is missing`,
+      issue: error(
+        "doctor.template_missing",
+        `${PR_TEMPLATE_PATH} is missing`,
+        "Without the template, authors never see the Reviewed-head slot or the 3 negative-space sections, and ratchet-reviewed-head stays red or is bypassed.",
+        PR_TEMPLATE_PATH,
+        "Run `ratchet init --github`; it creates the template, or appends only the missing sections when one already exists.",
+        "ratchet init --github --dry-run",
+      ),
+      exitHint: 4,
+    };
+  }
+  const text = readFileSync(absolute, "utf8");
+  const missing = missingTemplateParts(text);
+  if (missing.length > 0) {
+    const headings = missing
+      .map((part) => part.split("\n")[0]?.replace(/^##\s+/, "") ?? "")
+      .filter((heading) => heading.length > 0);
+    return {
+      id: "template.reviewed_head",
+      status: "error",
+      detail: `missing: ${headings.join(", ")}`.slice(0, 110),
+      issue: error(
+        "doctor.template_sections",
+        `${PR_TEMPLATE_PATH} is missing ${headings.join(", ")}`,
+        "The reviewed-head check requires 1 Reviewed-head line and non-empty Ran / Broke manually / Not tried sections; a template without them makes every PR fail or tempts a bypass.",
+        PR_TEMPLATE_PATH,
+        "Run `ratchet init --github`; it appends only the missing sections and leaves the rest of your template alone.",
+        "ratchet init --github --dry-run",
+      ),
+      exitHint: 4,
+    };
+  }
+  return ok("template.reviewed_head", `${PR_TEMPLATE_PATH} · Reviewed-head + ${NEGATIVE_SPACE_SECTIONS.join(" / ")}`);
+}
+
+type TokenLookup =
+  | { kind: "found"; token: string; source: string }
+  | { kind: "missing" }
+  | { kind: "invalid"; message: string };
+
+function resolveDoctorToken(command: DoctorCommand): TokenLookup {
+  try {
+    const found = resolveToken();
+    if (found !== null) return { kind: "found", token: found.token, source: found.source };
+  } catch (caught) {
+    const message = caught instanceof Error ? caught.message : String(caught);
+    return { kind: "invalid", message };
+  }
+  if (!command.offline) {
+    try {
+      const gh = Bun.spawnSync({
+        cmd: ["gh", "auth", "token"],
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 3000,
+      });
+      const value = gh.exitCode === 0 ? gh.stdout.toString().trim() : "";
+      if (value.length > 0) return { kind: "found", token: value, source: "gh auth token" };
+    } catch {
+      // gh is optional; a missing binary is the same as no token.
+    }
+  }
+  return { kind: "missing" };
+}
+
+async function checkTokenScopes(
+  command: DoctorCommand,
+  token: string | null,
+  repo: string | null,
+): Promise<Check> {
+  if (command.offline) return skip("token.scopes", "skipped: --offline");
+  if (token === null) return skip("token.scopes", "skipped: no token");
+  if (repo === null) return skip("token.scopes", "skipped: no repository in ratchet.yaml");
+
+  const repoResult = await apiGet(token, `/repos/${repo}`);
+  const repoAccess = interpret(repoResult);
+  if (repoAccess === "auth") {
+    return {
+      id: "token.scopes",
+      status: "error",
+      detail: "GitHub rejected the token (HTTP 401)",
+      issue: error(
+        "doctor.token_rejected",
+        "GitHub rejected the token with HTTP 401",
+        "Every gate and tick run will exit 5; a rejected token looks like an outage until someone checks it.",
+        "RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+        "Re-authenticate (`gh auth login`) or issue a new token with contents:read and actions:read.",
+        "gh auth status",
+      ),
+      exitHint: 5,
+    };
+  }
+  if (repoAccess === "network") {
+    return {
+      id: "token.scopes",
+      status: "error",
+      detail: "cannot reach api.github.com",
+      issue: error(
+        "doctor.network",
+        "cannot reach api.github.com",
+        "Offline diagnosis still works; gate verify and tick exit 5, and failing open would defeat the gate.",
+        "network access to api.github.com",
+        "Check connectivity or run `ratchet doctor --offline` for the local checks only.",
+        "gh api rate_limit",
+      ),
+      exitHint: 5,
+    };
+  }
+  if (repoAccess === "missing") {
+    return {
+      id: "token.scopes",
+      status: "warn",
+      detail: `token cannot see ${repo}`,
+      issue: error(
+        "doctor.repo_visibility",
+        `the token cannot see ${repo}`,
+        "A token scoped to another repository reads 0 runs and the gate reports not_green, not an access error.",
+        "the token's repository access",
+        "Use a fine-grained token that lists this repository with contents:read and actions:read.",
+        "ratchet doctor",
+      ),
+      exitHint: null,
+    };
+  }
+  if (repoAccess === "forbidden") {
+    return {
+      id: "token.scopes",
+      status: "warn",
+      detail: "GitHub returned 403 for the repository",
+      issue: error(
+        "doctor.token_forbidden",
+        "GitHub returned 403 for the repository",
+        "A 403 is either a rate limit or a scope problem; both make evidence unreadable.",
+        "the token's scopes",
+        "Wait if it is a rate limit; otherwise grant contents:read and actions:read.",
+        "ratchet doctor",
+      ),
+      exitHint: null,
+    };
+  }
+
+  if (repoAccess === "error") {
+    return {
+      id: "token.scopes",
+      status: "warn",
+      detail: "the repository API returned an unexpected status",
+      issue: error(
+        "doctor.repo_api",
+        "GET /repos/{repo} returned an unexpected status",
+        "1 unexpected status means the token or the network is lying about access; the gate will fail closed but the cause is unclear.",
+        "the token's scopes",
+        "Rerun with a fresh token; if it persists, check https://www.githubstatus.com.",
+        "ratchet doctor",
+      ),
+      exitHint: null,
+    };
+  }
+
+  const runs = interpret(await apiGet(token, `/repos/${repo}/actions/runs?per_page=1`));
+  if (runs === "auth") {
+    return {
+      id: "token.scopes",
+      status: "error",
+      detail: "GitHub rejected the token on the Actions API (HTTP 401)",
+      issue: error(
+        "doctor.token_rejected",
+        "GitHub rejected the token on the Actions API (HTTP 401)",
+        "gate verify reads workflow runs from this endpoint; without it there is no release evidence.",
+        "RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+        "Re-authenticate or issue a new token with actions:read.",
+        "ratchet doctor",
+      ),
+      exitHint: 5,
+    };
+  }
+  if (runs === "network") {
+    return {
+      id: "token.scopes",
+      status: "error",
+      detail: "cannot reach the Actions API",
+      issue: error(
+        "doctor.network",
+        "cannot reach the Actions API",
+        "Without run evidence the gate fails closed with exit 5; doctor should say why.",
+        "network access to api.github.com",
+        "Check connectivity or run `ratchet doctor --offline`.",
+        "ratchet doctor",
+      ),
+      exitHint: 5,
+    };
+  }
+  if (runs === "error" || runs === "forbidden" || runs === "missing") {
+    return {
+      id: "token.scopes",
+      status: "warn",
+      detail: runs === "forbidden" ? "Actions API returned 403 (needs actions:read)" : runs === "error" ? "Actions API returned an unexpected status" : "Actions API returned 404",
+      issue: error(
+        "doctor.actions_scope",
+        runs === "forbidden" ? "the token cannot read workflow runs (403)" : runs === "error" ? "the Actions API returned an unexpected status" : "the Actions API returned 404 for this repository",
+        "gate verify needs 1 completed push run; without actions:read every SHA looks not_green and exits 5.",
+        "the token's scopes",
+        "Grant actions:read (fine-grained) or the repo scope (classic).",
+        "gh api repos/" + repo + "/actions/runs?per_page=1",
+      ),
+      exitHint: null,
+    };
+  }
+  return ok("token.scopes", `repository + actions visible · ${repo}`);
+}
+
+async function checkRequiredChecks(
+  command: DoctorCommand,
+  token: string | null,
+  repo: string | null,
+  root: string,
+  gitAvailable: boolean,
+  defaultBranch: string,
+  expectedCheck: string,
+): Promise<Check> {
+  if (command.offline) return skip("branch.required_checks", "skipped: --offline");
+  if (token === null) return skip("branch.required_checks", "skipped: no token");
+  if (repo === null) return skip("branch.required_checks", "skipped: no repository in ratchet.yaml");
+  if (!gitAvailable) return skip("branch.required_checks", "skipped: git is required to read the current branch");
+
+  const branch = currentBranch(root);
+  if (branch === null) {
+    return skip("branch.required_checks", "skipped: detached HEAD; switch to a branch to inspect its rules");
+  }
+
+  const current = await branchContexts(token, repo, branch);
+  if (current.kind === "auth" || current.kind === "network") {
+    return {
+      id: "branch.required_checks",
+      status: "error",
+      detail: current.kind === "auth" ? "GitHub rejected the token while reading rules" : "cannot reach the branch rules API",
+      issue: error(
+        current.kind === "auth" ? "doctor.token_rejected" : "doctor.network",
+        current.kind === "auth" ? "GitHub rejected the token while reading branch rules" : "cannot reach the branch rules API",
+        "Required checks are the merge-time half of the gate; an unreadable ruleset is not the same as no ruleset.",
+        `repos/${repo}/rules/branches/${branch}`,
+        current.kind === "auth" ? "Re-authenticate or issue a token with contents:read." : "Check connectivity or run `ratchet doctor --offline`.",
+        "ratchet doctor",
+      ),
+      exitHint: 5,
+    };
+  }
+  if (current.kind === "unreadable") {
+    return skip("branch.required_checks", `skipped: ${current.detail}`);
+  }
+
+  let contexts = current.contexts;
+  let inspected = branch;
+  if (contexts.length === 0 && branch !== defaultBranch) {
+    const fallback = await branchContexts(token, repo, defaultBranch);
+    if (fallback.kind === "ok" && fallback.contexts.length > 0) {
+      contexts = fallback.contexts;
+      inspected = defaultBranch;
+    }
+  }
+
+  if (contexts.length === 0) {
+    return {
+      id: "branch.required_checks",
+      status: "warn",
+      detail: `no required status checks on ${inspected}`,
+      issue: error(
+        "doctor.required_checks",
+        `no required status checks are configured on ${inspected}`,
+        "Without required checks 1 non-green PR can still merge; the gate only refuses at tag time, after the work is already on main.",
+        `branch protection or a ruleset for ${inspected}`,
+        "Settings -> Branches -> Add ruleset, or copy the `gh api .../rulesets` command from docs/adopt.md (needs admin).",
+        "gh api repos/" + repo + "/rules/branches/" + inspected,
+      ),
+      exitHint: null,
+    };
+  }
+  if (!contexts.includes(expectedCheck)) {
+    return {
+      id: "branch.required_checks",
+      status: "warn",
+      detail: `required on ${inspected}: ${contexts.join(", ")} (missing ${expectedCheck})`,
+      issue: error(
+        "doctor.required_checks",
+        `${inspected} requires ${contexts.join(", ")} but not ${expectedCheck}`,
+        "A stale Reviewed-head is exactly what check #2 catches; without it the second half of the gate is decorative.",
+        `branch protection or a ruleset for ${inspected}`,
+        `Add the check named ${expectedCheck} to the required status checks (it is the "name:" of ${REVIEWED_HEAD_WORKFLOW}).`,
+        `gh api repos/${repo}/rules/branches/${inspected}`,
+      ),
+      exitHint: null,
+    };
+  }
+  return ok("branch.required_checks", `${inspected}: ${contexts.join(", ")}`);
+}
+
+type BranchContexts =
+  | { kind: "ok"; contexts: string[] }
+  | { kind: "auth" }
+  | { kind: "network" }
+  | { kind: "unreadable"; detail: string };
+
+async function branchContexts(token: string, repo: string, branch: string): Promise<BranchContexts> {
+  const rules = await apiGet(token, `/repos/${repo}/rules/branches/${encodeURIComponent(branch)}`);
+  if (rules.kind === "network") return { kind: "network" };
+  if (rules.status === 200) {
+    const list = Array.isArray(rules.body) ? rules.body : [];
+    const contexts = new Set<string>();
+    for (const rule of list) {
+      if (typeof rule !== "object" || rule === null) continue;
+      const entry = rule as { type?: unknown; parameters?: { required_status_checks?: Array<{ context?: unknown }> } };
+      if (entry.type !== "required_status_checks") continue;
+      for (const check of entry.parameters?.required_status_checks ?? []) {
+        if (typeof check.context === "string" && check.context.length > 0) contexts.add(check.context);
+      }
+    }
+    return { kind: "ok", contexts: [...contexts] };
+  }
+  if (rules.status === 401) return { kind: "auth" };
+
+  const protection = await apiGet(token, `/repos/${repo}/branches/${encodeURIComponent(branch)}/protection`);
+  if (protection.kind === "network") return { kind: "network" };
+  if (protection.status === 401) return { kind: "auth" };
+  if (protection.status === 200) {
+    const body = protection.body as { required_status_checks?: { contexts?: unknown } } | null;
+    const raw = body?.required_status_checks?.contexts;
+    return { kind: "ok", contexts: Array.isArray(raw) ? raw.filter((item): item is string => typeof item === "string") : [] };
+  }
+  if (protection.status === 403) {
+    return { kind: "unreadable", detail: "branch protection needs admin permission to read" };
+  }
+  if (protection.status === 404) {
+    return { kind: "unreadable", detail: `${branch} or its protection rule is not on GitHub yet (push the branch first)` };
+  }
+  if (rules.status === 403) {
+    return { kind: "unreadable", detail: "the rules API returned 403 for this token" };
+  }
+  return { kind: "unreadable", detail: `the rules API returned ${rules.status}` };
+}
+
+async function apiGet(token: string, path: string): Promise<ApiResult> {
+  try {
+    const response = await fetch(`${GITHUB_API_BASE}${path}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": GITHUB_API_VERSION,
+        "User-Agent": `ratchet/${VERSION}`,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    const text = await response.text();
+    let body: unknown = null;
+    try {
+      body = text.length > 0 ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    return { kind: "response", status: response.status, body };
+  } catch (caught) {
+    return { kind: "network", message: caught instanceof Error ? caught.message : String(caught) };
+  }
+}
+
+function interpret(result: ApiResult): "ok" | "auth" | "forbidden" | "missing" | "network" | "error" {
+  if (result.kind === "network") return "network";
+  if (result.status === 200) return "ok";
+  if (result.status === 401) return "auth";
+  if (result.status === 403) return "forbidden";
+  if (result.status === 404) return "missing";
+  return "error";
+}
+
+function doctorExit(errors: Check[], warnings: Check[], strict: boolean): ExitCode {
+  if (errors.length > 0) {
+    if (errors.some((check) => check.exitHint === 3)) return 3;
+    if (errors.some((check) => check.exitHint === 5)) return 5;
+    return 4;
+  }
+  if (strict && warnings.length > 0) return 4;
+  return 0;
+}
+
+function ok(id: string, detail: string): Check {
+  return { id, status: "ok", detail, issue: null, exitHint: null };
+}
+
+function skip(id: string, detail: string): Check {
+  return { id, status: "skip", detail, issue: null, exitHint: null };
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function clip(value: string, max: number): string {
+  const flat = value.replace(/\s+/g, " ").trim();
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
+}
