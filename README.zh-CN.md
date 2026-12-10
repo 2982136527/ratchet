@@ -129,6 +129,78 @@ ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 路线时，每条命令前加 `bunx --bun github:2982136527/ratchet`，例如
 `bunx --bun github:2982136527/ratchet gate verify --sha <40-hex>`。
 
+## 在 OpenCode 里使用
+
+`plugins/opencode-ratchet` 把 Ratchet 放到 agent 已经工作的地方：三条斜杠命令，以及发布命令前的
+fail-closed 守卫。守卫调用同一个 CLI，`ratchet.yaml` 仍是发布策略的唯一配置处；插件只检查它存在，
+从不写仓库。
+
+### 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `/ratchet-gate [<sha\|ref>] [--tag <tag>]` | 对 `HEAD` 或指定 ref 跑 `ratchet gate verify`，把判定（失败时含四段式）贴回会话。 |
+| `/ratchet-doctor [--offline]` | 跑体检：git、token、workflow、PR 模板、账本、required checks。 |
+| `/ratchet-tick [--dry-run]` | 跑一次确定性 tick，列出候选，并说明每个写入的文件。 |
+
+### 守卫
+
+`shell` 调用执行前，插件读取命令。只要它会创建 tag、创建 release 或发布包，就必须先让门禁对「将要
+永久化的精确 SHA」exit 0，否则拒绝：
+
+| 命令 | 守卫验证什么 |
+| --- | --- |
+| `git tag <name> [ref]` | `gate verify --sha <ref 或 HEAD> --tag <name>` |
+| `gh release create <tag> [--target <完整 sha>]` | tag 指向的提交；release 会创建 tag 时追加 `--tag` |
+| `npm publish` / `pnpm` / `yarn` / `bun publish` | `gate verify --sha HEAD` |
+| `git push origin <tag>` | tag 指向的提交 |
+| `git push --tags` / `--mirror` | 拒绝；一次只推一个 tag |
+
+拒绝消息是指令：拦了什么、要跑的完整门禁命令、为什么贵、改哪里、要写什么、怎么验证。门禁跑不起来
+——二进制缺失、没有 token、超时、输出读不懂、插件自身异常——一律拒绝，绝不落回放行。
+
+`git tag -l`、`git tag -d`、`npm publish --dry-run` 以及不发布的命令不受影响。使用命令替换
+（`$(...)`、反引号、进程替换）且提到发布命令的调用会被拒绝，因为无法从文本读出目标；在 `cd`
+之后执行的发布同样被拒绝，因为门禁会检查到另一个仓库。
+
+### 安装
+
+npm 名先留 coming soon。在此之前，从 checkout 把目录复制到有 `ratchet.yaml` 的项目：
+
+```bash
+mkdir -p .opencode/plugins
+cp -R /path/to/ratchet/plugins/opencode-ratchet .opencode/plugins/opencode-ratchet
+```
+
+OpenCode v2 会自动发现 `.opencode/plugins/` 下的包目录。也可以在 `opencode.jsonc` 里指向它：
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "./plugins/opencode-ratchet",
+      "options": { "binary": "ratchet", "timeoutMs": 120000 }
+    }
+  ]
+}
+```
+
+`binary` 可省略：省略时依次找 `node_modules/.bin/ratchet`、`dist/ratchet`、`PATH` 上的
+`ratchet`。`timeoutMs` 默认 120000。只在项目根有 `ratchet.yaml` 时生效。
+
+### 它不是安全边界
+
+钩子和 agent 在同一个进程里，进程与配置都由操作者掌握。OpenCode v2.5.1 上，`--auto` 下钩子仍然
+阻断（实测：带 `--auto` 时未过门禁的 `git tag` 仍被拒绝），但 `--auto` 会跳过权限确认，所以权限
+确认不是门禁。把插件从 `opencode.jsonc` 移除、在终端里跑发布、或把它藏进包装脚本
+（`make release`、`printf … | bash`、`xargs git tag`、`gh api -X POST …/releases`）都能绕过。
+真正的隔离是容器或无写权限凭据的 CI job，并且 tag 创建前仍由 `release-gate` 强制
+`ratchet gate verify`。
+
+接口基于 OpenCode v2（`@opencode/plugin` 2.5.1）：`ctx.tool.hook("execute.before")`（抛错即阻断）、
+`ctx.command.transform`、`ctx.session.prompt`。不支持 OpenCode 1.x。
+
 ## 它怎么工作
 
 ```mermaid

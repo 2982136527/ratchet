@@ -1,0 +1,23 @@
+{
+  "name": "opencode-ratchet",
+  "version": "0.0.0-dev",
+  "private": true,
+  "type": "module",
+  "description": "Ratchet slash commands and a fail-closed release guard for OpenCode v2.",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "files": [
+    "index.ts",
+    "src"
+  ],
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.5.1"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    }
+  }
+}
