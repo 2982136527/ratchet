@@ -389,7 +389,7 @@ Next 3 steps:
 
 ## 10. 与 bootstrap 骨架的关系（冲突声明）
 
-- `docs/architecture.md`、`README.md`、`AGENTS.md`、`docs/code-standards.md`、`docs/lessons/` 由 bootstrap 线程（MAGP-11）创建；本文不修改这些文件。
+- `docs/architecture.md`、`README.md`、`AGENTS.md`、`docs/code-standards.md` 由 bootstrap 线程（MAGP-11）创建；本文不修改这些文件。
 - **目录冲突（已解决）**：bootstrap 最初写 `docs/lessons/`，本文定义账本根为 `docs/ledger/`。Captain 决定统一为 `docs/ledger/`，bootstrap 已按此落地；不再保留 `docs/lessons/`，也不在两边各放一份。
 - **行为冲突**：若 README/architecture 描述的命令、退出码、字段与 [cli.md](cli.md) / [data-model.md](data-model.md) 不一致，以实现契约文档为准；模块边界以 architecture 为准。
 - 本文不引入任何代码依赖、付费服务或云端组件；`ratchet init` 生成物与 bootstrap 的 `ci.yml` 通过 required check 名称分层解耦：bootstrap 用 `ci` 产出证据，目标用 `ratchet-gate` 消费证据，不要求改 `ci.yml` 的 job 名。理由与迁移顺序见 [ADR-0003](decisions/0003-check-names.md)。
