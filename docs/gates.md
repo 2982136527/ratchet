@@ -101,14 +101,15 @@ gh workflow run release-gate.yml \
 | --- | --- | --- |
 | 短 SHA | `ratchet gate verify --sha 1b1bedc` | exit 2，`gate.bad_sha` |
 | 无 PR 号 | `... --event pull_request` | exit 2，`gate.pr_missing` |
-| 非绿/无证据 | `... --sha <40hex>` | exit 5，`gate.api_error`（适配器未接） |
+| 非绿/无 run | `... --sha <40hex>` | exit 4，`gate.not_green`（读不到才 exit 5） |
 | dispatch 错 SHA | `gh workflow run release-gate.yml -f sha=<branch sha> -f tag=v0.0.0-rc.1 -f dry_run=true` | job 红，不创建 tag |
 | 直推 main | 在分支上 `git push origin HEAD:main` | 被 ruleset 拒绝 |
 | tag 移动 | `git tag -f v...` 后 push | 被 tag ruleset 拒绝 |
 
 - **直推 main**：已跑（2026-12-11）。`GH013: Changes must be made through a pull request` +
   `3 of 3 required status checks are expected`，推送被拒。
-- **短 SHA / 无 PR 号 / 非绿**：`bun test` 与本地命令覆盖，退出码 2 / 2 / 5。
+- **短 SHA / 无 PR 号 / 非绿**：`bun test` 与本地命令覆盖，退出码 2 / 2 / 4；
+  adapter/限流/网络失败才是 5。
 - **dispatch 负例**：`gh workflow run` 要求 workflow 已在默认分支；bootstrap PR 合入前无法
   dispatch。合入后用错误 SHA 补跑一次，结果贴回 PR。
 - **tag 移动**：需要先有 tag，等第一次真实发布后补。
@@ -123,8 +124,11 @@ gh workflow run release-gate.yml \
    审计依赖 workflow run，不是平台锁。
 3. **没有 merge queue。** 个人仓库/当前计划不保证支持；降级为 `--match-head-commit`
    + required checks + “分支必须最新”。
-4. **GitHub 证据适配器未实现。** `ratchet gate verify` 在本地检查后 exit 5；在适配器落地前，
-   不要把 exit 5 当通过，也不要用“本地看着没问题”打 tag。
+4. **GitHub 证据适配器已实现（v0.1）。** `src/gate/github.ts` 读取精确 SHA 的 `push` run，
+   `src/gate/run.ts` 编排祖先/绿/ tag 判定。仍有的缺口：token 必需（没有就 exit 5）；系统
+   `curl` 是同步传输依赖（与 `git` 同类的外部命令）；GitHub Enterprise 不支持；请求不自动重试。
+   真实验证：`RATCHET_INTEGRATION=1 bun test test/gate.integration.test.ts`（已知绿 SHA 0，
+   未验证 SHA 非 0）；单元负例见 `test/gate.test.ts` 与 `test/gate-github.test.ts`。
 5. **CODEOWNERS 还没有强制 review。** `.github/CODEOWNERS` 已声明 owner，但 required
    approval 是 0（单人仓库）；有第二个人后把 approval 改成 1。
 6. **workflow 改动本身是高危。** 一个改 `.github/workflows/**` 的 PR 可以改掉门禁；这类 PR

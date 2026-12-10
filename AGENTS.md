@@ -54,7 +54,8 @@ bunx ratchet gate verify --sha <40hex>
 ```
 
 `gate verify` 的退出码是契约：`0` 绿、`2` 用法、`3` 配置、`4` 策略不满足、`5` 外部证据拿不到、
-`6` 冲突。v0.1 bootstrap 的 GitHub 证据适配器未接，所以本地检查通过后仍 exit 5；**不要当通过**。
+`6` 冲突。证据适配器已接（token 读 `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`）；没有 token、
+读不到或读不全证据才是 exit 5；**不要当通过**。
 
 ## 3. 仓库地图
 

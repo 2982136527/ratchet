@@ -43,7 +43,7 @@ ratchet tick run --since <watermark>
 
 ## 30 秒快速开始
 
-前置：Bun >= 1.4 和 git。Ratchet 还没有发布到 npm，所以从源码安装。
+前置：Bun >= 1.4、git 和 curl（gate 的同步 HTTPS 传输）。Ratchet 还没有发布到 npm，所以从源码安装。
 
 ```bash
 git clone https://github.com/2982136527/ratchet.git
@@ -70,7 +70,9 @@ ratchet gate verify --sha "$(git rev-parse --short HEAD)"
 ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 ```
 
-v0.1 会以 exit 5（EXTERNAL）结束：本地检查通过，但 GitHub 证据适配器还没接上，所以门禁拒绝声称成功。这是故意的失败关闭。完整 v0.1 接上适配器。
+有能读 Actions 的 token（`GH_TOKEN` 或 `GITHUB_TOKEN`，需要 `contents:read` 与 `actions:read`）时，
+门禁会查询 GitHub：只有该精确 SHA 在 `main` 上有 completed/success 的 `ci` **push** run、且是
+`main` 的祖先，才 exit 0。没有 token 时 exit 5（EXTERNAL）——它拒绝猜。
 
 如果 `bun link` 之后 `ratchet` 不在 PATH 里，在目标仓库执行 `bun link ratchet` 并用 `bunx ratchet`，或者直接用
 `bun /path/to/ratchet/src/cli/index.ts` 调用克隆下来的 CLI。
@@ -112,9 +114,9 @@ Ratchet 不替代 CI、review 或 issue tracker。它把这三者接到一条在
 
 ## 路线图
 
-- **v0.1 — 进行中。** `init`、本地 `gate verify` 检查、YAML 账本 schema、`ci` / `reviewed-head` /
-  `release-gate`、分支与 tag ruleset 已就位。v0.1 剩余的命令面（GitHub 证据、`ledger lint`、
-  确定性 `tick run` S1-S4、`audit`）定义在 PRD 里。
+- **v0.1 — 进行中。** `init`、接 GitHub 的 `gate verify`（精确 SHA 的 push 证据、祖先、tag/release
+  不存在）、YAML 账本 schema、`ci` / `reviewed-head` / `release-gate`、分支与 tag ruleset 已就位。
+  v0.1 剩余的命令面（`ledger lint`、确定性 `tick run` S1-S4、`audit`）定义在 PRD 里。
 - **v0.2 — 加固。** 带红证明的守卫测试、账本查询命令、merge queue 集成、第一次季度审计。
 - **1.0 — 之后。** 多仓库账本、用 App 创建 tag、从 git 重建的审计面板。
 

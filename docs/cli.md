@@ -340,7 +340,7 @@ Ratchet doctor · owner/repo · v0.1.0
 ### 4.2 判定顺序（固定，fail closed）
 
 1. `--sha` 格式：`^[0-9a-f]{40}$`，小写化后比较。失败 exit 2。
-2. 读取配置与 token；缺仓库/缺 token → 3/5。
+2. 读取配置与 token；缺配置/仓库 → 3，缺 token → 5（`gate.token_missing`）。
 3. 解析 workflow 名：`GET /repos/{repo}/actions/workflows?per_page=100`，按 `name` 精确匹配；找不到或同名多个 → exit 3（`gate.workflow_unknown`）。对每个 workflow 取候选 run，找 `status=completed && conclusion=success`：
    - `event=push`：`GET .../workflows/{id}/runs?head_sha={sha}&per_page=100`，过滤 `event=push` 且 `head_branch == --branch`。
    - `event=pull_request`：先 `GET /repos/{repo}/pulls/{pr}`，要求 `head.sha == --sha`（否则 exit 6 `gate.pr_head_mismatch`）；再 `GET .../workflows/{id}/runs?event=pull_request&created=>={pr.updated_at-7d}&per_page=100`，过滤 `run.pull_requests[].number == --pr`；若 run 没有 `pull_requests[]`（旧 API 行为），才接受 `run.head_sha == --sha`。Actions 在 PR 事件下可能把 check suite 关联到 merge commit；**不允许**用 merge commit 的 SHA 代替 PR head。
@@ -407,6 +407,7 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
     "event": "push",
     "branch": "main",
     "verdict": "green",
+    "reason_code": "ok",
     "workflows": [
       {"name": "ci", "green": true, "run_id": 123456789, "run_attempt": 2,
        "status": "completed", "conclusion": "success", "event": "push",
@@ -414,7 +415,7 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
        "completed_at": "2026-12-10T18:22:41Z",
        "url": "https://github.com/owner/repo/actions/runs/123456789"}
     ],
-    "ancestor": {"checked": true, "ok": true, "status": "ahead", "behind_by": 3},
+    "ancestor": {"checked": true, "ok": true, "status": "ahead", "ahead_by": 3, "behind_by": 0},
     "tag": {"checked": true, "name": "v0.1.0", "valid_format": true,
             "exists": false, "release_exists": false},
     "evidence_complete": true
@@ -427,6 +428,50 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
 失败时 `ok=false`、`errors[]` 至少一条，`data` 保留已收集证据（含 `verdict: "not_green" | "not_ancestor" | "tag_exists"`）。`evidence_complete=false` 表示某一步因外部错误没跑完。
 
 ---
+
+### 4.6 证据适配器实现细节（v0.1）
+
+判定逻辑在 `src/gate/verify.ts`（纯函数）与 `src/gate/run.ts`（编排）；GitHub 读取在
+`src/gate/github.ts`。`verifyExactSha` 不做网络调用，证据通过 `GateEvidence` 注入，单元测试
+全部用 fake transport，不触网。
+
+- **token 顺序**：`RATCHET_GITHUB_TOKEN` > `GH_TOKEN` > `GITHUB_TOKEN`；都没有时 exit 5
+  （`gate.token_missing`），不发匿名请求。token 只进 HTTPS 请求头，不写日志、不写 `--json`、
+  不出现在 `argv`。
+- **传输**：CLI 入口目前同步调用 `runGateVerify`，适配器用系统 `curl`（与 `git` 相同的外部命令
+  模式）做同步 HTTPS；token 通过 stdin 的 curl config 传入，`--proto =https`，超时 30s。
+  **单次尝试，不自动重试**；403/429 只报告 reset 时间，避免重试风暴。
+- **分页**：workflow 与 run 列表 `per_page=100`、最多 5 页；仍无法唯一分类时 exit 5
+  （`gate.evidence_ambiguous`），不把部分列表当全量。
+- **缺失 vs 读不到**：该 SHA 没有 run 是可判定的假 → exit 4 `gate.not_green`；5 只表示
+  “读不到/读不全/证据歧义”。`docs/gates.md` 旧表里的“无证据 exit 5”是适配器未接时的行为，
+  已被本节取代。
+- **tag/release**：release-green 通过后才查 `GET /git/ref/tags/{tag}` 与
+  `GET /releases/tags/{tag}`；404 = 不存在，其他错误 exit 5。本地 tag 不再是权威。
+- **PR 事件**：先查 PR head，`head.sha` 必须等于 `--sha`（否则 exit 6
+  `gate.pr_head_mismatch`）；再按 `pull_requests[].number` 过滤 7 天窗口内的 run；只有
+  `pull_requests[]` 缺失的旧 API 记录才接受 `head_sha` 兜底。
+
+| reason code | exit | 触发 |
+| --- | --- | --- |
+| `gate.bad_sha` | 2 | 不是 40 位 hex |
+| `gate.pr_missing` | 2 | `--event=pull_request` 缺 `--pr` |
+| `gate.workflow_unknown` | 3 | workflow 名找不到，或同名多个；拒绝猜 |
+| `gate.not_green` | 4 | 无 run / cancelled / failure / 错误分支 / 非 push 事件 / pending |
+| `gate.not_ancestor` | 4 | compare 为 `behind` 或 `diverged` |
+| `gate.bad_tag` | 4 | tag 不匹配 `gate.release_tag_pattern` |
+| `gate.pr_head_mismatch` | 6 | PR head ≠ `--sha` |
+| `gate.tag_exists` / `gate.release_exists` | 6 | 远端 tag/release 已存在 |
+| `gate.token_missing` / `gate.token_invalid` | 5 | 无 token / token 含控制字符 |
+| `gate.unauthorized` / `gate.forbidden` | 5 | 401 / 403（非限流） |
+| `gate.rate_limited` | 5 | 403（限流）或 429；带 reset/retry-after，不重试 |
+| `gate.not_found` | 5 | 仓库/PR/compare 404 |
+| `gate.network` / `gate.api_error` | 5 | curl 失败 / 5xx / 非法 JSON |
+| `gate.evidence_ambiguous` | 5 | 分页上限、未知 compare status、无法分类的 run 记录 |
+
+`--json` 的 `data` 在上述字段外增补 `reason_code`；失败时 `workflows[].candidates[]` 列出最多
+10 条候选 run（`run_id/run_attempt/status/conclusion/event/head_branch/url`）。未知字段读者必须
+忽略（向前兼容）。
 
 ## 5. `ratchet ledger`
 
@@ -1053,7 +1098,7 @@ ratchet audit --strict \
 | --- | --- | --- | --- | --- | --- | --- |
 | `init` | 创建/无变化 | 互斥参数 | 非 git/无 repo/分片名非法 | — | ruleset API 失败 | 块漂移/dirty/规则集冲突 |
 | `doctor` | 全部通过（允许 token 缺失的 warn） | — | 配置/账本不可读 | error 或 strict warning | 有 token 但认证/网络失败 | — |
-| `gate verify` | green | 短 SHA/非法事件 | 缺配置/token | not green/not ancestor/bad tag | API 错误 | tag/release 已存在 |
+| `gate verify` | green | 短 SHA/非法事件/PR 号缺失 | 缺配置/仓库非法/workflow 名未知 | not green/not ancestor/bad tag | 无 token/认证/限流/网络/证据不全 | tag/release 已存在 |
 | `ledger add` | 创建 | 参数混用 | 分片/owner/ID/日期非法 | 预算/证据约束 | — | 同类已存在/ID 冲突/dirty |
 | `ledger observe` | 追加/幂等 | 参数 | 条目/kind/证据非法 | 证据预算 | — | 版本冲突/dirty |
 | `ledger verify` | 更新/幂等 | 参数 | 条目/kind/日期非法 | 证据预算 | — | 版本冲突/dirty |

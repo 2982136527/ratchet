@@ -17,6 +17,14 @@ function tempRepo(): string {
   return dir;
 }
 
+function offlineEnv(extra: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env, ...extra };
+  delete env.RATCHET_GITHUB_TOKEN;
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
+  return env;
+}
+
 function run(args: string[], cwd: string, env: Record<string, string | undefined> = process.env) {
   return Bun.spawnSync({
     cmd: [process.execPath, cli, ...args],
@@ -112,7 +120,7 @@ test("gate verify uses the documented exit codes and fail-closed JSON", () => {
   const repo = tempRepo();
   expect(initRepo(repo).exitCode).toBe(0);
 
-  const short = run(["gate", "verify", "--sha", "1b1bedc"], repo);
+  const short = run(["gate", "verify", "--sha", "1b1bedc"], repo, offlineEnv());
   expect(short.exitCode).toBe(2);
   expect(short.stderr.toString()).toContain("[ratchet:gate.bad_sha]");
   expect(short.stderr.toString()).toContain("Why it is expensive:");
@@ -120,6 +128,7 @@ test("gate verify uses the documented exit codes and fail-closed JSON", () => {
   const missingPr = run(
     ["gate", "verify", "--sha", "a".repeat(40), "--event", "pull_request"],
     repo,
+    offlineEnv(),
   );
   expect(missingPr.exitCode).toBe(2);
   expect(missingPr.stderr.toString()).toContain("[ratchet:gate.pr_missing]");
@@ -127,6 +136,7 @@ test("gate verify uses the documented exit codes and fail-closed JSON", () => {
   const unknown = run(
     ["--json", "gate", "verify", "--sha", "a".repeat(40)],
     repo,
+    offlineEnv(),
   );
   expect(unknown.exitCode).toBe(5);
   const envelope = JSON.parse(unknown.stdout.toString()) as {
@@ -134,18 +144,23 @@ test("gate verify uses the documented exit codes and fail-closed JSON", () => {
     ok: boolean;
     exit_code: number;
     errors: Array<{ code: string; why: string }>;
+    data: { sha: string; reason_code: string; verdict: string; evidence_complete: boolean };
   };
   expect(envelope.schema_version).toBe(1);
   expect(envelope.ok).toBe(false);
   expect(envelope.exit_code).toBe(5);
-  expect(envelope.errors[0]?.code).toBe("gate.api_error");
+  expect(envelope.errors[0]?.code).toBe("gate.token_missing");
   expect(envelope.errors[0]?.why.length).toBeGreaterThan(20);
+  expect(envelope.data.sha).toBe("a".repeat(40));
+  expect(envelope.data.reason_code).toBe("gate.token_missing");
+  expect(envelope.data.verdict).toBe("token_missing");
+  expect(envelope.data.evidence_complete).toBe(false);
 
   writeFileSync(
     join(repo, "ratchet.yaml"),
     readFileSync(join(repo, "ratchet.yaml"), "utf8").replace("[S1, S2, S3, S4]", "[S1, S2, S3, S4, S5]"),
   );
-  const s5 = run(["gate", "verify", "--sha", "a".repeat(40)], repo);
+  const s5 = run(["gate", "verify", "--sha", "a".repeat(40)], repo, offlineEnv());
   expect(s5.exitCode).toBe(3);
   expect(s5.stderr.toString()).toContain("[ratchet:gate.config]");
 });
@@ -159,7 +174,7 @@ test("gate verdict is green, not_green, or unknown", () => {
   };
   const base = {
     commitExists: () => true,
-    isAncestorOf: () => true,
+    isAncestorOf: () => ({ state: "ancestor" as const, compareStatus: "ahead", aheadBy: 1, behindBy: 0 }),
     findGreenCi: () => ({ state: "green" as const, runUrl: "https://example.test/run/1" }),
   };
 
@@ -176,7 +191,7 @@ test("gate verdict is green, not_green, or unknown", () => {
 
   const unknown = verifyExactSha(input, {
     ...base,
-    isAncestorOf: () => null,
+    isAncestorOf: () => ({ state: "unknown" as const, reason: "compare API failed" }),
   });
   expect(unknown.status).toBe("unknown");
   expect(unknown.code).toBe("gate.api_error");

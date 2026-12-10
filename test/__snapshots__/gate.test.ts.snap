@@ -1,0 +1,145 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.not_green cancelled: gate gate.not_green cancelled 1`] = `
+"[ratchet:gate.not_green] no release-green ci run for 9f2c1ab: push runs on main: completed/cancelled ×2
+
+Why it is expensive: The exact tree is unproven (push runs on main: completed/cancelled ×2). A tag would ship code that ci did not run against; cancelled or skipped runs test nothing, and a later green commit is not evidence for 9f2c1ab.
+Where to fix: https://github.com/2982136527/ratchet/actions/workflows/ci.yml
+What to write: Push 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c to main and let ci finish (or re-run it on that exact SHA) until the push run is completed/success. Cancelled, skipped, neutral, timed-out, and failure are not green; a green run on a later commit does not cover this SHA.
+How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.not_green missing: gate gate.not_green missing 1`] = `
+"[ratchet:gate.not_green] no release-green ci run for 9f2c1ab: no workflow run exists for this SHA
+
+Why it is expensive: The exact tree is unproven (no workflow run exists for this SHA). A tag would ship code that ci did not run against; cancelled or skipped runs test nothing, and a later green commit is not evidence for 9f2c1ab.
+Where to fix: https://github.com/2982136527/ratchet/actions/workflows/ci.yml
+What to write: Push 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c to main and let ci finish (or re-run it on that exact SHA) until the push run is completed/success. Cancelled, skipped, neutral, timed-out, and failure are not green; a green run on a later commit does not cover this SHA.
+How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.not_green wrong-branch: gate gate.not_green wrong-branch 1`] = `
+"[ratchet:gate.not_green] no release-green ci run for 9f2c1ab: a completed/success push run exists only on feat/x, not main
+
+Why it is expensive: The exact tree is unproven (a completed/success push run exists only on feat/x, not main). A tag would ship code that ci did not run against; cancelled or skipped runs test nothing, and a later green commit is not evidence for 9f2c1ab.
+Where to fix: https://github.com/2982136527/ratchet/actions/workflows/ci.yml
+What to write: Make the exact SHA part of main: merge or cherry-pick it, let the push run finish, then verify the resulting commit. A green run on another branch is not evidence for main.
+How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.not_ancestor not-ancestor: gate gate.not_ancestor not-ancestor 1`] = `
+"[ratchet:gate.not_ancestor] 9f2c1ab is not on main: compare diverged (ahead 0, behind 3)
+
+Why it is expensive: A tag on a side-branch commit ships a tree that never passed main's required checks; the default branch has 0 commit(s) this SHA does not, so no merge tested it.
+Where to fix: https://github.com/2982136527/ratchet/compare/9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c...main
+What to write: Merge or cherry-pick the change into main, wait for the push run on the merge commit, then verify that commit's full SHA.
+How to verify: ratchet gate verify --sha <merge-commit-sha>"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.workflow_unknown workflow-unknown: gate gate.workflow_unknown workflow-unknown 1`] = `
+"[ratchet:gate.workflow_unknown] 2 workflows are named \`ci\` (ids 1, 2)
+
+Why it is expensive: The gate cannot know which workflow proves the tree: 1 required workflow name(s) did not resolve to exactly one workflow, and guessing would let an unchecked tree pass.
+Where to fix: 2982136527/ratchet/.github/workflows/ or ratchet.yaml
+What to write: Add a workflow whose \`name:\` is \`ci\`, or change \`gate.required_workflows\` in ratchet.yaml to the exact workflow name. If two workflows share the name, rename one.
+How to verify: gh api repos/2982136527/ratchet/actions/workflows --jq '.workflows[].name'"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.tag_exists tag-exists: gate gate.tag_exists tag-exists 1`] = `
+"[ratchet:gate.tag_exists] tag v0.1.0 already exists in 2982136527/ratchet
+
+Why it is expensive: Tags are immutable release records (v0.1.0); reusing or moving one makes the release unreproducible and the audit wrong.
+Where to fix: https://github.com/2982136527/ratchet/releases/tag/v0.1.0
+What to write: Pick the next patch version (for example v0.1.2); never delete or force-push an existing release tag.
+How to verify: gh api repos/2982136527/ratchet/git/ref/tags/v0.1.0 --jq .ref"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.release_exists release-exists: gate gate.release_exists release-exists 1`] = `
+"[ratchet:gate.release_exists] release v0.1.0 already exists in 2982136527/ratchet
+
+Why it is expensive: A GitHub Release already exists for v0.1.0; two releases for one tag split downloads and make the release record ambiguous.
+Where to fix: https://github.com/2982136527/ratchet/releases/tag/v0.1.0
+What to write: Publish the next patch version instead; do not edit or republish the existing Release.
+How to verify: gh release view v0.1.0 --repo 2982136527/ratchet --json tagName --jq .tagName"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.pr_head_mismatch pr-head-mismatch: gate gate.pr_head_mismatch pr-head-mismatch 1`] = `
+"[ratchet:gate.pr_head_mismatch] PR #7 head is 1b1bedc667a14fdb0e36a12c38a95fc93e18f5e1, not 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c
+
+Why it is expensive: A pull_request run proves the PR head, not this SHA; verifying 1 tree while releasing another is how an unverified commit ships.
+Where to fix: https://github.com/2982136527/ratchet/pull/7
+What to write: Pass the current PR head SHA, or advance the PR to the SHA you intend to release; never substitute a merge commit for the PR head.
+How to verify: gh pr view 7 --repo 2982136527/ratchet --json headRefOid --jq .headRefOid"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.token_missing token-missing: gate gate.token_missing token-missing 1`] = `
+"[ratchet:gate.token_missing] no GitHub token found in RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN
+
+Why it is expensive: Without a token the gate cannot read workflow runs; treating an authentication failure as 0 runs is exactly how a release gate becomes a rubber stamp.
+Where to fix: RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN (docs/cli.md §4.6)
+What to write: Export a token with contents:read, actions:read, checks:read, metadata:read, for example: export GH_TOKEN=<token>. Never commit it or print it in a workflow log.
+How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.rate_limited rate-limited: gate gate.rate_limited rate-limited 1`] = `
+"[ratchet:gate.rate_limited] GitHub rate limit hit (HTTP 403); retry after 2026-12-11T05:00:00Z
+
+Why it is expensive: The gate could not read the run list; this command makes 0 automatic retries, because a retry storm burns the remaining quota without producing evidence.
+Where to fix: GET /repos/2982136527/ratchet/actions/workflows (rate-limit headers)
+What to write: Wait until 2026-12-11T05:00:00Z, then re-run; or use a token with a higher limit.
+How to verify: gh api rate_limit --jq '.resources.core'"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.forbidden forbidden: gate gate.forbidden forbidden 1`] = `
+"[ratchet:gate.forbidden] GitHub returned 403 for /repos/2982136527/ratchet/actions/workflows
+
+Why it is expensive: Reading workflow runs needs actions:read and contents:read; a 403 read as “no runs” would pass an untested SHA.
+Where to fix: token scopes for https://github.com/2982136527/ratchet (Settings → Developer settings → tokens)
+What to write: Grant contents:read, actions:read, checks:read, metadata:read; for fine-grained tokens, select 2982136527/ratchet explicitly.
+How to verify: gh api repos/2982136527/ratchet/actions/workflows --jq '.total_count'"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.unauthorized unauthorized: gate gate.unauthorized unauthorized 1`] = `
+"[ratchet:gate.unauthorized] GitHub rejected the token (HTTP 401)
+
+Why it is expensive: GitHub rejected the credential, so the gate read 0 runs; an empty read must never become a green verdict.
+Where to fix: the token used for https://github.com/2982136527/ratchet
+What to write: Replace it with a valid token that can read 2982136527/ratchet; confirm with gh auth status or a fresh fine-grained token.
+How to verify: gh api repos/2982136527/ratchet --jq .full_name"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.not_found not-found: gate gate.not_found not-found 1`] = `
+"[ratchet:gate.not_found] GitHub returned 404 for /repos/2982136527/ratchet/actions/workflows
+
+Why it is expensive: The repository, workflow, pull request, tag, or commit named by the command does not exist or is not visible to this token; a 404 must not be read as “nothing to check”.
+Where to fix: https://github.com/2982136527/ratchet or the API path in the message
+What to write: Check --repo, main, the workflow name, and the token's access to 2982136527/ratchet; then re-run.
+How to verify: gh api repos/2982136527/ratchet --jq .full_name"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.network network: gate gate.network network 1`] = `
+"[ratchet:gate.network] cannot reach api.github.com: curl failed with exit 7
+
+Why it is expensive: The exact-SHA rule needs 1 live GitHub API read; a network failure leaves 0 evidence, and unknown is never green.
+Where to fix: https transport (the system curl binary) → https://api.github.com
+What to write: Check DNS, proxy, and egress from this machine, then re-run; do not tag while the gate cannot read evidence.
+How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.api_error api-error: gate gate.api_error api-error 1`] = `
+"[ratchet:gate.api_error] GitHub returned invalid JSON for /repos/2982136527/ratchet/actions/workflows
+
+Why it is expensive: GitHub returned an unexpected response or invalid JSON; the gate has 0 proof of the predicate, so it fails closed.
+Where to fix: https://www.githubstatus.com/ and the API path in the message
+What to write: Retry after GitHub recovers; if it repeats, include the message and run id in an issue. Do not tag while the gate is failing.
+How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c"
+`;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.evidence_ambiguous evidence-ambiguous: gate gate.evidence_ambiguous evidence-ambiguous 1`] = `
+"[ratchet:gate.evidence_ambiguous] GitHub reported 700 runs but only 500 could be read
+
+Why it is expensive: The run or workflow list cannot be classified deterministically; picking 1 of 2+ candidates would be a guess, and a guess is not evidence.
+Where to fix: https://github.com/2982136527/ratchet/actions?query=workflow%3Aci
+What to write: Narrow the query with --workflow/--event, rename the duplicate workflow, or inspect the runs manually; tag only after the evidence is unique.
+How to verify: gh api "repos/2982136527/ratchet/actions/runs?head_sha=9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c" --jq '.total_count'"
+`;
