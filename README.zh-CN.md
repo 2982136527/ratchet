@@ -41,11 +41,18 @@ ratchet ledger list --shard release --json
 
 ### Tick：按钟点评审已经合并的工作
 
-定时评审从水位线开始，读窗口内所有已合并的改动，然后开一个 PR 提交候选教训。它可以补证据、提规则建议；不能晋升规则、不能改 workflow、不能合并自己的产物。时钟在 CI 里，不需要谁记得去跑。
+定时评审从水位线开始，读窗口内所有已合并的改动，写出候选教训和 `docs/ticks/<tick_id>.md`。四个确定性扫描器（revert、同一问题反复修、main 变红、发布后修复）不调用任何模型。每个源有自己的 `(at, id)` 水位线；同一窗口重跑字节级一致；源读不到时 fail closed，不假装窗口是空的。tick 可以补证据、提规则建议；不能晋升规则、不能改 workflow、不能合并自己的产物。时钟在 CI 里，不需要谁记得去跑。
 
 ```bash
-# v0.1 计划
-ratchet tick run --since <watermark>
+ratchet tick run --since 2026-12-01T00:00:00Z
+```
+
+### Audit：重算六个数字
+
+`ratchet audit` 读账本和 GitHub，报告发布满足率、main 红存量与半衰期、tick 覆盖率与滞后 p95、晋升率、账本体积、守卫测试覆盖。数据缺失显示 `unknown`，绝不写成 0。阈值默认只观察：不达标显示 `warn`；`--strict` 才变成 exit 4。
+
+```bash
+ratchet audit --period 2026-Q4 --json
 ```
 
 ## Ratchet 在什么位置
@@ -128,7 +135,7 @@ Ratchet 不替代 CI、review 或 issue tracker。它把这三者接到一条在
 
 - **v0.1 — 进行中。** `init`、接 GitHub 的 `gate verify`（精确 SHA 的 push 证据、祖先、tag/release
   不存在）、YAML 账本 schema、`ci` / `reviewed-head` / `release-gate`、分支与 tag ruleset 已就位。
-  v0.1 剩余的命令面（`ledger lint`、确定性 `tick run` S1-S4、`audit`）定义在 PRD 里。
+  v0.1 的命令面（gate、ledger、确定性 `tick run` S1-S4、`audit`）已经实现；生成 workflow 与 preset 是下一步。
 - **v0.2 — 加固。** 带红证明的守卫测试、账本查询命令、merge queue 集成、第一次季度审计。
   - **Crew mode（未发布）。** 多个 agent 共用一本账本与同一套门禁：每个条目记 actor（谁写的）、
     claim/lease（谁在改，超时释放）、独立审计（不能自己审自己），以及「issue 不是状态机」的教训。

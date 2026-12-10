@@ -55,13 +55,26 @@ ratchet ledger list --shard release --json
 
 ### Tick — review the merged work on a clock
 
-A scheduled review that reads everything merged since a watermark and opens a pull request with
-candidate lessons. It can add evidence and propose rules; it cannot promote rules, edit workflows, or
-merge its own work. The clock lives in CI, so nobody has to remember to run it.
+A scheduled review that reads everything merged since a watermark and writes candidate lessons plus
+`docs/ticks/<tick_id>.md`. Four deterministic scanners (revert, repeat fix, red on main, fix release)
+run with zero model calls. Each source has its own `(at, id)` watermark, rerunning the same window is
+byte-identical, and an unreadable source fails closed instead of pretending the window was empty. The
+tick can add evidence and propose rules; it cannot promote rules, edit workflows, or merge its own
+work. The clock lives in CI, so nobody has to remember to run it.
 
 ```bash
-# planned for v0.1
-ratchet tick run --since <watermark>
+ratchet tick run --since 2026-12-01T00:00:00Z
+```
+
+### Audit — recompute the six numbers
+
+`ratchet audit` reads the ledger and GitHub to report release satisfaction, red-on-main stock and
+half-life, tick coverage and lag p95, promotion rate, ledger size, and guard-test coverage. Missing
+data is `unknown`, never 0. Thresholds are observation-first: a missed target is shown as `warn`;
+`--strict` turns it into exit 4.
+
+```bash
+ratchet audit --period 2026-Q4 --json
 ```
 
 ## Where Ratchet fits
@@ -157,8 +170,8 @@ argued with at release time.
 
 - **v0.1 — in progress.** `init`, GitHub-backed `gate verify` (exact-SHA push evidence, ancestry,
   tag/release absence), the YAML ledger schema, `ci`, `reviewed-head`, `release-gate`, and
-  branch/tag rulesets are in. The remaining v0.1 surface (`ledger lint`, deterministic `tick run`
-  S1-S4, `audit`) is defined in the PRD.
+  branch/tag rulesets are in. The v0.1 command surface (gate, ledger, deterministic `tick run`
+  S1-S4, `audit`) is implemented; generated workflows and presets come next.
 - **v0.2 — hardening.** Guard tests with red proofs, ledger query commands, merge-queue integration,
   and the first quarterly audit.
   - **Crew mode (not released).** Several agents sharing one ledger and one gate set: actor

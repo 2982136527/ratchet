@@ -103,6 +103,27 @@ export type Command =
       sort: "severity" | "age" | "last-evidence";
       limit: number | null;
       short: boolean;
+    }
+  | {
+      kind: "tick-run";
+      since: string | null;
+      until: string | null;
+      sources: Array<"commits" | "prs" | "issues" | "releases" | "checks">;
+      dryRun: boolean;
+      strict: boolean;
+      reportDir: string;
+      maxApiCalls: number | null;
+      allowDirty: boolean;
+    }
+  | {
+      kind: "audit";
+      period: string | null;
+      since: string | null;
+      until: string | null;
+      offline: boolean;
+      strict: boolean;
+      out: string | null;
+      releaseLimit: number | null;
     };
 
 export interface ParsedArgs {
@@ -168,6 +189,12 @@ export function parseArgs(argv: string[]): ParsedArgs {
   }
   if (first === "ledger") {
     return { global, command: parseLedger(rest.slice(1)) };
+  }
+  if (first === "tick") {
+    return { global, command: parseTick(rest.slice(1)) };
+  }
+  if (first === "audit") {
+    return { global, command: parseAudit(rest.slice(1)) };
   }
 
   throw new UsageError(`unknown command: ${first}`);
@@ -860,4 +887,144 @@ function readValue(
     throw new UsageError(`${name} requires a value`);
   }
   return { value: next, consumedNext: true };
+}
+
+function parseTick(argv: string[]): Command {
+  const subcommand = argv[0];
+  if (subcommand === "--help" || subcommand === "-h") return { kind: "help" };
+  if (subcommand !== "run") {
+    throw new UsageError(subcommand === undefined ? "tick requires a subcommand: run" : `unknown tick subcommand: ${subcommand}`);
+  }
+  let since: string | null = null;
+  let until: string | null = null;
+  const sources: Array<"commits" | "prs" | "issues" | "releases" | "checks"> = [];
+  let dryRun = false;
+  let strict = false;
+  let reportDir = "docs/ticks";
+  let maxApiCalls: number | null = null;
+  let allowDirty = false;
+
+  for (let index = 1; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) break;
+    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (arg === "--strict") {
+      strict = true;
+      continue;
+    }
+    if (arg === "--allow-dirty") {
+      allowDirty = true;
+      continue;
+    }
+    if (arg === "--since" || arg.startsWith("--since=")) {
+      const option = readValue(argv, index, arg, "--since");
+      since = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--until" || arg.startsWith("--until=")) {
+      const option = readValue(argv, index, arg, "--until");
+      until = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--report-dir" || arg.startsWith("--report-dir=")) {
+      const option = readValue(argv, index, arg, "--report-dir");
+      reportDir = option.value;
+      if (reportDir.startsWith("/") || reportDir.split("/").includes("..")) {
+        throw new UsageError("--report-dir must be a repository-relative path without ..");
+      }
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--max-api-calls" || arg.startsWith("--max-api-calls=")) {
+      const option = readValue(argv, index, arg, "--max-api-calls");
+      const parsed = Number(option.value);
+      if (!Number.isInteger(parsed) || parsed < 1) throw new UsageError("--max-api-calls must be a positive integer");
+      maxApiCalls = parsed;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--source" || arg.startsWith("--source=")) {
+      const option = readValue(argv, index, arg, "--source");
+      const allowed = ["commits", "prs", "issues", "releases", "checks"] as const;
+      if (!(allowed as readonly string[]).includes(option.value)) {
+        throw new UsageError(`--source must be one of ${allowed.join(", ")} (got ${option.value})`);
+      }
+      sources.push(option.value as (typeof allowed)[number]);
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    throw new UsageError(`unknown option for tick run: ${arg}`);
+  }
+  return { kind: "tick-run", since, until, sources, dryRun, strict, reportDir, maxApiCalls, allowDirty };
+}
+
+function parseAudit(argv: string[]): Command {
+  let period: string | null = null;
+  let since: string | null = null;
+  let until: string | null = null;
+  let offline = false;
+  let strict = false;
+  let out: string | null = null;
+  let releaseLimit: number | null = null;
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) break;
+    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--offline") {
+      offline = true;
+      continue;
+    }
+    if (arg === "--strict") {
+      strict = true;
+      continue;
+    }
+    if (arg === "--period" || arg.startsWith("--period=")) {
+      const option = readValue(argv, index, arg, "--period");
+      if (!/^\d{4}-Q[1-4]$/.test(option.value)) throw new UsageError("--period must look like 2026-Q4");
+      period = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--since" || arg.startsWith("--since=")) {
+      const option = readValue(argv, index, arg, "--since");
+      since = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--until" || arg.startsWith("--until=")) {
+      const option = readValue(argv, index, arg, "--until");
+      until = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--out" || arg.startsWith("--out=")) {
+      const option = readValue(argv, index, arg, "--out");
+      out = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg === "--releases" || arg.startsWith("--releases=")) {
+      const option = readValue(argv, index, arg, "--releases");
+      const parsed = Number(option.value);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 50) throw new UsageError("--releases must be 1..50");
+      releaseLimit = parsed;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    throw new UsageError(`unknown option for audit: ${arg}`);
+  }
+  if (period !== null && (since !== null || until !== null)) {
+    throw new UsageError("--period and --since/--until are mutually exclusive");
+  }
+  if ((since === null) !== (until === null)) {
+    throw new UsageError("--since and --until must be given together");
+  }
+  return { kind: "audit", period, since, until, offline, strict, out, releaseLimit };
 }

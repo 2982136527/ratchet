@@ -579,7 +579,7 @@ history_rewritten:
 
 **硬校验**：`classified_prs + excluded_prs == merged_prs`；`coverage == (classified+excluded)/merged`；`findings` 中 `new_candidate` 必须带完整 entry 草稿（`statement/why/kind/class_key/severity/evidence/shard/owner`）。
 
-### 7.2 `ticks/<tick_id>.md`（人读）
+### 7.2 `<report-dir>/<tick_id>.md`（人读；默认 `docs/ticks/`）
 
 固定六节，顺序不变：
 

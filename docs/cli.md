@@ -766,7 +766,7 @@ docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
 | `--source <commits\|prs\|issues\|releases\|checks>` | 配置启用的全部 | 可重复 |
 | `--dry-run` | 关 | 只计算并打印摘要，不写任何文件 |
 | `--strict` | 关 | `partial` 或覆盖率 < 目标时 exit 4 |
-| `--report-dir <path>` | `docs/ledger/ticks` | 报告输出目录 |
+| `--report-dir <path>` | `docs/ticks` | 人读报告目录；机器可读 JSON 固定在 `<ledger>/ticks/<tick_id>.json` |
 | `--max-api-calls <n>` | 配置 `tick.max_api_calls`（默认 500） | 超限 fail closed（exit 4），不静默截断 |
 | `--allow-dirty` | 关 | 允许账本文件已有未提交改动（默认 exit 6） |
 | `--json` | 关 | 输出 tick 报告 JSON |
@@ -779,11 +779,11 @@ docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
 ### 6.2 执行顺序
 
 1. 读配置、`index.yaml`、水位线、`seen-events`；检查工作树。任何启用的源没有水位线且未给 `--since` → exit 3（`tick.watermark_missing`），消息给出首次回填命令。
-2. 对每个源：`from = max(watermark.at - overlap, since)`，`to = min(until, now - lag)`；超过 `max_window_days`（30）时分片，每片一次事务。
+2. 对每个源：手动 `--since` 时 `from = since - overlap`（可重复回放同一窗口），否则 `from = watermark.at - overlap`；`to = min(until, now - lag)`；超过 `max_window_days`（30）时分片，每片一次事务。
 3. 拉事件 → 按 `(at, id)` 排序 → `seen-events` 去重 → 跑 S1/S2/S3/S4 扫描器。
 4. 生成 finding 与 proposal；应用到内存中的账本副本。
 5. 运行离线 lint；任何 error → 整体回滚，exit 4，不写文件。
-6. 原子写入：分片、`ticks/<id>.json`、`ticks/<id>.md`、`state/watermarks.yaml`、`state/seen-events.jsonl`、`state/audit.jsonl`；`rules.yaml` **不允许变**，写入前比对哈希，变了就 exit 4（`tick.rules_changed`）。
+6. 原子写入：分片、`ticks/<id>.json`、`<report-dir>/<id>.md`、`state/watermarks.yaml`、`state/seen-events.jsonl`、`state/audit.jsonl`；`rules.yaml` **不允许变**，写入前比对哈希，变了就 exit 4（`tick.rules_changed`）。
 7. 打印摘要；水位线只在对应源成功后推进；`partial` 时成功源推进、失败源保持。
 
 ### 6.3 信号（v0.1 全部确定性，不调用模型）
@@ -792,7 +792,7 @@ docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
 | --- | --- | --- | --- |
 | S1 revert | 窗口内 merged PR 标题以 `Revert "` 开头，或 body 含 `This reverts commit <sha>`；或 commit 匹配 `^revert:` | `revert:<original_sha>` | 用户可见/发布回滚 = S1，否则 S2 |
 | S2 同一 issue 多次修复 | 对窗口内被触碰的 issue，回看 `tick.repeat_window_days`（默认 30 天）的 closing PR 数 ≥2（`Fixes/Closes/Resolves #N` 或 timeline cross-reference）；证据可早于窗口 | `repeat:<repo>:<issue>` | 2 次 = S2；3 次/7 天 = S1 |
-| S3 red-on-main | 默认分支上 required check 的 `failure`/`timed_out`，按 check 名 + 错误签名分组；签名 = `output.title`，为空则取 `output.summary` 前 80 字符，仍为空则用 conclusion。记录 first-red/last-green | `red:<check>:<signature>` | >24h 或阻塞发布 = S1，否则 S2 |
+| S3 red-on-main | 默认分支上 required check 的 `failure`/`timed_out`，按 check 名 + 错误签名分组；签名 = `output.title`，为空则取 `output.summary` 前 80 字符，仍为空则用 conclusion。记录 first-red/last-green。`cancelled` **不算红**：单独归为 unverified，仅当同一 SHA 之后没有成功运行才产候选，消息写明「被取消、没有后续绿跑，这棵树没被验证过」 | red：`red:<check>:<signature>`；unverified：`unverified:<check>:<signature>` | red ∈ {S1,S2}；unverified = S3 |
 | S4 发布后 fix release | 相邻 release 间隔 < `hotfix_window_hours`，且 R+1 与 R 至少改同一文件，且（commit 匹配 `fix|revert|hotfix|regression` 或关联 issue 带 `bug` 标签） | `hotfix:<R>:<R+1>` | 用户可见回归 = S1，否则 S2 |
 
 v0.1 **不做 S5**（review 漏掉的验证）：它需要判断，噪声最高；等 S1–S4 的误报率 <20% 后再评估。
@@ -903,7 +903,7 @@ How to verify: ratchet tick run --source issues --dry-run --json
 | `--period <YYYY-Qn>` | 当前季度（截至今天） | 与 `--since/--until` 互斥 |
 | `--since <date>` / `--until <date>` | | 自定义窗口；必须成对 |
 | `--offline` | 关 | 只算文件指标；API 指标标 `unknown` |
-| `--strict` | 关 | 任一核心指标 `unknown` 或任一 break-glass 过期 → exit 4（绕过次数在 v0.1 通常是 `unknown`，见 §7.3） |
+| `--strict` | 关 | 任一指标 `warn`/`unknown` 或任一 break-glass 过期 → exit 4；默认只观察，不阻断 |
 | `--out <path>` | 无 | 写报告；`.md` 或 `.json` 决定格式 |
 | `--json` | 关 | stdout 输出 JSON；与 `--out` 可同时用 |
 
@@ -911,12 +911,14 @@ How to verify: ratchet tick run --source issues --dry-run --json
 
 | ID | 名称 | 口径 | 数据源 |
 | --- | --- | --- | --- |
-| `release_satisfaction` | 发布满足率 | 窗口内每个**已发布、非 draft、非 prerelease** release 的 tag→commit SHA 上，required workflow 有 `push`+`completed/success` 的比例；annotated tag 先 peel 到 commit；break-glass 单列（release body 的 `Break-Glass:` 或 `break-glass.yaml` 中 `scope=tag,target=<tag>` 的记录） | Releases API + Actions runs + release body + break-glass.yaml |
-| `tick_coverage` | tick 覆盖与滞后 | 每个 merged PR 是否被某次 tick 分类；lag = merged_at→首次分类小时数，取 p95 | tick 报告 + Pulls API |
-| `promotion_rate` | 晋升率 | 窗口内 promoted entry / 新增 candidate；分母 0 → `n/a` | 分片 + audit.jsonl |
-| `ledger_size` | 账本体积 | 最大分片行数/条数；最坏会话字节（路由+索引+最大分片+该分片规则渲染） | 本地文件 |
-| `guard_conversion` | 守卫转化 | 晋升 ≥60 天的 active rule（不含 retired）中，有 active guard 或未过期 waiver 的比例 | rules.yaml + guards.yaml + promoted.at |
-| `break_glass` | 例外状态 | `value` = open + expired 数量；detail 列出 open/expired/closed；expired 列出 ID 与到期日 | break-glass.yaml |
+| `release_satisfaction` | 发布满足率 | 最近 N 个（默认 10）**已发布、非 draft、非 prerelease** release 的 tag→commit SHA 上，required workflow 有 `push`+`completed/success` 的比例；annotated tag 先 peel 到 commit；break-glass 单列并从分母移除 | Releases API + Actions runs + break-glass.yaml |
+| `red_on_main` | main 红存量与半衰期 | 默认分支上 `failure`/`timed_out`/`cancelled` 的 required workflow run；value = 当前仍红的 workflow 数；`half_life_hours` = 已恢复红 episode 时长中位数 | Actions runs |
+| `tick_coverage` | tick 覆盖与滞后 | 每个 merged PR 是否被某次 tick 分类；lag = merged_at→首次分类 tick 的 `window.to` 小时数，取 p95；未被分类列出 PR 号 | tick 报告 + Pulls API |
+| `promotion_rate` | 晋升率 | 窗口内 promoted entry / 窗口内新建 entry；分母 0 → `n/a` | 分片 + audit.jsonl |
+| `ledger_size` | 账本体积 | 最坏会话字节/行数、最大分片行数/字节、rules 行数；超预算 → `warn` | 本地文件 |
+| `guard_tests` | 守卫测试 | value = active guard 数；detail 计算 mechanizable active rule 中被 active guard 覆盖的比例，阈值沿用 `audit.targets.guard_conversion`；无 mechanizable rule → `n/a` | rules.yaml + guards.yaml |
+
+`break_glass` 不再单列为指标：open/expired/closed 记录在报告的 BREAK-GLASS 段，`--strict` 对过期记录 exit 4。
 
 `release_satisfaction` 用与 `gate verify` **完全相同**的谓词；audit 与 gate 结论不一致视为 bug（exit 1）。
 
@@ -927,11 +929,11 @@ ratchet audit · owner/repo · 2026-Q4 (2026-10-01 → 2026-12-11)
 
 METRICS
   release_satisfaction   100.0%  (10/10; break-glass 0)            ok
+  red_on_main             1       (1/3 workflows open; half-life 4h) warn
   tick_coverage          100.0%  (48/48 PRs; lag p95 18h)          ok
   promotion_rate          18.2%  (4 promoted / 22 candidates)      ok
   ledger_size             14.1KB / 412 lines (max shard 128 lines) ok
-  guard_conversion        26.7%  (4/15 rules promoted ≥60d)          warn (target ≥30%)
-  break_glass             1 open, 0 expired, 1 closed              ok
+  guard_tests             4       (4 active guards / 15 mechanizable rules; 26.7%) warn (target ≥30%)
 
 BREAK-GLASS
   BG-2026-12-05-01  tag  v1.4.3  approved by bob  expires 2026-12-12  open
@@ -953,7 +955,7 @@ Next:
 ```json
 {
   "schema_version": 1, "command": "audit", "ok": true, "exit_code": 0,
-  "summary": "6 metrics: 5 ok, 1 warn, 0 unknown",
+  "summary": "6 metrics: 4 ok, 1 warn, 0 unknown, 1 n/a",
   "data": {
     "period": {"label": "2026-Q4", "from": "2026-10-01", "to": "2026-12-11"},
     "metrics": [
@@ -968,10 +970,11 @@ Next:
        "numerator": 4, "denominator": 22, "status": "ok"},
       {"id": "ledger_size", "value": 14438, "unit": "bytes",
        "detail": {"max_shard_lines": 128, "session_lines": 412}, "status": "ok"},
-      {"id": "guard_conversion", "value": 0.267, "unit": "ratio",
-       "numerator": 4, "denominator": 15, "status": "warn"},
-      {"id": "break_glass", "value": 1, "unit": "count",
-       "detail": {"open": 1, "expired": 0, "closed": 1}, "status": "ok"}
+      {"id": "red_on_main", "value": 1, "unit": "count",
+       "detail": {"open": 1, "workflows": 3, "half_life_hours": 4}, "status": "ok"},
+      {"id": "guard_tests", "value": 4, "unit": "count",
+       "detail": {"active_guards": 4, "mechanizable_rules": 15, "coverage_ratio": 0.267},
+       "status": "warn"}
     ],
     "break_glass": [{"id": "BG-2026-12-05-01", "scope": "tag", "target": "v1.4.3",
                      "expires_at": "2026-12-12", "status": "open"}],
