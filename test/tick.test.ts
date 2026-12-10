@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { defaultConfig, serializeConfig, type TickConfig } from "../src/config";
@@ -471,6 +471,17 @@ describe("tick idempotency", () => {
     };
   }
 
+  function snapshotTree(root: string, relative: string): Record<string, string> {
+    const dir = join(root, relative);
+    if (!existsSync(dir)) return {};
+    const files = readdirSync(dir, { recursive: true }) as string[];
+    return Object.fromEntries(
+      files
+        .filter((file) => statSync(join(dir, file)).isFile())
+        .map((file) => [file, readFileSync(join(dir, file), "utf8")]),
+    );
+  }
+
   function setSessionBudget(root: string, lines: number): void {
     const config = defaultConfig("acme/app");
     config.ledger.budget.session_max_lines = lines;
@@ -622,7 +633,7 @@ describe("tick idempotency", () => {
   test("when every candidate fails validation the tick writes nothing and exits 4", async () => {
     const root = skeleton();
     setSessionBudget(root, 40);
-    const beforeRelease = readFileSync(join(root, "docs/ledger/shards/release.yaml"), "utf8");
+    const before = snapshotTree(root, "docs");
     const result = await runTick({
       root,
       since: "2026-12-01T00:00:00Z",
@@ -638,7 +649,7 @@ describe("tick idempotency", () => {
     });
     expect(result.exitCode).toBe(4);
     expect(result.summary).toContain("all 2 candidates failed validation");
-    expect(readFileSync(join(root, "docs/ledger/shards/release.yaml"), "utf8")).toBe(beforeRelease);
+    expect(snapshotTree(root, "docs")).toEqual(before);
   });
 });
 
