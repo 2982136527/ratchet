@@ -159,6 +159,89 @@ If `~/.local/bin` is not on your `PATH`, add it (`export PATH="$HOME/.local/bin:
 `bunx` route, prefix every command with `bunx --bun github:2982136527/ratchet`, for example
 `bunx --bun github:2982136527/ratchet gate verify --sha <40-hex>`.
 
+## Use it inside OpenCode
+
+`plugins/opencode-ratchet` puts Ratchet where the agent already works: three slash commands, and a
+fail-closed guard in front of the commands that publish. The guard calls the same CLI, so
+`ratchet.yaml` stays the only place release policy is configured; the plugin only checks that
+`ratchet.yaml` exists and never writes the repository.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `/ratchet-gate [<sha\|ref>] [--tag <tag>]` | Runs `ratchet gate verify` on `HEAD` or the given ref and puts the verdict — including the four-part failure — into the session. |
+| `/ratchet-doctor [--offline]` | Runs the doctor: git, token, workflows, PR template, ledger, required checks. |
+| `/ratchet-tick [--dry-run]` | Runs one deterministic tick, lists the candidates, and names every file it wrote. |
+
+### Guard
+
+Before a `shell` call runs, the plugin reads the command. If it would create a tag, create a
+release, or publish a package, the call is refused unless the gate exits 0 for the exact SHA that
+would become permanent:
+
+| Command | What the guard verifies |
+| --- | --- |
+| `git tag <name> [ref]` | `gate verify --sha <ref or HEAD> --tag <name>` |
+| `gh release create <tag> [--target <full sha>]` | the tag's commit; `--tag` is added when the release would create the tag |
+| `npm publish` / `pnpm` / `yarn` / `bun publish` | `gate verify --sha HEAD` |
+| `git push origin <tag>` | the tag's commit |
+| `git push --tags` / `--mirror` | refused; push one tag at a time |
+
+The refusal is an instruction: what was blocked, the exact gate command, why it is expensive,
+where to fix it, what to write, and how to verify. If the gate cannot run — missing binary, missing
+token, timeout, unreadable output, or a plugin exception — the call is refused; it never falls
+through to allow.
+
+`git tag -l`, `git tag -d`, `npm publish --dry-run`, and commands that do not publish are left
+alone. A command that uses command substitution (`$(...)`, backticks, process substitution) and
+mentions a publish command is refused, because the target cannot be read from the text; a publish
+that runs after a `cd` is refused for the same reason, because the gate would check a different
+repository.
+
+### Install
+
+The npm name is coming soon. Until then, copy the directory from a checkout into the project that
+has `ratchet.yaml`:
+
+```bash
+mkdir -p .opencode/plugins
+cp -R /path/to/ratchet/plugins/opencode-ratchet .opencode/plugins/opencode-ratchet
+```
+
+OpenCode v2 discovers package directories under `.opencode/plugins/` automatically. Alternatively,
+point at it from `opencode.jsonc`:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "./plugins/opencode-ratchet",
+      "options": { "binary": "ratchet", "timeoutMs": 120000 }
+    }
+  ]
+}
+```
+
+`binary` is optional: without it the plugin looks for `node_modules/.bin/ratchet`, then
+`dist/ratchet`, then `ratchet` on `PATH`. `timeoutMs` defaults to 120000. It is active only in a
+project whose root has `ratchet.yaml`.
+
+### It is not a security boundary
+
+The hook runs in the same process as the agent, and the operator controls both the process and its
+config. On OpenCode v2.5.1 the hook still blocks under `--auto` — an ungated `git tag` was refused
+with `--auto` set — but `--auto` skips permission prompts, so permission prompts are not the gate.
+Removing the plugin from `opencode.jsonc`, running the release in a terminal, or hiding it in a
+wrapper (`make release`, `printf … | bash`, `xargs git tag`, `gh api -X POST …/releases`) all bypass
+it. Real isolation is a container or CI job without write credentials, with `ratchet gate verify`
+still enforced by `release-gate` before any tag exists.
+
+Built against OpenCode v2 (`@opencode/plugin` 2.5.1): `ctx.tool.hook("execute.before")` (a thrown
+error blocks the call), `ctx.command.transform`, and `ctx.session.prompt`. OpenCode 1.x is not
+supported.
+
 ## How it works
 
 ```mermaid
