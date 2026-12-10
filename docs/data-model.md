@@ -1,0 +1,912 @@
+# Ratchet 数据模型（v0.1）
+
+> 状态：v0.1 冻结（2026-12-11）
+> 本文定义**落盘结构**：字段、类型、约束、示例、状态机、校验错误码。行为契约见 [cli.md](cli.md)，用户故事见 [prd-v0.1.md](prd-v0.1.md)。
+> 设计依据：`reports/process-as-product.md` §3（实体）、§4（门禁）、§5（tick）、§6（守卫）、§7（审计）、§8（预算/退役）。
+
+---
+
+## 1. 不变量（先看这 10 条）
+
+1. **文件是唯一真相。** 没有数据库、没有服务端状态；索引与面板只能从文件 + 平台 API 重建。
+2. **一个仓库一个账本。** 账本根默认 `docs/ledger/`；v0.1 不支持跨仓聚合。
+3. **一条 entry 只属于一个分片。** 跨子系统用 `cross_refs` 引用，不复制。
+4. **一个 `class_key` 同时最多一条 active entry。** 同类新事件追加 evidence，不新建条目。
+5. **`seen` 与 `open_since` 互斥。** `seen` 有 `dates[]`、没有 `since/last_verified`；`open_since` 相反。
+6. **无证据不入账。** `evidence[]` 为空或不可解析，lint 直接失败。
+7. **ID 永不复用。** 退役条目的 ID 留在墓碑里；新条目不能占用。
+8. **状态只有三态。** `candidate` / `promoted` / `retired`；没有 `in_progress`、`blocked`、`todo`。
+9. **退役是移动，不是删除。** entry 从分片移入 `archive/`，保留证据链接与 `replaced_by`。
+10. **预算硬失败。** 超限是 exit 4，不是 warning；调预算需要 ADR + 审计事件（v0.2 提供 `budget_override` 记录）。
+
+---
+
+## 2. 文件地图
+
+```text
+ratchet.yaml                              # 工具配置（gate/ledger/tick/audit）
+docs/ledger/
+  README.md                               # 政策：不是工作队列、预算、晋升/退役
+  index.yaml                              # 分片目录 + owner 角色
+  shards/<name>.yaml                      # entry 快照（active；按分片切）
+  rules.yaml                              # 晋升后的规则（active + retired）
+  guards.yaml                             # 规则↔守卫测试登记
+  state/
+    watermarks.yaml                       # 每源水位线（提交以便审计）
+    seen-events.jsonl                     # 已处理事件 ID，保留 90 天，用于幂等
+    audit.jsonl                           # 仅追加的审计事件
+    rule-hits.jsonl                       # 规则命中（v0.2 写入；v0.1 只读/为空）
+    break-glass.yaml                      # 人工例外与到期
+  ticks/<tick_id>.json                    # 机器可读报告
+  ticks/<tick_id>.md                      # 人读报告
+  archive/<entry_id>.yaml                 # 退役墓碑（含证据归档）
+  audit/<period>.md                       # 季度审计报告（`ratchet audit --out`）
+```
+
+**为什么不是数据库**：YAML 的 diff 可 review，PR 是事务；SQLite/Postgres 只能做派生索引（v0.1 不建）。任何只存在于数据库的字段都不允许。
+
+---
+
+## 3. 配置：`ratchet.yaml`
+
+### 3.1 结构
+
+```yaml
+schema_version: 1
+repo: acme/app
+default_branch: main
+
+gate:
+  required_workflows: [ci]              # 每个都必须有 push+success
+  release_tag_pattern: '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
+  require_ancestor: true
+
+ledger:
+  dir: docs/ledger
+  budget:
+    shard_max_lines: 150
+    shard_max_entries: 40
+    shard_max_bytes: 8192
+    session_max_bytes: 24576
+    session_max_lines: 450
+    rules_max_lines: 200
+    evidence_max: 5
+  sunset_days: 180
+  promotion:
+    min_distinct_dates: 3
+    allow_s1_single_event: true
+
+tick:
+  signals: [S1, S2, S3, S4]             # v0.1 不接受 S5
+  overlap_hours: {commits: 48, prs: 48, issues: 72, releases: 72, checks: 24}
+  lag_minutes:   {commits: 5, prs: 5, issues: 10, releases: 10, checks: 15}
+  hotfix_window_hours: 24
+  repeat_window_days: 30
+  max_window_days: 30
+  max_api_calls: 500
+  coverage_target: 1.0
+  exclude:
+    paths: ["docs/**", "**/*.md"]
+    labels: ["dependencies", "skip-tick"]
+    authors: ["dependabot[bot]", "github-actions[bot]"]
+
+audit:
+  targets:
+    release_satisfaction: 1.0
+    tick_coverage: 1.0
+    guard_conversion: 0.30
+```
+
+### 3.2 约束
+
+| 字段 | 类型 | 约束 | 默认 |
+| --- | --- | --- | --- |
+| `schema_version` | int | 必须为 `1`；更高版本 exit 3 | 必填 |
+| `repo` | string | `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$` | 必填 |
+| `default_branch` | string | 非空；必须存在于远端（`doctor --online` 校验） | `main` |
+| `gate.required_workflows` | string[] | ≥1；每项是 workflow `name`（不是文件名） | `[ci]` |
+| `gate.release_tag_pattern` | regex | 必须锚定 `^...$`；必须能匹配 `v0.0.1` | 见上 |
+| `ledger.dir` | path | 仓库内相对路径；不能是 `..` | `docs/ledger` |
+| `ledger.budget.*` | int | 正整数；`evidence_max` 1..5；`session_max_bytes` ≥ `shard_max_bytes` | 见上 |
+| `ledger.sunset_days` | int | 30..365 | 180 |
+| `tick.signals` | enum[] | 只能含 `S1,S2,S3,S4`；`S5` → exit 3 | 全部四个 |
+| `tick.overlap_hours` | map | 每源 0..168；应至少覆盖一次调度间隔 | 见上 |
+| `tick.repeat_window_days` | int | 1..90；S2 回看 closing PR 的窗口 | 30 |
+| `tick.max_window_days` | int | 1..30 | 30 |
+| `tick.coverage_target` | float | 0.5..1.0；v0.1 默认要求每个 merged PR 都分类 | 1.0 |
+| `tick.exclude.paths` | glob[] | 相对路径；不能是 `**` | — |
+
+**不做**：配置里没有 `assignee`、`priority`、`due_date`、`labels`（除 tick 排除标签）、没有 `database`、没有 `server`、没有模型/API key。出现未知键 → exit 3（防止拼写错误静默生效）。
+
+---
+
+## 4. Ledger 实体
+
+### 4.1 `index.yaml`
+
+```yaml
+schema_version: 1
+repo: acme/app
+updated_at: 2026-12-11T02:00:00Z
+shards:
+  - name: runtime/queue
+    path: shards/runtime-queue.yaml
+    owner: role:runtime-owner
+  - name: ci/release
+    path: shards/ci-release.yaml
+    owner: role:ci-owner
+  - name: review
+    path: shards/review.yaml
+    owner: role:review-owner
+owners:
+  - role: role:runtime-owner
+    handle: alice
+    backup: bob
+  - role: role:ci-owner
+    handle: bob
+    backup: alice
+```
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `shards[].name` | string | `^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?$`；唯一；第一段用作 ID 前缀 |
+| `shards[].path` | path | 相对账本根（`ledger.dir`）；必须在仓库内；文件名唯一 |
+| `shards[].owner` | role | 必须出现在 `owners[]` |
+| `owners[].role` | string | `^role:[a-z][a-z0-9-]*$`；唯一 |
+| `owners[].handle` | string | 人类 GitHub handle：`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`；不带 `@` |
+| `owners[].backup` | string | 可选；不能等于 `handle` |
+
+**容量是全局的**（`ratchet.yaml` 的 `ledger.budget`），v0.1 不做每分片覆盖；需要不同容量时拆仓库或等 v0.2。
+
+### 4.2 分片文件
+
+```yaml
+schema_version: 1
+shard: runtime/queue
+updated_at: 2026-12-11T02:00:00Z
+entries:
+  - id: L-runtime-0042
+    # ... 见 4.3
+```
+
+约束：
+
+- 一个文件只放一个分片的 active entry；不允许 `retired`。
+- `entries[]` 顺序即渲染顺序：severity 升序（S1→S3），再 `sunset_at` 升序，再 `id` 字典序。
+- 文件 ≤150 行（按渲染器输出计，YAML 缩进按 2 空格）、≤40 条、≤8KB。
+- `updated_at` 每次写入更新；不参与业务判断。
+
+### 4.3 Entry
+
+```yaml
+id: L-runtime-0042
+statement: 改 rowSource 的 go:embed 集必须轮换 rowSourceKey。
+why: 否则每个用户升级时重读每个调用分片；同类问题已发生 3 次（acme/app#1045、#1120、#1188）。
+kind: seen
+class_key: row-source-key-rotation
+severity: S2
+evidence:
+  - {type: commit, repo: acme/app, sha: 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c, observed_at: 2026-10-05T12:00:00Z, note: 首次引入 embed 集}
+  - {type: issue, repo: acme/app, number: 1794, observed_at: 2026-10-12T08:30:00Z, note: 用户升级后重读分片}
+  - {type: pr, repo: acme/app, number: 1188, observed_at: 2026-10-20T03:10:00Z, note: 第二次同类修复}
+dates: [2026-10-05, 2026-10-12, 2026-10-20]
+since: null
+last_verified: null
+last_evidence_at: 2026-10-20T03:10:00Z
+state: promoted
+owner: role:runtime-owner
+shard: runtime/queue
+cross_refs: []
+created_by: alice
+promoted:
+  rule_id: R-runtime-0042
+  at: 2026-10-21T02:00:00Z
+  by: alice
+  reviewed_by: bob
+  pr: acme/app#1201
+retired: null
+supersedes: []
+legacy: null
+version: 3
+created_at: 2026-10-05T12:05:00Z
+updated_at: 2026-10-21T02:00:00Z
+```
+
+#### 字段表
+
+| 字段 | 类型 | 必填 | 约束 | 示例 |
+| --- | --- | --- | --- | --- |
+| `id` | string | 是 | `^L-[a-z][a-z0-9-]*-[0-9]{4}$`；全局唯一（含 archive）；永不复用 | `L-runtime-0042` |
+| `statement` | string | 是 | 1..200 字符；祈使句；只讲一个动作；避免「注意」「小心」这类不可执行的空话（复核人判断，不进 lint） | `改 rowSource …` |
+| `why` | string | 是 | 1..500 字符；必须含成本标记（见 4.6） | `否则每个用户…` |
+| `kind` | enum | 是 | `seen` \| `open_since` | `seen` |
+| `class_key` | slug | 是 | `^[a-z][a-z0-9-]{2,63}$`；active 内唯一 | `row-source-key-rotation` |
+| `severity` | enum | 是 | `S1` \| `S2` \| `S3`；只用于晋升阈值与排序 | `S2` |
+| `evidence` | array | 是 | 1..`budget.evidence_max`；每条符合 4.4 | 见上 |
+| `dates` | date[] | 条件 | 仅 `seen`：1..∞；唯一；升序；每个日期 = 某条 evidence 的 `observed_at` 日期；`open_since` 时必须缺省或为 `[]` | `[2026-10-05,…]` |
+| `since` | date | 条件 | 仅 `open_since`：必填；≤ `last_verified` ≤ 今天；`seen` 时必须缺省或为 `null` | `2026-09-11` |
+| `last_verified` | date | 条件 | 仅 `open_since`：必填；≥ `since`；≤ 今天；`seen` 时必须缺省或为 `null` | `2026-12-11` |
+| `last_evidence_at` | datetime | 是 | UTC；= `max(evidence[].observed_at)`；用于日落 | `2026-10-20T03:10:00Z` |
+| `state` | enum | 是 | `candidate` \| `promoted` \| `retired` | `promoted` |
+| `owner` | role | 是 | 必须存在于 `index.yaml` 的 `owners[]` | `role:runtime-owner` |
+| `shard` | string | 是 | 必须存在；等于所在分片 | `runtime/queue` |
+| `cross_refs` | id[] | 否 | 指向其他分片的 active entry；不得自引用 | `[]` |
+| `created_by` | string | 是 | 人类 GitHub handle：`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`；不能是 `bot:`；用于复核独立性 | `alice` |
+| `promoted` | object\|null | 条件 | `state=promoted` 时必填；`rule_id/at/by/reviewed_by/pr` | 见上 |
+| `retired` | object\|null | 条件 | `state=retired` 时必填；见 4.7 | `null` |
+| `supersedes` | id[] | 否 | 被本条合并/取代的旧 ID（v0.1 只允许指向 retired） | `[]` |
+| `legacy` | object\|null | 否 | v0.2 回填保留：`{source, sha, line}`；v0.1 不产生 | `null` |
+| `version` | int | 是 | ≥1；每次变更 +1；乐观锁 | `3` |
+| `created_at` | datetime | 是 | UTC；首次写入 | `2026-10-05T12:05:00Z` |
+| `updated_at` | datetime | 是 | UTC；每次变更 | `2026-10-21T02:00:00Z` |
+
+**`budget` 不落盘**：每条的 `lines`、`evidence_max`、`ttl_days`、`sunset_at` 都由配置与字段派生（见 §9）。`ledger list --json` 会输出派生值，但文件里不存，避免手写漂移。（这是对 research spec §3.2 的有意修正；spec §3.11 本身也要求「派生而非存储」。）
+
+**`promoted.commit` 不落盘**：`promoted.at` 是命令执行时间，`pr` 是复查入口；具体 commit 由 git 历史与 `audit.jsonl` 定位。避免 CLI 在提交前写一个不存在的 SHA。
+
+#### 4.4 Evidence
+
+| 字段 | 类型 | 必填 | 约束 |
+| --- | --- | --- | --- |
+| `type` | enum | 是 | `commit` \| `pr` \| `issue` \| `release` \| `check_run` |
+| `repo` | string | 是 | `owner/name`；跨仓证据必须写 |
+| `sha` | string | 条件 | `type=commit`：40 位小写 hex |
+| `number` | int | 条件 | `type=pr/issue`：≥1 |
+| `tag` | string | 条件 | `type=release`：非空；不要求 semver（可能是预发布） |
+| `run_id` | string | 条件 | `type=check_run`：数字字符串 |
+| `observed_at` | datetime | 是 | UTC；事件发生时间，不是录入时间 |
+| `note` | string | 否 | ≤200 字符；说明这条证据证明了什么 |
+
+约束：
+
+- 恰好一个类型专属字段非空；其他类型字段必须为 `null` 或缺省。
+- `observed_at` 不得晚于今天（UTC）；证据可以晚于 entry 的 `created_at`，因为 tick 会追加新观察。
+- 同一 `(type, repo, 引用)` 不得重复出现；需去重。
+- `repo` 不在账本仓库时，`--online` lint 只检查可访问性，不要求同仓。
+
+#### 4.5 `seen` / `open_since` 的表示法（本模型的核心）
+
+**同一条教训只能选一种计数方式。** 这不是风格问题，是防止「持续」被记成「复发」。
+
+| | `seen`（事件计数） | `open_since`（持续未修） |
+| --- | --- | --- |
+| 语义 | 发生了 N 次**独立**事件 | 从某天起一直存在，尚未修复 |
+| 必填 | `dates[]`（≥1，去重、升序） | `since`、`last_verified` |
+| 禁止 | `since`、`last_verified` | `dates[]`（必须为空/缺省） |
+| 证据 | 每条证据对应一个日期 | 证据用于确认「仍然存在」，不增加计数 |
+| 晋升 | ≥3 个不同日期，或 S1 + 1 条证据 | 只有 S1 + 1 条证据；**挂得久不算** |
+| tick 行为 | 新事件 → `observe` | 再次确认 → `verify` |
+| 人类渲染 | `Seen 3× (2026-10-05, 2026-10-12, 2026-10-20)` | `Open since 2026-09-11 (91d) · last verified 2026-12-11 · Seen 0×` |
+| JSON | `seen: {count, dates}`；`open: null` | `seen: null`；`open: {since, last_verified, days}` |
+
+**非法组合（lint 直接失败）**：
+
+| 组合 | 错误码 | 说明 |
+| --- | --- | --- |
+| `kind=seen` 且 `dates` 为空 | `kind.seen_without_dates` | 没有事件就没有 Seen |
+| `kind=seen` 且 `since`/`last_verified` 非 null | `kind.seen_with_open_fields` | 两种计数不能混（显式 `null` 允许） |
+| `kind=open_since` 且 `dates` 非空 | `kind.dates_on_open_since` | 持续不是复发（`[]` 允许） |
+| `kind=open_since` 缺 `since` | `kind.open_since_without_since` | 必须知道从哪天起 |
+| `kind=open_since` 缺 `last_verified` | `kind.open_since_without_verification` | 不知道是否仍然存在 |
+| `last_verified < since` | `kind.verified_before_since` | 时间倒流 |
+| `dates[]` 含重复/未排序 | `kind.dates_unsorted` | 规范化失败 |
+| `dates[]` 中某日期无对应 evidence | `evidence.date_without_evidence` | 日期必须可追溯 |
+| 两条 active entry 同 `class_key` | `class.duplicate` | 一类一条 |
+| `seen` 日期相同但证据不同 | 允许（同一日期只计一次） | `observe` 返回 `counted=false` |
+
+**为什么必须分开**：调研对象里一个挂了 90 天的 Windows race 问题按天记 `Seen`，时间越久越像「反复发生」，最后晋升出的规则是「这个 bug 很重要」而不是可执行动作。分开表示后，90 天只说明「还没修」，不构成晋升条件；晋升要靠 3 个独立事件或 1 个 S1。
+
+#### 4.6 `why` 的成本标记（lint 启发式）
+
+`why` 必须能让读者回答「不修会付什么代价」。机器检查（`why.no_cost_marker`）只要求命中至少一个：
+
+- 数字 + 单位：`24h`、`3 次`、`2×`、`500ms`、`135KB`；
+- 引用：`#1234`、`L-...`、`R-...`、40 位 hex、`https://...`；
+- 代价词 + 对象：`用户`、`发布`、`数据`、`回滚`、`崩溃`、`资损` 之一，且全文 ≥30 字。
+
+这是启发式，不证明语义正确；复核人仍需判断「有没有夸大」。禁止的套话：`很重要`、`影响不好`、`注意一下`、`最佳实践`。
+
+#### 4.7 `promoted` / `retired` 子结构
+
+```yaml
+promoted:
+  rule_id: R-runtime-0042      # 必须存在且 entry_ids 含本条
+  at: 2026-10-21T02:00:00Z     # UTC；晋升命令执行时间
+  by: alice                    # 执行人 handle
+  reviewed_by: bob             # 第二人；≠ created_by、≠ by
+  pr: acme/app#1201            # 可空；空且 >7 天 → warning promoted.no_pr
+
+retired:
+  reason: sunset               # sunset|merged|superseded|rejected|duplicate
+  at: 2027-04-20T02:00:00Z
+  by: alice
+  replaced_by: R-runtime-0050  # merged/superseded 必填；其他可空
+  pr: acme/app#1400            # 可空
+  note: 180 天无命中；已被 R-runtime-0050 合并。   # rejected/duplicate 必填，≥20 字
+```
+
+---
+
+## 5. Rule 与 Guard
+
+### 5.1 `rules.yaml`
+
+```yaml
+schema_version: 1
+updated_at: 2026-12-11T02:00:00Z
+rules:
+  - id: R-runtime-0042
+    statement: 改 rowSource 的 go:embed 集时必须轮换 rowSourceKey。
+    scope: ["internal/usage/**"]
+    owner: role:runtime-owner
+    entry_ids: [L-runtime-0042]
+    status: active
+    mechanizable: true
+    guard_ids: [G-runtime-0007]
+    guard_waiver: null
+    manual_check: null
+    promotion:
+      at: 2026-10-21T02:00:00Z
+      by: alice
+      reviewed_by: bob
+      pr: acme/app#1201
+    sunset_at: 2027-04-18
+    version: 2
+    created_at: 2026-10-21T02:00:00Z
+    updated_at: 2026-10-21T02:00:00Z
+```
+
+| 字段 | 类型 | 必填 | 约束 |
+| --- | --- | --- | --- |
+| `id` | string | 是 | `^R-[a-z][a-z0-9-]*-[0-9]{4}$`；唯一；永不复用 |
+| `statement` | string | 是 | 1..200 字符；祈使句；与来源 entry 语义一致 |
+| `scope` | glob[] | 是 | ≥1；相对路径；不允许绝对路径、不允许 `..` |
+| `owner` | role | 是 | 存在于 `index.yaml` |
+| `entry_ids` | id[] | 是 | ≥1；v0.1 恰好 1 条；每条存在且 `state=promoted` |
+| `status` | enum | 是 | `active` \| `retired` |
+| `mechanizable` | bool | 是 | 必须显式判定 |
+| `guard_ids` | id[] | 条件 | `mechanizable=true` 且无 waiver 时 ≥1 个 active guard |
+| `guard_waiver` | object\|null | 条件 | `{reason, expires_at, approved_by}`；`expires_at` ≤ 今天+90 天；到期后 lint 失败 |
+| `manual_check` | object\|null | 条件 | `mechanizable=false` 时必填：`{reason_code, question, where}` |
+| `promotion` | object | 是 | `{at, by, reviewed_by, pr}`；`reviewed_by` 是人类 handle 且 ≠ `by` |
+| `sunset_at` | date | 是 | 派生：来源 entry 的 `sunset_at`（seen 用 `last_evidence_at + sunset_days`；open_since 用 `max(since,last_verified) + sunset_days`）；证据更新时重算 |
+| `version` | int | 是 | 乐观锁 |
+
+`manual_check.reason_code` 枚举：`JUDGMENT`、`PROD_DATA`、`REAL_ACCOUNT`、`VISUAL`、`FLAKY`、`SECURITY`、`TOOLING`。
+
+**v0.1 限制**：1 entry ↔ 1 rule；`entry_ids` 多于 1 条 → `rule.multi_entry_unsupported`（exit 3）。规则合并是 v0.2。
+
+### 5.2 `guards.yaml`
+
+```yaml
+schema_version: 1
+updated_at: 2026-12-11T02:00:00Z
+guards:
+  - id: G-runtime-0007
+    rule_ids: [R-runtime-0042]
+    type: unit
+    path: internal/usage/row_source_test.go
+    command: go test ./internal/usage -run TestRowSourceKeyMovesOnPurpose
+    status: active
+    failure_contract: {rule: true, why: true, where: true, what: true, how: true}
+    red_proof:
+      base_sha: 7a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d
+      at: 2026-10-22T03:00:00Z
+      log_url: https://github.com/acme/app/actions/runs/125000001
+    owner: role:runtime-owner
+    timeout_seconds: 60
+    slow: false
+    quarantine: null
+    version: 2
+    created_at: 2026-10-22T03:00:00Z
+    updated_at: 2026-10-22T03:00:00Z
+```
+
+| 字段 | 类型 | 必填 | 约束 |
+| --- | --- | --- | --- |
+| `id` | string | 是 | `^G-[a-z][a-z0-9-]*-[0-9]{4}$`；唯一 |
+| `rule_ids` | id[] | 是 | ≥1 个 active rule；多对多 |
+| `type` | enum | 是 | `unit` \| `static` \| `lint` \| `schema` \| `ci_job` |
+| `path` | path | 是 | 仓库内存在（lint 校验）；不得是目录 |
+| `command` | string | 是 | 本地可复现；不得只存在于 CI；不得含 `&&`/`;` 串联（单命令）；工作目录固定为仓库根 |
+| `status` | enum | 是 | `active` \| `quarantined` \| `retired` |
+| `failure_contract` | object | 是 | 五项必须为 `true`；缺一项不能 active |
+| `red_proof` | object | 是 | `base_sha`（40 hex）、`at`、`log_url`；active 必须有 |
+| `owner` | role | 是 | 维护者 |
+| `timeout_seconds` | int | 是 | 1..300；>300 需 `slow: true` |
+| `slow` | bool | 是 | 慢速 lane 标记；默认 false |
+| `quarantine` | object\|null | 条件 | `{reason, at, review_at}`；`status=quarantined` 时必填 |
+| `version` | int | 是 | 乐观锁 |
+
+**派生字段（不落盘）**：`last_run_at`、`last_pass_at`、`flaky_rate_90d` 从 CI/`rule-hits.jsonl` 计算；v0.1 的 `audit` 只用 `status` 与 `red_proof` 判断覆盖。quarantine 在 v0.1 通过手工改 YAML + `ledger lint` 生效，没有单独命令。
+
+**失败消息契约**：`command` 失败时的输出必须包含 §1.4 的四段与 `[rule:R-...]` 前缀；`failure_contract` 的五项就是它的机器代理。lint 会实际运行 `command` 吗？**不会**（v0.1 的 lint 不执行测试）；由 CI 跑 guard 时校验输出。`--run-guards` 是 v0.2。
+
+---
+
+## 6. Watermark
+
+### 6.1 `state/watermarks.yaml`
+
+```yaml
+schema_version: 1
+repo: acme/app
+updated_at: 2026-12-11T02:00:00Z
+last_tick_id: T-acme_app-20261211T0200Z
+reviewed_through:
+  commits:
+    at: 2026-12-11T01:40:00Z
+    id: 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c
+    overlap_hours: 48
+    lag_minutes: 5
+    untrusted: false
+  prs:
+    at: 2026-12-11T01:30:00Z
+    id: "1234"
+    overlap_hours: 48
+    lag_minutes: 5
+    untrusted: false
+  issues:
+    at: 2026-12-11T01:20:00Z
+    id: "5678"
+    overlap_hours: 72
+    lag_minutes: 10
+    untrusted: false
+  releases:
+    at: 2026-12-10T23:00:00Z
+    id: "987654321"
+    tag: v1.4.2
+    overlap_hours: 72
+    lag_minutes: 10
+    untrusted: false
+  checks:
+    at: 2026-12-11T01:45:00Z
+    id: "1849201"
+    overlap_hours: 24
+    lag_minutes: 15
+    untrusted: false
+history_rewritten:
+  - {at: 2026-11-20T02:00:00Z, old_sha: 1a2b…, new_sha: 3c4d…, tick_id: T-acme_app-20261120T0200Z}
+```
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `reviewed_through.<source>.at` | datetime | UTC；源的事件时间上界 |
+| `...id` | string | 可比较 ID：PR/issue number、check run id、release id、commit sha；**统一存字符串** |
+| `...overlap_hours` | int | 0..168；默认见配置 |
+| `...lag_minutes` | int | 0..120；默认见配置 |
+| `...untrusted` | bool | reconciliation 发现水位线前有未处理事件时为 true；下一次全量重扫该源 |
+| `...tag` | string | 仅 releases：显示用，不参与排序 |
+| `history_rewritten[]` | object[] | force-push/rebase 导致基线失效时追加；只增不删 |
+
+**语义**：`(at, id)` 之前的全部事件，要么被分类，要么被显式排除。比较先比 `at`，相同再比 `id`（数字按数值，sha 按拓扑序）。窗口 `[at - overlap, now - lag]`；水位线只在源成功且报告合并后推进。
+
+**回退规则**：新 `(at,id)` 小于旧值 → `watermark.regression`（exit 6），不写文件。`--since` 手动回填允许从更早开始，但结束后水位线仍取「已处理到的最大值」，不会倒退。
+
+### 6.2 `state/seen-events.jsonl`
+
+```jsonl
+{"source":"prs","id":"1245","at":"2026-12-10T18:22:41Z","tick_id":"T-acme_app-20261211T0200Z"}
+{"source":"checks","id":"1849201","at":"2026-12-11T01:45:00Z","tick_id":"T-acme_app-20261211T0200Z"}
+```
+
+- 每行一个事件；`id` 统一字符串；`source` ∈ `commits|prs|issues|releases|checks`。
+- 保留 90 天；`tick run` 开始时删除更早的行（重写文件，PR 可 review）。
+- 幂等：同一 `(source,id)` 已存在则跳过，不产出候选。
+
+---
+
+## 7. Tick 报告
+
+### 7.1 `ticks/<tick_id>.json`
+
+```json
+{
+  "schema_version": 1,
+  "tick_id": "T-acme_app-20261211T0200Z",
+  "repo": "acme/app",
+  "status": "complete",
+  "started_at": "2026-12-11T02:00:03Z",
+  "finished_at": "2026-12-11T02:03:12Z",
+  "window": {"from": "2026-12-09T02:00:00Z", "to": "2026-12-11T01:55:00Z", "manual": false},
+  "watermarks": {
+    "commits": {"before": "9f2c1ab…", "after": "3d4e5f6…"},
+    "prs": {"before": "1234", "after": "1246"}
+  },
+  "scanners": [{"id": "S1", "version": "0.1.0"}, {"id": "S3", "version": "0.1.0"}],
+  "stats": {
+    "merged_prs": 12, "classified_prs": 12, "excluded_prs": 0,
+    "findings": 3, "new_candidates": 1, "updated_entries": 1,
+    "promotions_proposed": 1, "api_calls": 143
+  },
+  "coverage": 1.0,
+  "classifications": [
+    {"pr": 1244, "verdict": "reviewed", "reason": null},
+    {"pr": 1246, "verdict": "excluded", "reason": "docs_only"}
+  ],
+  "findings": [
+    {
+      "signal": "S1",
+      "class_key": "row-source-key-rotation",
+      "entry_id": "L-runtime-0042",
+      "severity": "S2",
+      "proposal": "add_evidence",
+      "evidence": [{"type": "pr", "repo": "acme/app", "number": 1245,
+                    "observed_at": "2026-12-10T18:22:41Z", "note": "revert 了 9f2c1ab"}],
+      "proposed_promotion": null
+    }
+  ],
+  "errors": [],
+  "cost": {"model": null, "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "api_calls": 143}
+}
+```
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `tick_id` | string | `^T-[a-z0-9_.-]+-[0-9]{8}T[0-9]{4}Z$`；由 repo（`/`→`_`）与窗口结束时间决定 |
+| `status` | enum | `complete` \| `partial` \| `failed` |
+| `window.from/to` | datetime | UTC；实际扫描窗口；`to ≤ now - lag` |
+| `window.manual` | bool | `--since` 触发时为 true |
+| `watermarks` | object | 每源 `{before, after}`；未处理的源不出现 |
+| `scanners[].version` | string | 扫描器版本；与二进制版本解耦 |
+| `stats.merged_prs` | int | 窗口内 merged PR 总数；**分母** |
+| `stats.classified_prs` | int | 有 `reviewed` 分类的数量 |
+| `stats.excluded_prs` | int | 有 `excluded` 分类的数量 |
+| `coverage` | float | `(classified + excluded) / merged`；分母 0 记 `1.0` 但 `stats.merged_prs=0` |
+| `classifications[]` | array | 每个 merged PR 恰好一条；`verdict` ∈ `reviewed|excluded`；`excluded` 必须有 `reason`，枚举：`bot`、`docs_only`、`dependency`、`no_code`、`label:skip-tick`、`author:<handle>` |
+| `findings[]` | array | `signal` ∈ `S1..S4`；`proposal` ∈ `new_candidate|add_evidence|verify_open|propose_promotion|none`；`proposed_promotion` 仅 `propose_promotion` 时非空：`{scope: [glob]}`；S2 的 evidence 可以早于 `window.from`（回看 `repeat_window_days`） |
+| `errors[]` | array | `{source, code, message, retryable}`；不允许吞错 |
+| `cost` | object | v0.1 `model=null`、token 0；`api_calls` 必填 |
+
+**硬校验**：`classified_prs + excluded_prs == merged_prs`；`coverage == (classified+excluded)/merged`；`findings` 中 `new_candidate` 必须带完整 entry 草稿（`statement/why/kind/class_key/severity/evidence/shard/owner`）。
+
+### 7.2 `ticks/<tick_id>.md`（人读）
+
+固定六节，顺序不变：
+
+1. **窗口与水位线**：from/to、before/after、状态、manual。
+2. **覆盖清单**：每个 merged PR 一行，`reviewed`/`excluded` + 原因（不能只写「无发现」）。
+3. **发现**：按信号分组，每条带证据链接、建议动作、严重度。
+4. **候选**：新建/追加/建议晋升/建议退役，分开列。
+5. **成本与失败**：API 调用、耗时、错误、补跑。
+6. **自检**：`classified + excluded = merged`；覆盖率 < `tick.coverage_target`（v0.1 默认 1.0）标红。
+
+---
+
+## 8. 审计事件与例外
+
+### 8.1 `state/audit.jsonl`
+
+```jsonl
+{"id":"A-1765418400000-01","at":"2026-12-11T02:00:00Z","actor":"alice","action":"promote","target":"L-runtime-0042","before":{"state":"candidate"},"after":{"state":"promoted","rule_id":"R-runtime-0042"},"reason":"3 个独立日期；同类问题已修 3 次","pr":"acme/app#1201","tick_id":null}
+```
+
+| 字段 | 类型 | 必填 | 约束 |
+| --- | --- | --- | --- |
+| `id` | string | 是 | `^A-[0-9]{13}-[0-9]{2}$`；epoch ms + 序号；只追加 |
+| `at` | datetime | 是 | UTC |
+| `actor` | string | 是 | GitHub handle 或 `bot:<name>` |
+| `action` | enum | 是 | `add`、`observe`、`verify`、`promote`、`retire`、`rejustify`、`break_glass`、`break_glass_close`、`budget_override`、`history_rewritten`、`watermark_reset` |
+| `target` | string | 是 | entry/rule/break-glass/tick ID |
+| `before`/`after` | object | 否 | 状态或预算变化；promote/retire 必填 |
+| `reason` | string | 是 | 1..500 字符；具体理由 |
+| `pr` | string\|null | 否 | `owner/repo#n` |
+| `tick_id` | string\|null | 否 | 由 tick 触发时必填 |
+
+**完整性**：每个 `promote`/`retire`/`rejustify`/`break_glass*` 都必须有对应事件；`ledger lint` 检查「状态为 promoted/retired 的 entry 是否有至少一条对应 action」——缺 → `audit.missing_event`（warning，v0.1 因为历史回填可能没有；新写入必须通过 CLI）。
+
+### 8.2 `state/break-glass.yaml`
+
+```yaml
+schema_version: 1
+updated_at: 2026-12-11T02:00:00Z
+records:
+  - id: BG-2026-12-11-01
+    scope: tag
+    target: v1.4.3
+    reason: 发布窗口只剩 30 分钟；v1.4.3 的 ci 在精确 SHA 上 cancelled，重跑需 25 分钟；影响 2 个企业客户。
+    requested_by: alice
+    approved_by: bob
+    created_at: 2026-12-11T02:00:00Z
+    expires_at: 2026-12-18
+    status: open
+    pr: acme/app#1250
+    evidence:
+      - {type: check_run, repo: acme/app, run_id: "1849201", observed_at: 2026-12-11T01:50:00Z}
+    close: null
+```
+
+| 字段 | 类型 | 约束 |
+| --- | --- | --- |
+| `id` | string | `^BG-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}$`；唯一 |
+| `scope` | enum | `merge` \| `tag` \| `budget` \| `rule` \| `tick` |
+| `target` | string | sha/tag/entry/rule/tick ID；必须可解析 |
+| `reason` | string | ≥20 字符；含成本标记；不能是「紧急」两个字 |
+| `requested_by` / `approved_by` | string | 两个不同的人类 GitHub handle；禁止 `bot:`；自批 exit 4 |
+| `created_at` | datetime | UTC |
+| `expires_at` | date | > 创建日；≤ 创建日 +30 天（v0.1 硬上限） |
+| `status` | enum | `open` \| `closed`；`expired` 是派生状态，不写回 |
+| `pr` | string\|null | 关联 PR |
+| `evidence` | array | 0..5；同 4.4 |
+| `close` | object\|null | `{at, by, note}`；`status=closed` 时必填 |
+
+**它不是权限**：ruleset 的 bypass 仍由平台配置；break-glass 只保证「谁批的、为什么、何时到期、有没有第二人」可查。`audit --strict` 对任何 `expired` 记录 exit 4。
+
+---
+
+## 9. 预算、派生值与渲染
+
+### 9.1 派生值与计算规则
+
+| 值 | 公式 |
+| --- | --- |
+| `entry.lines` | 渲染该 entry 的行数（statement 1 + why 1..2 + 计数行 1 + 规则/守卫行 1 + 证据行 ≤3） |
+| `entry.sunset_at` | `kind=seen`: `last_evidence_at + sunset_days`；`kind=open_since`: `max(since, last_verified) + sunset_days` |
+| `entry.age_days` | `today - since`（open_since）或 `today - min(dates)`（seen） |
+| `shard.current_lines/bytes/entries` | 渲染后统计 |
+| `session.worst_case` | `AGENTS.md + index.yaml + 最大分片 + 该分片引用的 rule 渲染（每 rule ≤6 行）+ guard 状态行（每 rule 1 行）` |
+| `rule.hits_90d` | `rule-hits.jsonl` 中 90 天内 `count` 之和（v0.2 才有数据） |
+| `rule.last_hit_at` | 同上，最大 `at` |
+| `rule.sunset_at` | 来源 entry 的 `sunset_at`；**存储**在 `rules.yaml` 供查询，但每次证据更新时重算，lint 校验存储值 = 派生值 |
+
+### 9.2 预算与失败
+
+| 层级 | 上限 | 检查 | 超限 |
+| --- | --- | --- | --- |
+| 路由 `AGENTS.md` | <200 行；禁止 `@import` 账本 | `lint`（读标记块） | exit 4 |
+| 单分片 | 150 行 / 40 条 / 8KB | `ledger lint` | exit 4 |
+| 单条证据 | 5 条 | `add/observe/verify` + lint | exit 4（需 `--replace` 归档） |
+| 会话最坏加载 | 24KB / 450 行 | `ledger lint` + `audit` | exit 4 |
+| `rules.yaml` | 200 行 | `promote` + lint | exit 4 |
+| tick 窗口 | 30 天/次 | `tick run` | exit 4（分片补跑） |
+| tick API 调用 | 500/次 | `tick run` | exit 4，不静默截断 |
+
+**预算调整**：v0.1 没有 `budget_override` 命令；改 `ratchet.yaml` 的数字会让 PR 变红（lint 读配置，改配置本身也需要 review）。任何调整必须在 PR body 写 ADR 摘要与理由；v0.2 把 `budget_override` 变成审计事件类型。
+
+### 9.3 渲染规则（给人读和 agent 读）
+
+- 一个分片渲染 ≤150 行；一条 entry ≤8 行。
+- 行序：`S1` → `S3`，同 severity 按 `sunset_at` 升序，再按 `id`。
+- 每条必须显示：ID、severity、state、shard、owner、计数行、statement、why、rule/guard 状态。
+- `seen` 与 `open_since` 的计数行**格式不同**，不允许省略 `Seen 0×`（open_since）或 `Open since` 为空（seen）。
+- 不渲染证据全文，只渲染 `type:repo#ref`；完整证据在 YAML。
+- 不渲染 `created_by`、`version`（审计视图需要时用 `--json`）。
+
+---
+
+## 10. 校验目录（lint 错误码）
+
+`severity=error` → exit 4；`warning` → 默认 exit 0，`--strict` 时 exit 4。
+
+| 错误码 | 严重度 | 触发 | 修复指令（Where/What 的要点） |
+| --- | --- | --- | --- |
+| `schema.invalid` | error | YAML 不可解析/未知字段/类型错 | 指向文件:行；列出允许字段 |
+| `schema.version_unsupported` | error | `schema_version` > 1 | 升级二进制；不要手改版本号 |
+| `id.invalid` | error | ID 不符合模式 | 用 `L-<shard>-<4位>` |
+| `id.duplicate` | error | active/archive 内重复 | 改 ID 或合并条目 |
+| `id.reused` | error | 新 ID 在 archive 出现过 | 选下一个序号 |
+| `class.duplicate` | error | 两个 active 同 `class_key` | 合并到一条；`observe`/`verify` 追加 |
+| `evidence.empty` | error | `evidence[]` 为空 | 加 commit/PR/issue/release/check 引用 |
+| `evidence.sha_short` | error | sha ≠ 40 hex | 补全 40 位 |
+| `evidence.ref_missing` | error | 类型专属字段缺失 | 按类型补 `sha/number/tag/run_id` |
+| `evidence.date_without_evidence` | error | `dates[]` 某日无对应证据 | 补证据或删日期 |
+| `evidence.too_many` | error | >`evidence_max` | `--replace` 归档旧证据或合并条目 |
+| `evidence.future` | error | `observed_at` > 今天（UTC） | 用事件发生时间 |
+| `evidence.stale` | warning | `--online` 下引用不可解析（force-push/删除） | 替换证据或退役；不删除条目 |
+| `kind.seen_without_dates` | error | seen 无 dates | 加独立日期；持续未修改用 open_since |
+| `kind.seen_with_open_fields` | error | seen 带 since/last_verified | 删除这两个字段 |
+| `kind.dates_on_open_since` | error | open_since 带 dates | 删除 dates；持续不是复发 |
+| `kind.open_since_without_since` | error | 缺 since | 写首次观察日 |
+| `kind.open_since_without_verification` | error | 缺 last_verified | 跑 `ledger verify` |
+| `kind.verified_before_since` | error | last_verified < since | 修正日期 |
+| `kind.dates_unsorted` | error | dates 重复/未升序 | 去重排序 |
+| `why.no_cost_marker` | error | why 无数字/链接/代价词 | 写具体代价（用户/发布/数据） |
+| `statement.too_long` | error | >200 字符 | 拆成两条或删修饰 |
+| `shard.unknown` | error | entry.shard 不在 index | 加到 index 或改分片 |
+| `shard.mismatch` | error | entry.shard ≠ 文件分片 | 移到正确文件 |
+| `shard.over_budget` | error | 行/条/字节超限 | 合并/退役；不要加文件绕过 |
+| `shard.retired_entry` | error | 分片里有 retired | 移到 archive |
+| `owner.unknown` | error | owner 不在 index | 加到 owners |
+| `owner.not_role` | error | owner 不是 `role:` | 用角色 ID，不用人名 |
+| `promotion.incomplete` | error | promoted 缺字段 | 补 rule_id/at/by/reviewed_by |
+| `promotion.self_review` | error | reviewed_by == by/created_by | 找第二人 |
+| `promotion.not_eligible` | error | 日数 <3 且非 S1 | 加独立事件，或改 open_since |
+| `promotion.no_scope` | error | rule.scope 为空 | 加路径 glob |
+| `promotion.rules_over_budget` | error | rules.yaml >200 行 | 合并/退役规则 |
+| `promoted.no_pr` | warning | promoted >7 天无 pr | 补 PR 链接 |
+| `rule.no_guard` | error | mechanizable=true 且无 guard/waiver | 加 guard 或带到期 waiver |
+| `rule.waiver_expired` | error | guard_waiver.expires_at < 今天 | 机械化或退役规则 |
+| `rule.orphan_guard` | error | guard 指向 retired/不存在 rule | 恢复规则或退役 guard |
+| `rule.duplicate_scope` | warning | 两条 active rule 的 scope 完全相同 | 合并规则 |
+| `rule.multi_entry_unsupported` | error | entry_ids >1（v0.1） | 拆规则或等 v0.2 |
+| `guard.path_missing` | error | guard.path 不存在 | 修路径或退役 guard |
+| `guard.command_missing` | error | command 为空/含串联符 | 给单条可复现命令 |
+| `guard.contract_incomplete` | error | failure_contract 五项非全 true | 补失败消息契约 |
+| `guard.red_proof_missing` | error | active 无 red_proof | 在父提交跑一次并留日志 |
+| `guard.duplicate` | error | 同 path+command 重复 | 合并 guard |
+| `guard.quarantine_stale` | warning | quarantine >30 天 | 修或退役 |
+| `sunset.due` | warning | `sunset_at` ≤ 今天+30 天 | 季度裁决：退役/合并/补证据 |
+| `sunset.overdue` | error | `sunset_at` +30 天 < 今天 | 立即裁决；不允许静默续期 |
+| `retire.not_due` | error | `reason=sunset` 但 `sunset_at > 今天` | 用 merged/superseded/rejected，或等到期 |
+| `audit.missing_event` | warning | promote/retire 无对应 audit 事件 | 用 CLI 重做，不手改状态 |
+| `breakglass.expired` | error | status=open 且 expires_at < 今天 | 关闭或重新批准（新记录） |
+| `breakglass.self_approval` | error | requested_by == approved_by | 找第二人 |
+| `breakglass.expiry_too_long` | error | expires_at > created+30d | 缩短到一个发布周期内 |
+| `watermark.invalid` | error | 缺字段/类型错 | 用 tick 重建，不手写 |
+| `watermark.regression` | error | 新水位线 < 旧值 | 检查时钟/force-push；走 `--since` 重扫 |
+| `watermark.untrusted` | warning | `untrusted=true` 未重扫 | 下次 tick 全量重扫该源 |
+| `tick.coverage_mismatch` | error | classified+excluded ≠ merged | 修报告；每个 PR 必须分类 |
+| `tick.report_missing` | error | tick PR 缺 json/md/水位线之一 | 重跑 `tick run`，不要手补 |
+| `tick.rules_changed` | error | tick PR 改了 rules.yaml | tick 只产候选；拆成晋升 PR |
+| `forbidden.field` | error | 出现 assignee/due_date/priority/comments/tags | 删除；账本不是工作队列 |
+| `dirty.tree` | error | 目标账本文件有未提交改动 | commit/stash 后重跑 |
+| `dirty.version_mismatch` | error | 写入时 version 不是期望值 | rebase 后重跑 |
+
+---
+
+## 11. 状态机
+
+### 11.1 Entry
+
+```mermaid
+stateDiagram-v2
+  [*] --> candidate: add（证据 ≥1）
+  candidate --> promoted: promote（3 日期 或 S1 + 第二人 + 预算）
+  candidate --> retired: retire(reason=rejected|duplicate)
+  promoted --> promoted: rejustify（新证据，sunset 顺延）
+  promoted --> retired: retire(reason=sunset|merged|superseded)
+  retired --> [*]
+```
+
+| 转换 | 触发 | 前置 | 副作用 | 审计动作 |
+| --- | --- | --- | --- | --- |
+| `→ candidate` | `ledger add` | 证据 ≥1；class_key 唯一；shard 存在 | 写分片；`version=1` | `add` |
+| `candidate → promoted` | `ledger promote` | 3 日期或 S1；reviewed_by 独立；scope；mechanizable 判定；预算 | 写 `promoted`；建 rule | `promote` |
+| `promoted → promoted` | `ledger observe/verify` 或 tick | 新证据；`last_evidence_at` 更新 | 重算 `sunset_at` | `observe`/`verify`/`rejustify` |
+| `candidate/promoted → retired` | `ledger retire` | 理由合法；merged/superseded 有 replaced_by | 移入 archive；rule/guard 退役 | `retire` |
+
+**不允许**：`retired → candidate`（要重新开一条新 ID）；`candidate → promoted` 跳过第二人；`promoted → candidate`（降级只能退役后新建）。
+
+### 11.2 Rule 与 Guard
+
+```mermaid
+stateDiagram-v2
+  [*] --> active: promote
+  active --> retired: rule retire
+  active --> quarantined: flaky >20% / 误报
+  quarantined --> active: 修复 + 红证明重跑
+  quarantined --> retired: 30 天未修
+  retired --> [*]
+```
+
+- Rule 只有 `active|retired`；退役时 `guard_ids` 全部同步 `retired`。
+- Guard `active` 必须有 `red_proof` 与完整 `failure_contract`；`quarantined` 不计入覆盖；`retired` 保留记录。
+- 规则合并（v0.2）：旧 rule `retired` + `replaced_by`，guard 改挂新 rule。
+
+### 11.3 Break-glass
+
+```mermaid
+stateDiagram-v2
+  [*] --> open: open（第二人 + 到期）
+  open --> closed: close
+  open --> expired: 到期未关（派生）
+  expired --> closed: close（记录 late）
+```
+
+`expired` 不写回文件；`audit`/`lint` 按 `expires_at < today && status=open` 派生。`--strict` 下 exit 4。
+
+---
+
+## 12. 并发、版本与迁移
+
+- **单写者**：同一仓库同一时间只允许一个 tick 写账本。CI concurrency group `ratchet-tick-<repo>`，`cancel-in-progress: false`；本地写入前重读目标文件并比对 `version`/mtime，变了就 exit 6（`dirty.version_mismatch`），不覆盖别人的改动。
+- **PR 即事务**：人、tick、晋升/退役都走 PR；分片 `version` 是乐观锁，写入时版本不符 exit 6，rebase 后重跑。
+- **合并冲突**：分片按 entry 块组织，冲突时保留双方条目并跑 lint；`audit.jsonl`/`seen-events.jsonl` 追加行冲突时两行都保留（只追加语义）。
+- **禁止改历史**：entry 不删除；错误用 `supersedes` + 新条目修正；退役保留墓碑。
+- **schema 版本**：每个文件有 `schema_version`；v0.1 只支持 `1`，遇到更高版本 exit 3 并要求升级二进制。
+- **回填（v0.2）**：从 `LESSONS.md` 的 `Seen N× (dates)`、`Open since`、`Moved` 映射；`legacy` 记录文件/sha/行号；日期数 < 声称的 N 时标 `needs_review`，不伪造。v0.1 不提供导入命令。
+
+---
+
+## 13. 完整示例：一个分片
+
+```yaml
+schema_version: 1
+shard: runtime/queue
+updated_at: 2026-12-11T02:00:00Z
+entries:
+  - id: L-runtime-0042
+    statement: 改 rowSource 的 go:embed 集必须轮换 rowSourceKey。
+    why: 否则每个用户升级时重读每个调用分片；同类问题已发生 3 次（acme/app#1045、#1120、#1188）。
+    kind: seen
+    class_key: row-source-key-rotation
+    severity: S2
+    evidence:
+      - {type: commit, repo: acme/app, sha: 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c, observed_at: 2026-10-05T12:00:00Z}
+      - {type: issue, repo: acme/app, number: 1794, observed_at: 2026-10-12T08:30:00Z}
+      - {type: pr, repo: acme/app, number: 1188, observed_at: 2026-10-20T03:10:00Z}
+    dates: [2026-10-05, 2026-10-12, 2026-10-20]
+    since: null
+    last_verified: null
+    last_evidence_at: 2026-10-20T03:10:00Z
+    state: promoted
+    owner: role:runtime-owner
+    shard: runtime/queue
+    cross_refs: []
+    created_by: alice
+    promoted:
+      rule_id: R-runtime-0042
+      at: 2026-10-21T02:00:00Z
+      by: alice
+      reviewed_by: bob
+      pr: acme/app#1201
+    retired: null
+    supersedes: []
+    legacy: null
+    version: 3
+    created_at: 2026-10-05T12:05:00Z
+    updated_at: 2026-10-21T02:00:00Z
+
+  - id: L-runtime-0043
+    statement: 升级路径不能在启动时重读所有调用分片，必须按需加载。
+    why: 冷启动从 400ms 涨到 3.2s（acme/app#1801），两个企业客户回滚。
+    kind: open_since
+    class_key: startup-full-shard-read
+    severity: S2
+    evidence:
+      - {type: issue, repo: acme/app, number: 1801, observed_at: 2026-11-02T09:00:00Z}
+      - {type: check_run, repo: acme/app, run_id: "1855120", observed_at: 2026-12-01T04:00:00Z}
+    dates: []
+    since: 2026-11-02
+    last_verified: 2026-12-01
+    last_evidence_at: 2026-12-01T04:00:00Z
+    state: candidate
+    owner: role:runtime-owner
+    shard: runtime/queue
+    cross_refs: []
+    created_by: bob
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: null
+    version: 2
+    created_at: 2026-11-02T09:10:00Z
+    updated_at: 2026-12-01T04:05:00Z
+```
+
+渲染（≤16 行）：
+
+```
+L-runtime-0042  [S2] promoted  runtime/queue  owner=role:runtime-owner
+  Seen 3× (2026-10-05, 2026-10-12, 2026-10-20) · last evidence 2026-10-20 · sunset 2027-04-18
+  ｜改 rowSource 的 go:embed 集必须轮换 rowSourceKey。
+  ｜Why: 否则每个用户升级时重读每个调用分片；同类问题已发生 3 次（acme/app#1045、#1120、#1188）。
+  ｜Rule R-runtime-0042 · guard G-runtime-0007 (active) · version 3
+
+L-runtime-0043  [S2] candidate  runtime/queue  owner=role:runtime-owner
+  Open since 2026-11-02 (39d) · last verified 2026-12-01 · Seen 0× · sunset 2027-05-30
+  ｜升级路径不能在启动时重读所有调用分片，必须按需加载。
+  ｜Why: 冷启动从 400ms 涨到 3.2s（acme/app#1801），两个企业客户回滚。
+  ｜Rule — · guards — · version 2
+```
+
+注意第二条：39 天、2 条证据，但 `dates=[]`、`Seen 0×`——它**不满足** 3 个独立日期的晋升条件，这是设计而不是遗漏。
+
+---
+
+## 14. 与 research spec（process-as-product §3）的差异
+
+| # | 差异 | 原因 |
+| --- | --- | --- |
+| D1 | 账本根用 `docs/ledger/`，不是 `docs/lessons/` | 产品概念是 ledger；bootstrap 的 `docs/lessons/` 需 Captain 裁决（见 PRD §10） |
+| D2 | entry 不存 `budget`，改由配置派生 | spec §3.11 本身要求「派生而非存储」；避免 `lines` 手写漂移 |
+| D3 | `promoted` 不存 `commit`，只存 `pr`（可空） | CLI 在提交前无法知道 commit sha；git 历史 + audit 事件可定位 |
+| D4 | v0.1 严格 1 entry ↔ 1 rule | 合并规则需要更多复核语义；v0.2 再做 |
+| D5 | 新增 `created_by` | 复核独立性（reviewed_by ≠ 作者）需要机器可查 |
+| D6 | 新增 `state/audit.jsonl`、`state/rule-hits.jsonl`、`state/break-glass.yaml` | spec 只定义了实体，没有落盘位置；v0.1 需要可 review 的追加日志 |
+| D7 | v0.1 不做 `ledger import`/Markdown 回填 | 解析歧义大；先让 10 条手工条目跑通闭环 |
+| D8 | v0.1 无 S5、无模型分类 | 噪声与成本最高；先证明 S1–S4 的误报 <20% |
+| D9 | `index.yaml` 容量全局，不做每分片覆盖 | 减少配置面；分片大小差异用拆分解决 |
+| D10 | `rule_hits` 指标在 v0.1 audit 中为 `n/a` | guard 失败日志没有回写仓库；v0.2 接 CI 日志 |
+
+这些差异不改设计原则（精确 SHA、只产候选、预算硬失败、Seen/Open 分离、例外到期），只缩小 v0.1 的实现面。
