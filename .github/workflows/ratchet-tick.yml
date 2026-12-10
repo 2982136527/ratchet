@@ -26,6 +26,11 @@ name: ratchet-tick
 on:
   schedule:
     - cron: "17 3 * * 1"
+  # TEMPORARY, removed before merge: GitHub will not dispatch a workflow that
+  # does not exist on the default branch, so the first end-to-end proof runs on
+  # a push to this branch. The merged file keeps schedule + dispatch only.
+  push:
+    branches: [feat/dogfood-tick]
   workflow_dispatch:
     inputs:
       since:
