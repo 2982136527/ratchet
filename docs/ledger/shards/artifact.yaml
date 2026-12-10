@@ -19,7 +19,7 @@ entries:
     owner: role:release-owner
     shard: artifact
     created_by: "2982136527"
-    promoted: {rule_id: R-artifact-0101, at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    promoted: {rule_id: R-artifact-0101, at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: 2982136527/ratchet#20}
     retired: null
     version: 1
     created_at: "2026-12-10T23:30:00Z"
@@ -42,7 +42,7 @@ entries:
     owner: role:release-owner
     shard: artifact
     created_by: "2982136527"
-    promoted: {rule_id: R-artifact-0102, at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    promoted: {rule_id: R-artifact-0102, at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: 2982136527/ratchet#20}
     retired: null
     version: 1
     created_at: "2026-12-10T23:30:00Z"

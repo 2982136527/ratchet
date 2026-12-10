@@ -26,11 +26,6 @@ name: ratchet-tick
 on:
   schedule:
     - cron: "17 3 * * 1"
-  # TEMPORARY, removed before merge: GitHub will not dispatch a workflow that
-  # does not exist on the default branch, so the first end-to-end proof runs on
-  # a push to this branch. The merged file keeps schedule + dispatch only.
-  push:
-    branches: [feat/dogfood-tick]
   workflow_dispatch:
     inputs:
       since:
@@ -56,6 +51,7 @@ jobs:
     timeout-minutes: 20
     env:
       TICK_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN || github.token }}
+      BOT_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN }}
       WINDOW_DAYS: "7"
     steps:
       - name: Checkout
@@ -100,6 +96,18 @@ jobs:
           if [ -z "$(git status --porcelain -- docs/ticks docs/ledger)" ]; then
             echo "No tick products in this window; nothing to open."
             exit 0
+          fi
+
+          # A GITHUB_TOKEN PR also never runs CI, so the write mode wants a bot
+          # token. Without one, check the repository setting first and stop with
+          # an instruction instead of a raw GraphQL error: the products are
+          # already committed on the branch and uploaded as an artifact.
+          if [ -z "${BOT_TOKEN:-}" ]; then
+            CAN_CREATE="$(gh api "repos/$GITHUB_REPOSITORY/actions/permissions/workflow" --jq .can_approve_pull_request_reviews)"
+            if [ "$CAN_CREATE" != "true" ]; then
+              echo "::warning::tick products are ready but no PR was opened: GITHUB_TOKEN cannot create pull requests here. Fix one of: (1) Settings -> Actions -> General -> Workflow permissions -> allow GitHub Actions to create and approve pull requests; (2) add a RATCHET_BOT_TOKEN secret with contents + pull requests: write. The products are on the pushed branch and in the tick-report artifact."
+              exit 0
+            fi
           fi
 
           BRANCH="ratchet/tick-$(date -u +%Y-%m-%d)"

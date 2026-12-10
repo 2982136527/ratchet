@@ -314,6 +314,10 @@ Why a separate token: a PR created with the built-in `GITHUB_TOKEN` does not tri
 workflows, so the required checks never run on the tick's PR. A PAT (or a GitHub App) fixes that.
 The tick never promotes a rule or merges its own PR.
 
+Without a bot token, the workflow also checks whether this repository lets `GITHUB_TOKEN` open pull
+requests at all; when it does not, it keeps the branch and the artifact and stops with a warning
+that names the setting (see Known issues).
+
 ---
 
 ## Optional — verify the gate once, in both directions
@@ -438,6 +442,13 @@ current state. Bump the pin in its own PR.
   means a newer binary does not silently change the gate. When you upgrade, run
   `ratchet init --github --dry-run`, review the diff, then `--force` (or edit the two `RATCHET_REF`
   lines) in its own PR.
+- **`GitHub Actions is not permitted to create or approve pull requests`.** The built-in
+  `GITHUB_TOKEN` cannot open the tick PR unless the repository allows it. Either enable
+  **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve
+  pull requests**, or add a `RATCHET_BOT_TOKEN` secret (fine-grained PAT with `contents: write` and
+  `pull-requests: write`). With neither, `ratchet-tick` commits the products to
+  `ratchet/tick-<date>`, uploads the report, then exits with a `::warning::` that names the setting —
+  the raw failure is `GraphQL: GitHub Actions is not permitted to create or approve pull requests`.
 - **Tick PRs created with `GITHUB_TOKEN` do not trigger CI.** Add `RATCHET_BOT_TOKEN` for write mode.
 - **No npm package.** Use the release binary or build from source, and keep the full SHA pin.
 

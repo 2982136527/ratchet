@@ -14,7 +14,7 @@ rules:
       reason_code: JUDGMENT
       question: 这个 head 是 update-branch 生成的合并提交吗？如果是，评审人看过合并进来的那些 commit，还是只把 Reviewed-head 换成了新 sha？
       where: .github/workflows/reviewed-head.yml
-    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: 2982136527/ratchet#20}
     sunset_at: "2027-06-08"
     version: 1
     created_at: "2026-12-10T23:30:00Z"
@@ -33,7 +33,7 @@ rules:
       reason_code: TOOLING
       question: 这个版本有没有一次匿名 `npm view <pkg>@<version> version` 的成功输出？404 是被判成 restricted 还是传播延迟，谁看过？
       where: .github/workflows/npm-access-check.yml
-    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: 2982136527/ratchet#20}
     sunset_at: "2027-06-08"
     version: 1
     created_at: "2026-12-10T23:30:00Z"
@@ -52,7 +52,7 @@ rules:
       reason_code: TOOLING
       question: 这个 tag 的默认下载有没有在干净机器上跑过 `--version` 和一次真实命令？输出在哪里？
       where: docs/npm-publish.md
-    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: null}
+    promotion: {at: "2026-12-10T23:30:00Z", by: "2982136527", reviewed_by: "capy-ai", pr: 2982136527/ratchet#20}
     sunset_at: "2027-06-08"
     version: 1
     created_at: "2026-12-10T23:30:00Z"
