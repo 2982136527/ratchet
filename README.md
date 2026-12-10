@@ -53,10 +53,20 @@ merge its own work. The clock lives in CI, so nobody has to remember to run it.
 ratchet tick run --since <watermark>
 ```
 
+## Where Ratchet fits
+
+Ratchet is an execution and verification plane, not an orchestrator. It owns exact-SHA gates, a
+git-backed ledger, and the periodic tick that reviews merged work; any orchestrator — a human review
+queue, CI, or a captain/crew-style agent team — sits above it and calls those operations, and Ratchet
+itself does not schedule agents, assign work, or decide who reviews what. v0.1 is a CLI plus CI,
+captain/crew topologies are not supported, and a desktop client is not here until v0.3. v0.2 is where
+shared-ledger semantics for multiple writers get designed (see Roadmap).
+
 ## 30-second quickstart
 
 Prerequisites: Bun >= 1.4 and git. Ratchet is not published to npm yet, so the install is from
-source.
+source. The flow below was run from a fresh clone on 2026-12-11; the short-SHA refusal is the expected
+result.
 
 ```bash
 git clone https://github.com/2982136527/ratchet.git
@@ -137,6 +147,12 @@ argued with at release time.
   (GitHub evidence, `ledger lint`, deterministic `tick run` S1-S4, `audit`) is defined in the PRD.
 - **v0.2 — hardening.** Guard tests with red proofs, ledger query commands, merge-queue integration,
   and the first quarterly audit.
+  - **Crew mode (not released).** Several agents sharing one ledger and one gate set: actor
+    attribution on every entry, claim/lease with timeout release, independent audit (no self-review),
+    and the "issues are not state machines" lesson.
+- **v0.3 — Studio (not released).** A desktop client for people who do not write CI: open a
+  repository, run the gate, read the ledger, and run a tick. The form follows OpenCode/Capy-style
+  clients, but the job is a closed-loop workbench, not another chat window.
 - **1.0 — later.** Multi-repo ledgers, app-based tag creation, and an audit dashboard rebuilt from
   git.
 
