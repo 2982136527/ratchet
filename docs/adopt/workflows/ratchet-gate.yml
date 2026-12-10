@@ -1,0 +1,122 @@
+name: ratchet-gate
+
+# A tag may only point at an exact SHA that already has a completed,
+# successful `ci` push run on main. The dispatch path verifies first and only
+# then creates the tag. A tag pushed by a human is verified again; a tag that
+# fails verification is deleted.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full 40-character commit SHA on main with a completed green ci push run"
+        required: true
+        type: string
+      tag:
+        description: "Tag that would be created, for example v0.2.0"
+        required: true
+        type: string
+      dry_run:
+        description: "Verify only; do not create the tag"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: ratchet-gate-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  # Pin the gate implementation. Bump this deliberately, in its own PR.
+  RATCHET_REF: 63712f28693ea801214f85ec631ffdec9c806e25
+
+jobs:
+  ratchet-gate:
+    name: ratchet-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the candidate tree
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Build Ratchet
+        run: |
+          git clone --quiet https://github.com/2982136527/ratchet.git "$RUNNER_TEMP/ratchet-src"
+          cd "$RUNNER_TEMP/ratchet-src"
+          git checkout --quiet "$RATCHET_REF"
+          bun install --frozen-lockfile
+          bun run build
+          echo "$RUNNER_TEMP/ratchet-src/dist" >> "$GITHUB_PATH"
+
+      - name: Verify the exact SHA
+        id: verify
+        env:
+          RATCHET_GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          on_exit() {
+            status=$?
+            if [ "$status" -ne 0 ] && [ "$EVENT" = "push" ] && [ -n "${TAG:-}" ]; then
+              echo "::error::tag $TAG failed verification; deleting it"
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" || true
+            fi
+            exit "$status"
+          }
+          trap on_exit EXIT
+
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            SHA="$INPUT_SHA"
+            TAG="$INPUT_TAG"
+          else
+            SHA="$(git rev-parse HEAD)"
+            TAG="$GITHUB_REF_NAME"
+            TAG_SHA="$(git rev-parse "refs/tags/$TAG^{commit}")"
+            if [ "$TAG_SHA" != "$SHA" ]; then
+              echo "::error::tag $TAG points at $TAG_SHA, checked out $SHA"
+              exit 1
+            fi
+          fi
+
+          ratchet gate verify --sha "$SHA" --tag "$TAG"
+
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Ratchet gate"
+            echo ""
+            echo "- tag: \`$TAG\`"
+            echo "- SHA: \`$SHA\`"
+            echo "- result: release-green"
+            echo "- mode: $EVENT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create the tag
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.verify.outputs.sha }}
+          TAG: ${{ steps.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$TAG" \
+            -f sha="$SHA" >/dev/null
+          echo "created $TAG -> $SHA"
+          echo "This run built the same SHA; GitHub does not re-trigger workflows for tags created with GITHUB_TOKEN." >> "$GITHUB_STEP_SUMMARY"

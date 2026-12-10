@@ -1,0 +1,57 @@
+name: ratchet-reviewed-head
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  ratchet-reviewed-head:
+    name: ratchet-reviewed-head
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reviewed-head matches the current head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          BODY="$(gh pr view "$PR" --repo "$REPO" --json body -q .body)"
+
+          REVIEWED="$(printf '%s\n' "$BODY" \
+            | sed -nE 's/^Reviewed-head:[[:space:]]*([0-9a-f]{40}).*/\1/p' \
+            | tail -n 1)"
+
+          if [ -z "$REVIEWED" ]; then
+            echo "::error::PR body must contain 'Reviewed-head: <40-char sha>' after the current head has been reviewed."
+            exit 1
+          fi
+
+          if [ "$REVIEWED" != "$HEAD" ]; then
+            echo "::error::Reviewed-head ($REVIEWED) does not match current head ($HEAD). Re-review the new commits and update Reviewed-head."
+            exit 1
+          fi
+
+          section() {
+            local title="$1"
+            printf '%s\n' "$BODY" | awk -v heading="## $title" '
+              $0 == heading { inside = 1; next }
+              inside && /^## / { exit }
+              inside { print }
+            ' | sed -E 's/<!--.*-->//g; s/^[[:space:]]+//; s/[[:space:]]+$//' | grep -vE '^$|^```|^\$+$' || true
+          }
+
+          for title in "Ran" "Broke manually" "Not tried"; do
+            if [ -z "$(section "$title")" ]; then
+              echo "::error::PR body section '## $title' is empty. Report what you ran, what you broke by hand, and what you did not try."
+              exit 1
+            fi
+          done
+
+          echo "Reviewed-head matches current head: $HEAD"
+          echo "Negative-space sections are present."

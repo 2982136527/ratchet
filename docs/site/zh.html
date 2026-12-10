@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ratchet — 精确 SHA 发布门禁、git 里的经验账本、定时评审</title>
+<meta name="description" content="Ratchet 是给 agent 写代码的仓库用的执行与验证平面：只接受精确、已验证 commit 的发布门禁；带证据的经验账本；不调用模型的定时扫描。">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="zh.html">Ratchet<span>.</span></a>
+    <nav>
+      <a href="#problem">问题</a>
+      <a href="#install">安装</a>
+      <a href="#commands">三条命令</a>
+      <a href="#how">工作方式</a>
+      <a href="#compare">对比</a>
+      <a href="#faq">FAQ</a>
+      <a href="index.html" lang="en">English</a>
+      <a class="gh" href="https://github.com/2982136527/ratchet">GitHub ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <p class="eyebrow">v0.1 alpha · MIT · 不调用模型</p>
+      <h1>让正确的事不需要被记住。</h1>
+      <p class="lede">Ratchet 是精确 commit 的发布门禁、git 里的经验账本、按计划运行的评审 tick。它面向这样的仓库：大多数 PR 由 agent 打开，没人记得住哪棵树真的跑过测试。</p>
+      <div class="cta">
+        <a class="button" href="#install">30 秒安装</a>
+        <a class="button ghost" href="https://github.com/2982136527/ratchet-example">看示例仓库 ↗</a>
+      </div>
+      <div class="status">
+        <span class="pill">精确 SHA，不是分支名</span>
+        <span class="pill">fail closed</span>
+        <span class="pill">0 个运行时依赖</span>
+        <span class="pill">tick 0 次模型调用</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="problem">
+    <div class="wrap">
+      <h2>贵的是代码写完之后的部分。</h2>
+      <p class="sub">agent 几分钟就能开一个 PR。证明“这个精确 commit 被完整测过”、记住“这条规则为什么存在”、在三周后认出同一类 bug——这些事不会随吞吐量自动变好。</p>
+      <div class="grid-3">
+        <div class="card">
+          <span class="num">事故 01</span>
+          <h3>tag 落在没测过的 commit 上</h3>
+          <p>绿 check 属于另一棵树，或者那一次 run 被取消了。版本照样发出去；后面某个 commit 的绿不能证明前面那个 SHA。</p>
+        </div>
+        <div class="card">
+          <span class="num">事故 02</span>
+          <h3>同一个 bug 修了两次</h3>
+          <p>两个 PR 关掉同一个 issue，各自被评审、各自发版。没人注意到重复，因为教训只存在某个人脑子里。</p>
+        </div>
+        <div class="card">
+          <span class="num">事故 03</span>
+          <h3>规则写了，但没人能引用</h3>
+          <p>没有证据的 wiki 条目活不过一个新 contributor、一个新模型或一个忙碌的星期。规则被反复争论，而不是被执行。</p>
+        </div>
+      </div>
+      <div class="case">
+        <div>
+          <span class="case-label">装之前</span>
+          一个 issue → 两个“修复” PR → 四十秒内发了两版 → 又把第一个修复 revert 掉。全部 CI 都是绿的，全部都没有留下解释。这是<a href="https://github.com/2982136527/ratchet-example">示例仓库</a>的真实历史。
+        </div>
+        <div>
+          <span class="case-label">装之后</span>
+          同一段历史变成 3 条候选经验，每条都带链接证据。一次<a href="https://github.com/2982136527/ratchet-example/actions/runs/48647055683">对未测试 SHA 的发布尝试</a>以 exit 4 被拒绝，而不是发出去。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>30 秒安装</h2>
+      <p class="sub">v0.1 还没有上 npm。从源码构建单个二进制；运行时零依赖，整个 CLI 只有一个 TypeScript 入口。</p>
+      <pre><code>git clone https://github.com/2982136527/ratchet.git
+cd ratchet
+bun install
+bun run build
+export PATH="$PWD/dist:$PATH"
+ratchet version   # 0.1.0</code></pre>
+      <p class="small muted">需要 Bun ≥ 1.4。CI 里用 <code>oven-sh/setup-bun@v2</code> 和 <code>bun-version: 1.4.4</code>。<a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.zh-CN.md">接入指南</a>里有三个 workflow 模板和每一步的真实输出。</p>
+      <div class="note"><strong>Alpha 的实话：</strong>还没有 npm 包、没有 Homebrew、没有预编译二进制 release。先源码构建，并在 CI 模板里 pin 完整 commit SHA。v1.0 之前命令面可能变化。</div>
+    </div>
+  </section>
+
+  <section id="commands">
+    <div class="wrap">
+      <h2>三条命令</h2>
+      <p class="sub">其余都是细节：初始化账本、拒绝一次发布、按计划评审已合并的工作。</p>
+
+      <div class="cmd">
+        <h3><code>ratchet init</code></h3>
+        <p>创建 <code>ratchet.yaml</code> 和账本骨架。幂等：第二次运行会跳过所有已存在文件。</p>
+        <pre><code>ratchet init --owner-handle you --shards release,verification,process
+
+Ratchet init · you/repo · preset=minimal
+PLAN
+  create ratchet.yaml
+  create docs/ledger/index.yaml
+  create docs/ledger/shards/release.yaml
+  ...
+Created 13 file(s), skipped 0.</code></pre>
+        <p class="small muted">v0.1 的 init 只建账本，不生成 workflow。三个模板从 <code>docs/adopt/workflows/</code> 复制。</p>
+      </div>
+
+      <div class="cmd">
+        <h3><code>ratchet gate verify</code></h3>
+        <p>只回答一个问题：这个 40 位精确 commit 是不是 release-green？它要求默认分支上存在该 SHA 的 completed/success push run。拿不到证据 exit 5；证明了没有绿 exit 4。不猜。</p>
+        <pre><code>ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.2.0
+
+release-green ok  you/repo@9f2c1ab...
+  ci         completed/success  push/main  https://github.com/...
+  ancestor   ok
+  tag v0.2.0 absent</code></pre>
+        <pre><code>release-green FAILED  you/repo@12ed886...
+  ci         MISSING  no workflow run exists for this SHA
+[ratchet:gate.not_green] no release-green ci run for 12ed886
+exit 4</code></pre>
+      </div>
+
+      <div class="cmd">
+        <h3><code>ratchet tick run</code></h3>
+        <p>按每个来源的水位线读取已合并的工作，写出候选经验和 Markdown 报告。四个确定性扫描器：revert、重复修复、main 上红、发布后热修。0 次模型调用。</p>
+        <pre><code>ratchet tick run --since 2026-11-20T00:00:00Z
+
+ratchet tick · you/repo · T-...
+window 2026-11-20T00:00:00Z → ...
+SOURCES
+  commits    ok    6 events
+  prs        ok    4 events
+  releases   ok    3 events
+FINDINGS 3 (3 new candidates)
+WROTE docs/ticks/T-....md</code></pre>
+        <p class="small muted">在 per-source lag 窗口（5–15 分钟）内跑 tick 会正确地找不到东西。等一会儿再跑；水位线保证幂等。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>三个平面，一个闭环</h2>
+      <p class="sub">记忆放在 git 里，所以可 review、可迁移；时钟放在 CI 里，所以不需要谁记得；判断由人或 agent 完成，所以换模型不用重写规则。</p>
+      <div class="planes">
+        <div class="plane">
+          <span class="role">记忆</span>
+          <h3>git</h3>
+          <p class="items"><code>ratchet.yaml</code><br><code>docs/ledger/*.yaml</code><br>条目、证据、水位线、规则、守卫测试</p>
+          <p>每条都有日期、owner、证据和检查方式。晋升是一次可 review 的 diff，不是一句“我觉得”。</p>
+        </div>
+        <div class="plane">
+          <span class="role">时钟</span>
+          <h3>CI</h3>
+          <p class="items">required checks<br>release gate<br>scheduled tick</p>
+          <p>不需要人按按钮。缺 token 或被取消的 run 永远不算通过；门禁 fail closed。</p>
+        </div>
+        <div class="plane">
+          <span class="role">判断</span>
+          <h3>人或 agent</h3>
+          <p class="items">读 diff<br>补证据<br>提候选</p>
+          <p>只能通过 PR 改账本；不能晋升规则、不能改 workflow、不能合并自己的工作。</p>
+        </div>
+      </div>
+      <p class="flow"><b>证据</b>从 git 流向门禁；<b>发现</b>从 tick 流向候选 PR；<b>规则</b>只能经 review 的 PR 回流。任何一个平面停摆，另外两个仍然可审计，而不是静默通过。</p>
+      <div class="grid-3" style="margin-top:26px">
+        <div class="card">
+          <h3>unknown 不是空</h3>
+          <p>token 缺失或 API 读不到时 exit 5，不返回一个看起来像“没问题”的空结果。</p>
+        </div>
+        <div class="card">
+          <h3>cancelled 不是绿</h3>
+          <p>取消、跳过、neutral、超时的 run 不能证明这棵树。只有 <code>completed / success</code> 算绿。</p>
+        </div>
+        <div class="card">
+          <h3>后面的绿不算证据</h3>
+          <p>更新 commit 上的绿不覆盖旧 SHA。门禁只认你点名的那个精确 commit。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <h2>和现有方案比</h2>
+      <p class="sub">Ratchet 不替代 CI、代码评审或 issue tracker。它把这三样接到一条在发布时无法争辩的规则上。</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Ratchet v0.1</th>
+              <th>GitHub required checks</th>
+              <th>Review bot<br>（CodeRabbit 类）</th>
+              <th>Issue tracker<br>（Jira 类）</th>
+              <th>magpie 式<br>LESSONS.md</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>证明什么</strong></td>
+              <td>精确 commit 被测试过、评审的 head 一致、tag 目标已验证。</td>
+              <td>某个 workflow 在 PR 上通过。</td>
+              <td>模型或规则对 diff 发表了意见。</td>
+              <td>一项工作的状态。</td>
+              <td>一条经验被写下来并 review 过。</td>
+            </tr>
+            <tr>
+              <td><strong>真相源</strong></td>
+              <td>git：<code>ratchet.yaml</code> + YAML 账本</td>
+              <td>平台设置</td>
+              <td>厂商数据库</td>
+              <td>厂商数据库</td>
+              <td>git 里的 Markdown 文件</td>
+            </tr>
+            <tr>
+              <td><strong>能拦发布</strong></td>
+              <td class="yes">能，按精确 SHA，fail closed</td>
+              <td>只拦合并；tag 仍可指向任何地方</td>
+              <td class="no">不能</td>
+              <td class="no">不能</td>
+              <td class="no">不能；它是文档</td>
+            </tr>
+            <tr>
+              <td><strong>从事故学习</strong></td>
+              <td class="yes">证据、日期、晋升门槛、守卫检查</td>
+              <td class="no">不会</td>
+              <td>弱：只留评论</td>
+              <td class="no">不会</td>
+              <td class="yes">会，以散文形式</td>
+            </tr>
+            <tr>
+              <td><strong>晋升门槛</strong></td>
+              <td>3 个独立日期，或 1 个 S1 + 具名第二评审人 + 一条检查</td>
+              <td>不适用</td>
+              <td>不适用</td>
+              <td>不适用</td>
+              <td>作者/编辑判断；重复次数写在正文里</td>
+            </tr>
+            <tr>
+              <td><strong>环路里有模型吗</strong></td>
+              <td class="yes">v0.1 没有；tick 是确定性的</td>
+              <td class="yes">没有</td>
+              <td class="no">有</td>
+              <td class="yes">没有</td>
+              <td>取决于 harness</td>
+            </tr>
+            <tr>
+              <td><strong>换工具后还在吗</strong></td>
+              <td class="yes">在：文件 + CLI</td>
+              <td>绑在 GitHub 上</td>
+              <td>绑在 bot 上</td>
+              <td>绑在厂商上</td>
+              <td class="yes">在</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small muted">magpie 一列基于 <code>yetone/magpie</code> main <code>1cc1b40a</code>（2026-12-11）：<code>LESSONS.md</code> 2,314 行，带 <code>reviewed-through</code> 水位线，三个日期晋升。那是一个很强的单人实践；Ratchet 把同一条脉络变成机器可检查的形式。</p>
+
+      <h3 style="margin-top:34px">我们没有的</h3>
+      <ul class="list">
+        <li><strong>不评审代码。</strong> 没有 diff 评论、没有风格检查、没有“这个函数太长”。那是 review bot 或人的事。</li>
+        <li><strong>不做工作管理。</strong> 账本按设计拒绝 assignee、due date、priority、评论线程。那是 issue tracker 的事。</li>
+        <li><strong>不跑你的测试。</strong> 它读仓库已经产生的 CI run，不是 CI 系统。</li>
+        <li><strong>不自动修、不自动合并。</strong> tick 可以开候选 PR；晋升什么、发布什么，由人决定。</li>
+        <li><strong>没有托管面板。</strong> v0.1 是 CLI + git 文件；没有 SaaS、没有数据库、没有账号。</li>
+        <li><strong>只支持 GitHub Actions。</strong> GitLab、Bitbucket、Jenkins、GitHub Enterprise 在 v0.1 都不支持。</li>
+        <li><strong>绿门禁不等于好产品。</strong> 它只证明这棵树通过了你点名的 workflow，证明不了设计是对的。</li>
+      </ul>
+      <p class="small"><a href="https://github.com/2982136527/ratchet/blob/main/docs/comparison.md">这份对比的 Markdown 版本 →</a></p>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>FAQ</h2>
+
+      <details>
+        <summary>和 CI 有什么区别？</summary>
+        <p>CI 回答“这个 workflow 过了吗”；Ratchet 回答“这个精确 commit 允许变成发布吗”。它消费你已有的 CI 证据，要求 commit 是默认分支的祖先，证据缺失就拒绝。它不替代测试，也不会把测试跑两遍。</p>
+      </details>
+
+      <details>
+        <summary>要不要改我的 workflow？</summary>
+        <p>你保留现有 CI，只加三个 workflow 文件：<code>ratchet-gate.yml</code>（发布验证）、<code>ratchet-reviewed-head.yml</code>（评审过的 head = 现在要合的 head）、<code>ratchet-tick.yml</code>（定时评审）。v0.1 里它们是模板，需要复制；<code>ratchet init</code> 只建账本，不生成 workflow。你的测试 workflow 只要存在、名字稳定即可。</p>
+      </details>
+
+      <details>
+        <summary>模型会不会自动改我的代码？</summary>
+        <p>不会。v0.1 的 tick 是 0 次模型调用：S1–S4 是对 commits、PR、issues、check runs、releases 的确定性扫描。没有任何 Ratchet 命令会改源码、晋升规则或合并 PR。判断平面可以是模型，但它只能带着证据开 PR；门禁和账本保持机械。</p>
+      </details>
+
+      <details>
+        <summary>GitHub 挂了或 token 没了会怎样？</summary>
+        <p>exit 5，并打印四段修复指令。它不会把“拿不到证据”当成通过。会猜的发布门禁比没有门禁更糟。</p>
+      </details>
+
+      <details>
+        <summary>私有仓库能用吗？</summary>
+        <p>能，token 需要能读 actions、checks、issues、pull requests。CLI 直接请求 GitHub API；账本写在你自己的工作树里。没有任何东西上传到 Ratchet 服务，因为根本没有 Ratchet 服务。</p>
+      </details>
+
+      <details>
+        <summary>收费吗？</summary>
+        <p>MIT 许可。没有付费服务、没有托管数据库。public 仓库的 Actions 分钟数在 GitHub 的免费额度内。二进制零运行时依赖。</p>
+      </details>
+
+      <details>
+        <summary>从哪里开始？</summary>
+        <p>读<a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.zh-CN.md">四步接入指南</a>，再看<a href="https://github.com/2982136527/ratchet-example">示例仓库</a>：里面有账本、tick 报告，以及一次真实的发布门禁拦截。</p>
+      </details>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>状态</h2>
+      <p class="sub">v0.1 已实现：精确 SHA 的 <code>gate verify</code>、带硬预算的 YAML 账本、确定性的 <code>tick run</code>（S1–S4）、<code>audit</code>。本页描述的是已经存在的东西，不是计划。</p>
+      <ul class="list">
+        <li><strong>已知 v0.1 缺陷：</strong> fix-release 扫描器（S4）用 release tag 拼 class key；semver tag 带点，账本拒绝，tick 会整轮不写。修好之前关掉 S4 或手写 hotfix 条目。</li>
+        <li><strong>Alpha 缺口：</strong>没有 npm 包；<code>init</code> 还不生成 workflow；没有 merge queue；不支持 GitHub Enterprise；没有桌面客户端。</li>
+        <li><strong>v0.2：</strong>带红证明的守卫测试、merge queue 集成、crew mode（多个 agent 共用一个账本，带 actor 归属）。</li>
+        <li><strong>不是承诺：</strong>v1.0 之前命令面可能变化。账本 schema 有版本号，未知键会被拒绝。</li>
+      </ul>
+      <p class="small"><a href="https://github.com/2982136527/ratchet/blob/main/README.zh-CN.md">README</a> · <a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.zh-CN.md">接入指南</a> · <a href="https://github.com/2982136527/ratchet/blob/main/docs/gates.md">门禁</a> · <a href="https://github.com/2982136527/ratchet-example">示例仓库</a></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><strong>Ratchet</strong> — 给 agent 写的代码用的过程护栏。</p>
+    <p>MIT · TypeScript + Bun · 零运行时依赖 · v0.1 alpha</p>
+    <p>本页是静态 HTML + CSS。没有构建步骤、没有追踪、没有 JavaScript。</p>
+  </div>
+</footer>
+</body>
+</html>
