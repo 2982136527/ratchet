@@ -24,6 +24,7 @@ const body = bundle.startsWith("#!") ? bundle.slice(bundle.indexOf("\n") + 1) : 
 writeFileSync(outfile, shebang + body, "utf8");
 chmodSync(outfile, 0o755);
 copyFileSync(join(root, "LICENSE"), join(root, "npm", "LICENSE"));
+copyFileSync(join(root, "THIRD_PARTY_NOTICES.md"), join(root, "npm", "THIRD_PARTY_NOTICES.md"));
 
 const manifest = JSON.parse(readFileSync(join(root, "npm", "package.json"), "utf8")) as {
   name: string;

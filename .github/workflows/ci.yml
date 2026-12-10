@@ -47,6 +47,7 @@ jobs:
           set -euo pipefail
           npm pack --pack-destination "$RUNNER_TEMP" ./npm >/dev/null
           TARBALL="$(ls "$RUNNER_TEMP"/ratchet-cli-*.tgz)"
+          bun scripts/check-npm-tarball.ts "$TARBALL"
           npm i -g --prefix "$RUNNER_TEMP/npm-prefix" --no-audit --no-fund "$TARBALL"
 
       - name: Smoke-test the installed package under Node

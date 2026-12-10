@@ -10,3 +10,4 @@ coverage/
 .ratchet/local/
 *.tgz
 npm/LICENSE
+npm/THIRD_PARTY_NOTICES.md
