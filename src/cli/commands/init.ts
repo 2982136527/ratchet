@@ -93,15 +93,15 @@ export function runInit(
   addOnce(plan, root, "ratchet.yaml", serializeConfig(config));
   addOnce(plan, root, join(ledger, "index.yaml"), indexYaml(repo, command.shards, handle, now));
   for (const shard of command.shards) {
-    addOnce(plan, root, join(ledger, "shards", `${shard}.yaml`), shardYaml(shard, now));
+    addOnce(plan, root, join(ledger, "shards", `${shard}.yaml`), shardYaml(shard, now), "data");
   }
-  addOnce(plan, root, join(ledger, "rules.yaml"), `schema_version: 1\nupdated_at: "${now}"\nrules: []\n`);
-  addOnce(plan, root, join(ledger, "guards.yaml"), `schema_version: 1\nupdated_at: "${now}"\nguards: []\n`);
-  addOnce(plan, root, join(ledger, "state", "watermarks.yaml"), watermarksYaml(repo, now));
-  addOnce(plan, root, join(ledger, "state", "seen-events.jsonl"), "");
-  addOnce(plan, root, join(ledger, "state", "audit.jsonl"), "");
-  addOnce(plan, root, join(ledger, "state", "rule-hits.jsonl"), "");
-  addOnce(plan, root, join(ledger, "state", "break-glass.yaml"), `schema_version: 1\nupdated_at: "${now}"\nrecords: []\n`);
+  addOnce(plan, root, join(ledger, "rules.yaml"), `schema_version: 1\nupdated_at: "${now}"\nrules: []\n`, "data");
+  addOnce(plan, root, join(ledger, "guards.yaml"), `schema_version: 1\nupdated_at: "${now}"\nguards: []\n`, "data");
+  addOnce(plan, root, join(ledger, "state", "watermarks.yaml"), watermarksYaml(repo, now), "data");
+  addOnce(plan, root, join(ledger, "state", "seen-events.jsonl"), "", "data");
+  addOnce(plan, root, join(ledger, "state", "audit.jsonl"), "", "data");
+  addOnce(plan, root, join(ledger, "state", "rule-hits.jsonl"), "", "data");
+  addOnce(plan, root, join(ledger, "state", "break-glass.yaml"), `schema_version: 1\nupdated_at: "${now}"\nrecords: []\n`, "data");
   addOnce(plan, root, join(ledger, "README.md"), ledgerReadme());
 
   if (!command.dryRun) {
@@ -164,9 +164,9 @@ export function runInit(
   );
 }
 
-function addOnce(plan: PlanItem[], root: string, path: string, content: string): void {
+function addOnce(plan: PlanItem[], root: string, path: string, content: string, managed: "once" | "data" = "once"): void {
   const action = existsSync(join(root, path)) ? "skip" : "create";
-  plan.push({ path, action, managed: "once", content });
+  plan.push({ path, action, managed, content });
 }
 
 function detectHandle(): string | null {

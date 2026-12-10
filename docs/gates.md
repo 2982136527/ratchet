@@ -95,7 +95,7 @@ gh workflow run release-gate.yml \
 
 ## 7. 负例与复核
 
-bootstrap 之后实际跑过的负例（记录在 PR body 与本文件）：
+负例（计划与实际；完整输出记录在 PR）:
 
 | 负例 | 命令 | 期望 |
 | --- | --- | --- |
@@ -106,8 +106,12 @@ bootstrap 之后实际跑过的负例（记录在 PR body 与本文件）：
 | 直推 main | 在分支上 `git push origin HEAD:main` | 被 ruleset 拒绝 |
 | tag 移动 | `git tag -f v...` 后 push | 被 tag ruleset 拒绝 |
 
-短 SHA / PR 号 / 非绿的负例由 `bun test` 覆盖；dispatch 与直推在 bootstrap PR 后手工跑一次，
-结果贴回 PR。tag 移动的负例需要先有 tag，等第一次真实发布后补。
+- **直推 main**：已跑（2026-12-11）。`GH013: Changes must be made through a pull request` +
+  `3 of 3 required status checks are expected`，推送被拒。
+- **短 SHA / 无 PR 号 / 非绿**：`bun test` 与本地命令覆盖，退出码 2 / 2 / 5。
+- **dispatch 负例**：`gh workflow run` 要求 workflow 已在默认分支；bootstrap PR 合入前无法
+  dispatch。合入后用错误 SHA 补跑一次，结果贴回 PR。
+- **tag 移动**：需要先有 tag，等第一次真实发布后补。
 
 ## 8. 残余缺口（不要假装没有）
 
