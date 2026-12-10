@@ -110,9 +110,12 @@ gh workflow run release-gate.yml \
   `3 of 3 required status checks are expected`，推送被拒。
 - **短 SHA / 无 PR 号 / 非绿**：`bun test` 与本地命令覆盖，退出码 2 / 2 / 4；
   adapter/限流/网络失败才是 5。
-- **dispatch 负例**：`gh workflow run` 要求 workflow 已在默认分支；bootstrap PR 合入前无法
-  dispatch。合入后用错误 SHA 补跑一次，结果贴回 PR。
-- **tag 移动**：需要先有 tag，等第一次真实发布后补。
+- **dispatch 负例**：已跑（2026-12-11，合入后）。错误 SHA `1b1bedc` 的 run
+  [48632704078](https://github.com/2982136527/ratchet/actions/runs/48632704078) 红在
+  “release-gate.yml does not exist at 1b1bedc...; refusing to tag a tree with no gate”，
+  build/create 均 skipped，未创建 tag。注意它没走到 `gate.not_green` 分支；后者仍由单元测试覆盖。
+- **tag 移动**：已有 `v0.0.1-alpha` / `v0.0.1-beta` 两个 pre-release tag；ruleset 配置为禁止
+  update。未做真实 force-push 实测（避免任何真实移动风险），等下一次发布前用 draft tag 补测。
 
 ## 8. 残余缺口（不要假装没有）
 
