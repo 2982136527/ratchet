@@ -1,0 +1,1081 @@
+# Ratchet CLI 契约（v0.1）
+
+> 状态：v0.1 冻结（2026-12-11）
+> 本文是命令面的唯一依据：参数、输出、退出码、失败消息格式。落盘字段见 [data-model.md](data-model.md)，用户故事与能力边界见 [prd-v0.1.md](prd-v0.1.md)。
+
+---
+
+## 1. 全局约定
+
+### 1.1 调用形状
+
+```
+ratchet [全局参数] <命令> [<子命令>] [参数]
+```
+
+| 全局参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--config <path>` | `./ratchet.yaml` | 配置文件；也读 `RATCHET_CONFIG` |
+| `--repo <owner/name>` | 配置里的 `repo` | 覆盖目标仓库 |
+| `--json` | 关 | stdout 只输出**一个** JSON 文档；人类可读信息全部禁止 |
+| `--quiet` | 关 | 只输出错误；与 `--json` 互斥（同时给 exit 2） |
+| `--no-color` | 自动 | 非 TTY 或 `NO_COLOR` 时自动关闭 |
+| `--verbose` | 关 | 把 API 请求、文件读写打到 stderr；**不打印 token** |
+| `-h, --help` | | 命令帮助；`ratchet help <command>` 等价 |
+| `-V, --version` | | 等价 `ratchet version` |
+
+配置优先级：**命令行参数 > 环境变量 > `ratchet.yaml` > 内置默认值**。
+环境变量：`RATCHET_CONFIG`、`RATCHET_REPO`、`RATCHET_GITHUB_TOKEN`、`GH_TOKEN`、`GITHUB_TOKEN`、`NO_COLOR`、`RATCHET_LOG`（`debug|info|warn|error`）。
+
+### 1.2 输出契约
+
+- **人类模式**：正常结果到 stdout；错误、警告、进度到 stderr。退出码表达结果。
+- **`--json` 模式**：stdout 恰好一个 JSON 文档（末尾一个换行），失败时也是；警告只到 stderr；退出码不变。CI 只解析 stdout。
+- 所有时间：UTC ISO 8601（`2026-12-11T02:00:00Z`）；所有日期：`YYYY-MM-DD`（UTC）。带偏移的输入（`+08:00`）会先转换为 UTC；日期按 UTC 计算。
+- 所有 ID：ASCII，大小写敏感；不接受空白与路径分隔符。
+- 输出不包含 token、完整环境变量、`.git/config` 内容。
+
+**JSON 信封**（所有命令一致）：
+
+```json
+{
+  "schema_version": 1,
+  "command": "gate verify",
+  "ok": false,
+  "exit_code": 4,
+  "summary": "not release-green: ci has no completed/success push run on 9f2c1ab",
+  "data": {},
+  "errors": [
+    {
+      "code": "gate.not_green",
+      "message": "owner/repo@9f2c1ab… 的 ci 没有 push 绿跑",
+      "why": "这个 SHA 没被完整测过；tag 指向它就是把未验证的树发给用户。",
+      "where": "Actions → ci → 该 SHA；或重跑对应 run",
+      "what": "在 main 上产生一个 completed/success 的 ci run，再重试；不要用后续提交的绿代替。",
+      "how": "ratchet gate verify --sha 9f2c1ab7… --tag v0.1.1"
+    }
+  ],
+  "next": ["ratchet gate verify --sha 9f2c1ab7… --tag v0.1.1"]
+}
+```
+
+- `errors[].why/where/what/how` 与人类模式的四段失败消息**逐字一致**。
+- `next` 是可复制的下一步命令；没有则为 `[]`。
+- `data` 的结构按命令定义；未知字段读者必须忽略（向前兼容）。
+
+### 1.3 退出码
+
+| 码 | 名称 | 含义 | CI 是否重试 |
+| --- | --- | --- | --- |
+| `0` | OK | 命令成功；被验证的谓词为真 | — |
+| `1` | INTERNAL | 未捕获异常、断言失败、bug | 否，报 issue |
+| `2` | USAGE | 参数缺失/互斥/格式错误（含短 SHA） | 否 |
+| `3` | DATA | 配置/账本/ID 不存在或 schema 不合法 | 否 |
+| `4` | POLICY | 谓词为假：非绿、lint 违规、预算超限、覆盖率不足、策略不满足 | 否，改代码/账本 |
+| `5` | EXTERNAL | GitHub API、网络、认证、限流、依赖不可用 | 是（退避后） |
+| `6` | CONFLICT | 状态冲突：目标已存在、工作树不干净、漂移、水位线回退 | 否，人工处理 |
+| `130` | SIGINT | 被 Ctrl-C 中断 | — |
+| `143` | SIGTERM | 被终止 | — |
+
+**规则**：能确定「被检查的东西不满足」时用 4；能确定「现在不能做这个操作」时用 6；无法完成检查（网络/权限）时用 5，且 **fail closed**（不得返回 0）。
+
+### 1.4 失败消息契约（失败即修复指令）
+
+所有 `code >= 2` 的输出必须包含四段，顺序固定，标签逐字为：
+
+```
+[ratchet:<error-code>] <一句话事实，≤120 字符>
+
+Why it is expensive: <具体代价；带数字、链接或受影响的对象，≤500 字符>
+Where to fix: <文件:行，或一个具体入口；不接受「检查配置」这类空话>
+What to write: <要写入的字段/命令/提交信息；给可复制的模板>
+How to verify: <一条可复制命令，成功时 exit 0>
+```
+
+守卫测试用 `[rule:R-<...>]` 前缀，四段标签相同：
+
+```
+[rule:R-runtime-0042] 改 rowSource 的 go:embed 集没有轮换 key。
+
+Why it is expensive: 每个用户升级时重读每个调用分片；同类问题已发生 3 次（acme/app#1045、#1120、#1188）。
+Where to fix: internal/usage/row_source.go:88 的 rowSourceKey。
+What to write: 在升级路径把 key 设为 rowSourceKey 的新值，并在 commit body 写“升级会重读分片”。
+How to verify: go test ./internal/usage -run TestRowSourceKeyMovesOnPurpose
+```
+
+**lint 校验**（`ratchet ledger lint` 与 CLI 自身的测试都跑）：
+
+1. 第一行以 `[ratchet:` 或 `[rule:` 开头，且包含错误码/规则 ID。
+2. 四个标签各出现一次，顺序固定，大小写敏感。
+3. 每段非空；全文 ≤2,000 字符；`Why` 段必须含数字、链接、ID 或代价词之一（同 data-model §4.6；「很贵」不算）。
+4. `Where to fix` 必须含路径（`/` 或 `.` 加扩展名）或可执行命令。
+5. `How to verify` 必须以 `ratchet`、`bun`、`npm`、`pnpm`、`go`、`cargo`、`gh`、`git`、`make`、`pytest` 之一开头。
+6. 禁止 `TODO`、`FIXME`、`fix this`、`something went wrong`、`请检查配置`。
+
+CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lint。
+
+### 1.5 证据参数语法（`ledger add/observe/verify`）
+
+`--from <file|->` 是规范形式，按命令有两种文档：
+
+- `ledger add --from`：完整 YAML entry（见 data-model §4.3），`state` 必须是 `candidate` 或缺省。
+- `ledger observe|verify --from`：证据文档 `{evidence: [<evidence>, ...]}`，每条自带 `observed_at`；不接受修改 entry 其他字段。
+
+其余参数是「单人单证据」的糖；超过一条证据时必须用 `--from`。`--replace <ref>` 的 `ref` 用同一套规范字符串（如 `pr:acme/app#1188`）。
+
+```
+--evidence commit:<owner/repo>@<40位hex>
+--evidence pr:<owner/repo>#<number>
+--evidence issue:<owner/repo>#<number>
+--evidence release:<owner/repo>@<tag>
+--evidence check:<owner/repo>@<run_id>
+--observed-at <ISO8601>          # 与 --evidence 成对；糖形式只允许一条证据
+```
+
+---
+
+## 2. `ratchet init`
+
+初始化仓库。幂等：第二次运行不改任何文件，exit 0。
+
+### 2.1 参数
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--repo <owner/name>` | origin 推断 | 无 origin 且未给则 exit 3 |
+| `--dir <path>` | `.` | 目标仓库根 |
+| `--preset minimal\|standard` | `standard` | minimal：配置 + 账本骨架；standard：加 workflow、PR 模板、AGENTS 路由块 |
+| `--shards <a,b,c>` | `core` | 初始分片名；每段匹配 `^[a-z][a-z0-9-]*$` |
+| `--owner-handle <handle>` | 见说明 | 写入 `index.yaml` 的 owner handle；缺省用 `gh api user --jq .login` |
+| `--ledger-dir <path>` | `docs/ledger` | 账本根；写入 `ratchet.yaml` |
+| `--with-workflows` | preset 决定 | 生成四个 workflow |
+| `--with-rulesets` | 关 | 打印 main/tag ruleset 的 `gh api` 命令 |
+| `--apply` | 关 | 实际执行 ruleset 命令；需要 admin；隐含 `--with-rulesets` |
+| `--upgrade` | 关 | 只更新受管标记块；要求工作树干净（否则 exit 6） |
+| `--force` | 关 | 只覆盖受管**块**文件（workflow、PR 模板、AGENTS 块）；不覆盖 `ratchet.yaml`、`index.yaml`、已有数据的分片 |
+| `--dry-run` | 关 | 只打印计划，不写文件 |
+| `--json` | 关 | JSON 输出 |
+
+互斥：`--apply` 与 `--dry-run`；`--force` 与 `--upgrade`。
+
+### 2.2 人类输出
+
+```
+Ratchet init · owner/repo · preset=standard
+
+PLAN
+  create   ratchet.yaml
+  create   docs/ledger/index.yaml
+  create   docs/ledger/shards/core.yaml
+  create   docs/ledger/rules.yaml
+  create   docs/ledger/guards.yaml
+  create   docs/ledger/state/watermarks.yaml
+  create   docs/ledger/state/seen-events.jsonl
+  create   docs/ledger/state/audit.jsonl
+  create   docs/ledger/state/rule-hits.jsonl
+  create   docs/ledger/state/break-glass.yaml
+  create   docs/ledger/README.md
+  create   .github/workflows/ratchet-gate.yml
+  create   .github/workflows/ratchet-reviewed-head.yml
+  create   .github/workflows/ratchet-tick.yml
+  create   .github/workflows/ratchet-audit.yml
+  create   .github/pull_request_template.md (标记块)
+  create   AGENTS.md (标记块)
+
+RULESETS (not applied; run with --apply or copy commands)
+  main: require PR + required checks [ratchet-gate, ratchet-reviewed-head]
+  tag v*: create restricted to release bot; update/delete blocked
+
+Next 3 steps:
+  1. ratchet doctor
+  2. ratchet init --apply --with-rulesets
+  3. ratchet gate verify --sha <最近一次 main 的完整 40 位 SHA>
+```
+
+第二次运行：
+
+```
+Ratchet init · owner/repo · preset=standard
+Everything is up to date (13 files unchanged).
+```
+
+**所有权模式**（避免把用户配置当漂移）：
+
+| 模式 | 文件 | init 行为 |
+| --- | --- | --- |
+| `once` | `ratchet.yaml`、`docs/ledger/README.md`、空分片、`index.yaml` | 只在不存在时创建；存在则 `skip`，永不改写 |
+| `block` | workflow 的 `ratchet:begin/end` 块、PR 模板块、`AGENTS.md` 路由块 | 块内受管；块外不动；缺标记 → drift |
+| `data` | 分片、`rules.yaml`、`guards.yaml`、`state/**` | 只在不存在时创建空骨架；存在则 `skip`；绝不覆盖 |
+
+`--upgrade` 只处理 `block` 文件；`once/data` 文件只报告差异（写进 stdout 的 `suggest`），不自动修改。
+
+### 2.3 失败与退出码
+
+| 情况 | 码 | 错误码 |
+| --- | --- | --- |
+| 目录不是 git 仓库 | 3 | `init.not_git` |
+| 无 origin 且无 `--repo` | 3 | `init.no_repo` |
+| 无法确定 owner handle（gh 不可用且未给 `--owner-handle`） | 3 | `init.owner_handle` |
+| 受管块文件存在但缺标记/内容不同 | 6 | `init.drift` |
+| `--upgrade` 时工作树不干净 | 6 | `init.dirty_tree` |
+| `gh api` 失败（`--apply`） | 5 | `init.ruleset_failed` |
+| 参数互斥 | 2 | `usage.conflict` |
+
+漂移消息示例（块文件）：
+
+```
+[ratchet:init.drift] .github/workflows/ratchet-gate.yml 存在 ratchet:begin/end 块，但块内内容与 v0.1.0 不一致。
+
+Why it is expensive: 这个 workflow 是 required check 的唯一来源；保留旧版本会让 gate 用旧谓词判定精确 SHA，发布满足率会虚高。
+Where to fix: .github/workflows/ratchet-gate.yml 的 ratchet:begin/end 块（约 12–48 行）。
+What to write: 运行 `ratchet init --upgrade --dry-run` 查看 diff；确认后去掉 --dry-run 重新运行。块外内容不会被改。
+How to verify: ratchet init --upgrade --dry-run && ratchet doctor
+```
+
+### 2.4 JSON
+
+```json
+{
+  "schema_version": 1, "command": "init", "ok": true, "exit_code": 0,
+  "summary": "created 10 files, updated 2 blocks",
+  "data": {
+    "repo": "owner/repo",
+    "preset": "standard",
+    "plan": [
+      {"path": "ratchet.yaml", "action": "create", "managed": "once"},
+      {"path": "AGENTS.md", "action": "update", "managed": "block", "block": "ratchet:ledger-routing"}
+    ],
+    "applied": false,
+    "rulesets": {"mode": "printed", "main": ["ratchet-gate", "ratchet-reviewed-head"], "tag": "v*"}
+  },
+  "errors": [],
+  "next": ["ratchet doctor", "ratchet init --apply --with-rulesets"]
+}
+```
+
+`action` 枚举：`create|update|skip|conflict`。
+
+---
+
+## 3. `ratchet doctor`
+
+只读诊断。回答「这台机器和这个仓库能不能跑 v0.1」。
+
+### 3.1 参数
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--online` | 自动 | 有 token 时默认联网检查；`--offline` 跳过 API |
+| `--offline` | 关 | 只查本地文件与二进制 |
+| `--strict` | 关 | 任何 `warn` 也 exit 4 |
+| `--json` | 关 | JSON 输出 |
+
+### 3.2 检查项
+
+| ID | 检查 | 失败码 |
+| --- | --- | --- |
+| `binary.version` | 二进制版本与 `schema_version` 支持范围 | 3 |
+| `config.parse` | `ratchet.yaml` 可解析、必填字段齐全 | 3 |
+| `ledger.present` | `index.yaml`、分片、`rules.yaml`、`guards.yaml` 存在 | 3 |
+| `ledger.lint` | 跑一次离线 lint | 4 |
+| `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN` 至少一个 | warn（离线仍可诊断；gate/tick 会另报错） |
+| `token.scopes` | 探测 `GET /repos/{repo}`、`GET /actions/runs?per_page=1`、`GET /rulesets`；rulesets 403 记 `skip`（非 admin 无法读） | 5（401/网络）/ warn（403） |
+| `workflow.gate` | 默认分支存在 `ratchet-gate.yml`，且 job 名含 `ratchet-gate` | 4 |
+| `workflow.reviewed_head` | 存在 `ratchet-reviewed-head.yml` | 4 |
+| `ruleset.main` | required checks 含 `ratchet-gate`、`ratchet-reviewed-head` | 4 |
+| `ruleset.tag` | `v*` 创建受限、update/delete 禁止 | 4 |
+| `watermark.freshness` | 最新 tick 的窗口结束时间距今 ≤ 2× 调度周期 | 4（warn） |
+| `breakglass.expiry` | 无过期未关闭记录 | 4 |
+| `token.pr_trigger` | 是否配置 bot token（否则提示 GITHUB_TOKEN PR 不触发 CI） | warn |
+
+### 3.3 人类输出
+
+```
+Ratchet doctor · owner/repo · v0.1.0
+
+  ✓ binary.version       ratchet 0.1.0 (schema 1)
+  ✓ config.parse         ratchet.yaml
+  ✓ ledger.present       3 shards, 12 entries
+  ✓ ledger.lint          0 violations
+  ✓ token.present        RATCHET_GITHUB_TOKEN
+  ✓ token.scopes         contents:read checks:read actions:read
+  ! workflow.gate        ratchet-gate.yml 未在默认分支找到
+      Why it is expensive: 没有这个 required check，非绿的 PR 仍可合并；发布门禁只在 tag 时才拦。
+      Where to fix: .github/workflows/ratchet-gate.yml
+      What to write: 运行 `ratchet init --with-workflows`，把生成文件提交到 main。
+      How to verify: ratchet doctor --online
+  ! ruleset.main         required checks 缺少 ratchet-reviewed-head
+  ✓ ruleset.tag          v* restricted
+  ✓ watermark.freshness  last tick 6h ago
+  ✓ breakglass.expiry    0 open, 0 expired
+
+2 warnings · 0 errors
+```
+
+### 3.4 退出码
+
+`0` 全部通过（允许 warning，除非 `--strict`）；`4` 有 error，或 `--strict` 下有 warning；`3` 配置/账本不可读；`5` 需要联网但认证/网络失败。JSON 的 `data.checks[]` 含 `id/status(ok|warn|error|skip)/detail/error`。
+
+---
+
+## 4. `ratchet gate verify`
+
+判定一个精确 SHA 是否满足发布门禁。**只读**：不创建 tag、不改仓库。
+
+### 4.1 参数
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--sha <40hex>` | 必填 | 完整 40 位；短 SHA/分支名/`HEAD` 一律 exit 2 |
+| `--workflow <name>` | 配置 `gate.required_workflows` | 可重复；每个都必须是绿 |
+| `--event <push\|pull_request\|merge_group>` | `push` | 发布默认 push；PR/队列必须显式指定 |
+| `--pr <number>` | 无 | **`event=pull_request` 时必填**；缺了 exit 2 |
+| `--branch <name>` | 配置 `default_branch` | 仅 `event=push` 时用于匹配 `head_branch` |
+| `--tag <tag>` | 无 | 给了才检查 tag 格式、tag/release 不存在 |
+| `--require-ancestor` / `--no-require-ancestor` | 开 | SHA 必须是默认分支祖先（或相等） |
+| `--json` | 关 | JSON 输出 |
+
+`--event=pull_request` 时 `--branch` 忽略；`--event=merge_group` 时 `--branch` 忽略。
+
+### 4.2 判定顺序（固定，fail closed）
+
+1. `--sha` 格式：`^[0-9a-f]{40}$`，小写化后比较。失败 exit 2。
+2. 读取配置与 token；缺仓库/缺 token → 3/5。
+3. 解析 workflow 名：`GET /repos/{repo}/actions/workflows?per_page=100`，按 `name` 精确匹配；找不到或同名多个 → exit 3（`gate.workflow_unknown`）。对每个 workflow 取候选 run，找 `status=completed && conclusion=success`：
+   - `event=push`：`GET .../workflows/{id}/runs?head_sha={sha}&per_page=100`，过滤 `event=push` 且 `head_branch == --branch`。
+   - `event=pull_request`：先 `GET /repos/{repo}/pulls/{pr}`，要求 `head.sha == --sha`（否则 exit 6 `gate.pr_head_mismatch`）；再 `GET .../workflows/{id}/runs?event=pull_request&created=>={pr.updated_at-7d}&per_page=100`，过滤 `run.pull_requests[].number == --pr`；若 run 没有 `pull_requests[]`（旧 API 行为），才接受 `run.head_sha == --sha`。Actions 在 PR 事件下可能把 check suite 关联到 merge commit；**不允许**用 merge commit 的 SHA 代替 PR head。
+   - `event=merge_group`：`GET .../workflows/{id}/runs?head_sha={sha}&per_page=100`，过滤 `event=merge_group`。
+4. 祖先：`GET /repos/{repo}/compare/{sha}...{default_branch}`，`status ∈ {ahead, identical}` 才算祖先。API 失败 → 5。
+5. `--tag`：格式 `^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`；`GET /git/ref/tags/{tag}` 与 `GET /releases/tags/{tag}` 必须 404；任一存在 → 6。
+6. 输出 verdict；任何一步失败都不再继续后续步骤（但报告已获得的证据）。
+
+### 4.3 人类输出（成功）
+
+```
+release-green ✓  owner/repo@9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c
+
+  ci            success   run 123456789  push/main  2026-12-10T18:22:41Z
+                https://github.com/owner/repo/actions/runs/123456789
+  ancestor      ✓         sha 是 main 的祖先（behind 3）
+  tag v0.1.0    ✓         不存在；格式合法
+  release       ✓         v0.1.0 不存在
+
+verdict: GREEN — 可以给 v0.1.0 打 tag
+```
+
+### 4.4 人类输出（失败）
+
+```
+release-green ✗  owner/repo@9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c
+
+  ci            MISSING   没有该 SHA 的 push run
+  ancestor      ✓         sha 是 main 的祖先（behind 3）
+  tag v0.1.0    ✓         不存在；格式合法
+
+[ratchet:gate.not_green] ci 在 9f2c1ab… 上没有 completed/success 的 push run。
+
+Why it is expensive: 这个 SHA 没被完整测过；tag 一旦指向它，发布出去的就是未验证的树。后续提交的绿不能证明这棵树。
+Where to fix: main 上该 SHA 的 ci run（Actions → ci → 9f2c1ab）；没有就重新触发，不要手工标绿。
+What to write: 发布记录写 `Release-SHA: 9f2c1ab7…` 与 `Gate-Run: <绿跑 URL>`；确需例外走 `ratchet break-glass open --scope tag --target v0.1.1`。
+How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c --tag v0.1.1
+```
+
+其他错误消息必须按同一模板生成，至少覆盖：
+
+| 错误码 | 触发 | exit |
+| --- | --- | --- |
+| `gate.bad_sha` | 非 40 位/非 hex | 2 |
+| `gate.pr_missing` | `event=pull_request` 未给 `--pr` | 2 |
+| `gate.pr_head_mismatch` | `--sha` ≠ PR 当前 head | 6 |
+| `gate.not_green` | 缺 run、失败、取消、跳过、neutral、超时 | 4 |
+| `gate.not_ancestor` | SHA 不在默认分支历史里 | 4 |
+| `gate.bad_tag` | tag 不符合 semver 形态 | 4 |
+| `gate.tag_exists` | tag 已存在 | 6 |
+| `gate.release_exists` | release 已存在 | 6 |
+| `gate.api_error` | 认证/限流/网络 | 5 |
+| `gate.config` | 缺 repo/token/workflow 名 | 3 |
+
+### 4.5 JSON
+
+```json
+{
+  "schema_version": 1, "command": "gate verify", "ok": true, "exit_code": 0,
+  "summary": "release-green: owner/repo@9f2c1ab",
+  "data": {
+    "repo": "owner/repo",
+    "sha": "9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c",
+    "event": "push",
+    "branch": "main",
+    "verdict": "green",
+    "workflows": [
+      {"name": "ci", "green": true, "run_id": 123456789, "run_attempt": 2,
+       "status": "completed", "conclusion": "success", "event": "push",
+       "head_branch": "main", "head_sha": "9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c",
+       "completed_at": "2026-12-10T18:22:41Z",
+       "url": "https://github.com/owner/repo/actions/runs/123456789"}
+    ],
+    "ancestor": {"checked": true, "ok": true, "status": "ahead", "behind_by": 3},
+    "tag": {"checked": true, "name": "v0.1.0", "valid_format": true,
+            "exists": false, "release_exists": false},
+    "evidence_complete": true
+  },
+  "errors": [],
+  "next": []
+}
+```
+
+失败时 `ok=false`、`errors[]` 至少一条，`data` 保留已收集证据（含 `verdict: "not_green" | "not_ancestor" | "tag_exists"`）。`evidence_complete=false` 表示某一步因外部错误没跑完。
+
+---
+
+## 5. `ratchet ledger`
+
+账本子命令。所有写操作默认检查工作树：目标账本文件有未提交改动时 exit 6（`ledger.dirty_tree`），`--allow-dirty` 可覆盖（只建议本地实验）。
+
+### 5.1 `ratchet ledger add`
+
+新增一个候选 entry。
+
+```
+ratchet ledger add (--from <file|-> | --statement S --why W --kind seen|open_since
+                    --class-key SLUG --severity S1|S2|S3
+                    --evidence <spec> --observed-at <ISO8601>)
+                  [--shard NAME] [--owner role:NAME] [--id ID]
+                  [--date YYYY-MM-DD]... [--since YYYY-MM-DD]
+                  [--by <handle>] [--allow-dirty] [--dry-run] [--json]
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `--from <file\|->` | 完整 YAML entry；给了它就不能再给内容参数（exit 2） |
+| `--statement` | ≤200 字祈使句；一条只讲一个动作 |
+| `--why` | ≤500 字；必须含具体代价（数字/链接/ID） |
+| `--kind` | `seen`（独立事件计数）或 `open_since`（持续未修） |
+| `--class-key` | 同类唯一键；active 条目内唯一 |
+| `--severity` | S1/S2/S3；只影响晋升阈值与排序，不是优先级 |
+| `--shard` | 必须存在于 `index.yaml`；缺省 `core` |
+| `--owner` | 角色 ID（`role:...`）；缺省取分片 owner |
+| `--id` | 缺省自动分配 `L-<shard首段>-<4位>`；不接受已存在/已归档 ID |
+| `--rule-id` | 晋升时缺省 `R-<entry 后缀>`（如 `L-runtime-0042` → `R-runtime-0042`） |
+| `--date` | 仅 `seen`；可重复；每个日期必须等于某条 evidence 的 `observed_at` 日期 |
+| `--since` | 仅 `open_since`；缺省取最早 evidence 日期 |
+| `--by` | 记录 `created_by`（GitHub handle）；缺省顺序：`RATCHET_USER` > `gh api user --jq .login` > `git config user.name`（必须匹配 handle 形态，否则 exit 3） |
+
+自动填写：`state=candidate`、`version=1`、`created_at`/`updated_at`、`last_evidence_at`。`budget`/`sunset_at` 是派生值，不落盘（见 data-model §9.1）。
+
+**前置校验**：
+
+- 证据 ≥1；sha 必须 40 位；日期必须能对上证据。
+- `kind=seen`：`dates[]` 非空；`since` 禁止。
+- `kind=open_since`：`dates[]` 禁止；`since` 必填；`last_verified` = `since`。
+- 同类（`class_key`）已有 active 条目：exit 6，消息要求改用 `observe`/`verify`。
+- 分片行数/条数超预算：exit 4（预算硬失败）。
+
+成功输出：
+
+```
+created L-runtime-0042  [S2] candidate  runtime/queue  owner=role:runtime-owner
+  Seen 2× (2026-10-05, 2026-10-12) · last evidence 2026-10-12 · sunset 2027-04-10
+  ｜改 rowSource 的 go:embed 集必须轮换 rowSourceKey。
+  ｜Why: 否则每个用户升级时重读每个调用分片（acme/app#1794）。
+
+Next: 再有一次独立事件时 `ratchet ledger observe L-runtime-0042 --evidence pr:acme/app#1188 --observed-at 2026-10-20T03:10:00Z`
+      晋升：`ratchet ledger promote L-runtime-0042 --reviewed-by <第二人> --scope 'internal/usage/**'`
+```
+
+退出码：`0` 创建；`2` 参数；`3` 分片/owner/ID/日期不合法；`4` 预算或证据约束；`6` 同类已存在/ID 冲突/工作树脏。
+
+### 5.2 `ratchet ledger observe`
+
+给 `seen` 条目追加一次独立观察。**这是 Seen 计数的唯一入口**。
+
+```
+ratchet ledger observe <entry-id> (--from <file|-> | --evidence <spec> --observed-at <ISO8601>)
+                      [--replace <ref>] [--by <handle>] [--dry-run] [--json]
+```
+
+- entry 必须存在且 `kind=seen`；否则 exit 3，消息要求用 `verify`。
+- 日期 = `observed_at` 的 UTC 日期。日期已存在 → 不增加 Seen（`counted=false`）；若证据 ref 是新的且证据数 < `evidence_max`，仍追加证据。
+- 证据数已达 `evidence_max`：必须给 `--replace <ref>`，把该 ref 归档到 `archive/<id>.yaml` 的 `evidence_archive` 后再追加；否则 exit 4。
+- `version++`，更新 `last_evidence_at`、`dates[]`（排序去重）、`updated_at`；写 `AuditEvent(action=observe)`。
+- 同一 `(entry, evidence ref)` 重复调用 → exit 0，`deduplicated=true`，不写文件。
+
+成功输出：
+
+```
+updated L-runtime-0042  Seen 3× (2026-10-05, 2026-10-12, 2026-10-20) · last evidence 2026-10-20
+  evidence +1 → pr:acme/app#1188
+  promotion_eligible: true (3 distinct dates)
+```
+
+退出码：`0` 追加/幂等；`3` 条目不存在/kind 不符/证据不合法；`4` 证据预算；`6` 工作树脏/版本冲突。
+
+### 5.3 `ratchet ledger verify`
+
+确认一个 `open_since` 条目**今天仍然存在**。**不增加 Seen**。
+
+```
+ratchet ledger verify <entry-id> (--from <file|-> | --evidence <spec> --observed-at <ISO8601>)
+                     [--replace <ref>] [--by <handle>] [--dry-run] [--json]
+```
+
+- entry 必须 `kind=open_since`；否则 exit 3，消息要求用 `observe`。
+- `last_verified` 更新为 `observed_at` 日期；必须 ≥ 原值且 ≤ 今天（未来日期 exit 3）。
+- `dates[]` 永远保持空；成功输出显式打印 `Seen 0×`。
+- 证据预算与替换规则同 `observe`。
+
+```
+updated L-ci-0007  Open since 2026-09-11 (91d) · last verified 2026-12-11 · Seen 0×
+  evidence +1 → check:acme/app@1849201
+  note: 持续存在不构成晋升条件；S1 或机械化才是出口。
+```
+
+退出码同 `observe`。
+
+### 5.4 `ratchet ledger list`
+
+```
+ratchet ledger list [--shard NAME] [--state candidate,promoted|all]
+                    [--kind seen|open_since] [--owner role:NAME] [--class-key SLUG]
+                    [--sha <40hex>] [--ref owner/repo#123]
+                    [--since DATE] [--until DATE]
+                    [--sort severity|age|last-evidence] [--limit N]
+                    [--short] [--json]
+```
+
+`--state` 接受逗号分隔的多个值（`candidate,promoted`）或 `all`。默认 `candidate,promoted`（active），按 severity 再按 `last_evidence_at` 升序。retired 从 `archive/` 读。
+
+人类输出（默认多行）：
+
+```
+L-runtime-0042  [S2] promoted  runtime/queue  owner=role:runtime-owner
+  Seen 3× (2026-10-05, 2026-10-12, 2026-10-20) · last evidence 2026-10-20 · sunset 2027-04-18
+  ｜改 rowSource 的 go:embed 集必须轮换 rowSourceKey。
+  ｜Why: 否则每个用户升级时重读每个调用分片（acme/app#1794）。
+  ｜Rule R-runtime-0042 · guards G-runtime-0007 (active) · version 3
+
+L-ci-0007  [S2] promoted  ci/release  owner=role:ci-owner
+  Open since 2026-09-11 (91d) · last verified 2026-12-11 · Seen 0× · sunset 2027-06-09
+  ｜Windows race job 在并行套件下不稳定，不能当作通过。
+  ｜Why: 三次发布背后是 cancelled 的 Windows job，用户遇到启动崩溃（acme/app#2557）。
+  ｜Rule R-ci-0007 · guard waiver expires 2027-01-15 · version 5
+```
+
+`--short`：每条一行，字段以两个空格分隔：
+
+```
+L-runtime-0042  S2  promoted  seen=3  last=2026-10-20  runtime/queue
+L-ci-0007       S2  promoted  open_since=2026-09-11  verified=2026-12-11  ci/release
+```
+
+`--json` 的每条 entry 同时包含两个互斥对象，便于机器判断：
+
+```json
+{"id":"L-ci-0007","kind":"open_since",
+ "seen":null,
+ "open":{"since":"2026-09-11","last_verified":"2026-12-11","days":91},
+ "state":"promoted","rule_id":"R-ci-0007","version":5}
+```
+
+对 `seen` 条目则 `open=null`、`seen={"count":3,"dates":["..."]}`。**两者恰好一个非 null。**
+
+退出码：`0` 有结果（空结果也是 0）；`2` 参数；`3` 分片/引用不存在；4/5/6 不适用。
+
+### 5.5 `ratchet ledger promote`
+
+把候选晋升为 rule。**v0.1 只支持 1 entry ↔ 1 rule**；合并多 entry 是 v0.2。
+
+```
+ratchet ledger promote <entry-id> --reviewed-by <handle>
+  [--by <handle>] [--scope <glob>]... [--rule-id R-...]
+  [--mechanizable true|false]
+  --waiver-days N --waiver-reason "..."     # mechanizable=true 时必填
+  [--reason-code JUDGMENT|PROD_DATA|REAL_ACCOUNT|VISUAL|FLAKY|SECURITY|TOOLING]
+  [--manual-question "..."] [--manual-where "..."]
+  [--pr <owner/repo#n>] [--dry-run] [--json]
+```
+
+**必须全部满足**（缺一项 exit 4，消息给出缺的字段）：
+
+1. entry 存在且 `state=candidate`；`promoted`/`retired` → exit 6（已晋升/已退役）。
+2. 晋升条件：`kind=seen` 且 `dates[]` ≥3 个不同日期；或 `severity=S1` 且证据 ≥1。`open_since` 的年龄**不**构成条件。
+3. `why` 含具体代价（数字/链接/ID/代价词，见 data-model §4.6）。
+4. `--scope` 至少一个 glob（不允许空 scope）。
+5. `--reviewed-by` 必填，是人类 GitHub handle，且 ≠ `created_by`、≠ `--by`（自审 exit 4）。
+6. `mechanizable=true`：`--waiver-days 1..90` + `--waiver-reason` 必填。v0.1 的 guard 在晋升之后单独用 YAML + lint 登记（guard 的 `rule_ids` 必须指向 active rule，无法在 rule 创建前存在）；waiver 覆盖这段空窗，到期前必须机械化。
+7. `mechanizable=false`：`--reason-code`、`--manual-question`、`--manual-where` 必填。
+8. 写入后 `rules.yaml` 行数 ≤ 配置 `ledger.budget.rules_max_lines`，否则 exit 4。
+
+副作用：entry `state=promoted` + `promoted{rule_id,at,by,reviewed_by,pr}`；`rules.yaml` 新增 rule；`AuditEvent(action=promote)`；`version++`。
+
+```
+promoted L-runtime-0042 → R-runtime-0042  [S2] active
+  scope: internal/usage/**
+  mechanizable: true · guard waiver until 2027-01-19（到期前必须登记 guard）
+  reviewed_by: bob · by: alice
+  sunset: 2027-04-18
+
+Next:
+  git add docs/ledger && git commit -m "promote: L-runtime-0042 → R-runtime-0042" -m "Rule: R-runtime-0042" -m "Evidence: acme/app#1045, #1120, #1188"
+```
+
+退出码：`0` 成功；`2` 参数；`3` entry/rule 不存在；`4` 晋升条件/预算/自审；`6` 状态冲突/工作树脏。
+
+### 5.6 `ratchet ledger retire`
+
+```
+ratchet ledger retire <entry-id> --reason sunset|merged|superseded|rejected|duplicate
+  --by <handle> [--replaced-by R-...] [--pr <owner/repo#n>]
+  [--note "..."] [--dry-run] [--json]
+```
+
+- `entry` 必须 active（candidate 或 promoted）。
+- `reason=merged|superseded` 必须给 `--replaced-by`；`rejected|duplicate` 必须给 `--note`（≥20 字）；`reason=sunset` 要求 `sunset_at <= 今天`，未到期请用 `merged|superseded|rejected`。
+- 副作用：entry 从分片移入 `archive/<id>.yaml` 墓碑（`state=retired` + `retired{reason,at,by,replaced_by,pr,note}`）；若已晋升，rule `status=retired`，关联 guard `status=retired`；写 `AuditEvent(action=retire)`。
+- 不删除证据；墓碑可 `ledger list --state retired` 查询。
+
+```
+retired L-ci-0007  reason=sunset  by=alice
+  rule R-ci-0007 → retired; guards → retired: G-ci-0002
+  tombstone: docs/ledger/archive/L-ci-0007.yaml
+  replaced_by: none
+```
+
+退出码：`0`；`3` 条目不存在/参数缺失；`4` 理由不充分；`6` 状态冲突/工作树脏。
+
+### 5.7 `ratchet ledger lint`
+
+```
+ratchet ledger lint [--path <dir>] [--strict] [--online] [--json] [--no-color]
+```
+
+- 默认离线：schema、ID、日期、状态、预算、守卫注册、禁用字段、审计事件完整性。
+- `--online`：额外解析证据链接（sha 是否还在、PR/issue 是否存在、tag 是否存在）；失败标 `stale_evidence`，不删除条目。
+- `--strict`：`warning` 也导致 exit 4（用于季度审计，不用于每个 PR）。
+
+人类输出（有违规）：
+
+```
+docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
+
+  ✗ L-ci-0007  shard.over_budget
+      Why it is expensive: 该分片 168 行 / 42 条，超过 150/40；每次会话加载都要为它付上下文税，超出的部分是没人会读的旧证据。
+      Where to fix: docs/ledger/shards/ci-release.yaml:1
+      What to write: 合并同 class_key 的条目，或把 90 天无命中的条目 `retire --reason sunset`；不要提高预算。
+      How to verify: ratchet ledger lint
+  ✗ L-runtime-0042  kind.dates_on_open_since
+      ...
+  ! L-review-0003  sunset.due
+      ...
+
+3 errors · 1 warning · exit 4
+```
+
+`--json`：
+
+```json
+{"schema_version":1,"command":"ledger lint","ok":false,"exit_code":4,
+ "summary":"3 errors, 1 warning",
+ "data":{"path":"docs/ledger","entries":14,"shards":3,"rules":2,"guards":1,
+   "violations":[{"code":"shard.over_budget","severity":"error","entry_id":null,
+     "path":"docs/ledger/shards/ci-release.yaml","line":1,
+     "message":"...","why":"...","where":"...","what":"...","how":"..."}]},
+ "errors":[...],"next":[]}
+```
+
+完整错误码目录见 [data-model.md §10](data-model.md)。退出码：`0` 无 error；`4` 有 error（或 `--strict` 下有 warning）；`3` 目录/schema 不可读；`5` `--online` 时 API 失败。
+
+---
+
+## 6. `ratchet tick run`
+
+按水位线扫描增量，产候选 + 报告 + 水位线。**不提交、不推送、不开 PR、不改规则。**
+
+### 6.1 参数
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--since <ISO8601\|T-id\|sha>` | 读水位线 | 覆盖所有源的起点，用于首次回填；正常调度不要给 |
+| `--until <ISO8601>` | `now - lag` | 窗口上界；不能超过 now |
+| `--source <commits\|prs\|issues\|releases\|checks>` | 配置启用的全部 | 可重复 |
+| `--dry-run` | 关 | 只计算并打印摘要，不写任何文件 |
+| `--strict` | 关 | `partial` 或覆盖率 < 目标时 exit 4 |
+| `--report-dir <path>` | `docs/ledger/ticks` | 报告输出目录 |
+| `--max-api-calls <n>` | 配置 `tick.max_api_calls`（默认 500） | 超限 fail closed（exit 4），不静默截断 |
+| `--allow-dirty` | 关 | 允许账本文件已有未提交改动（默认 exit 6） |
+| `--json` | 关 | 输出 tick 报告 JSON |
+
+`--since` 的语义（给了 `--since` 但该源没有水位线时，`from = since - overlap`）：
+- ISO 时间：所有源从该时间（减 overlap）开始；
+- `T-...`：从该 tick 的 `window.to` 开始；
+- 40 位 sha：commits 源从该 sha 之后（拓扑序）开始，其余源用该 sha 的提交时间。
+
+### 6.2 执行顺序
+
+1. 读配置、`index.yaml`、水位线、`seen-events`；检查工作树。任何启用的源没有水位线且未给 `--since` → exit 3（`tick.watermark_missing`），消息给出首次回填命令。
+2. 对每个源：`from = max(watermark.at - overlap, since)`，`to = min(until, now - lag)`；超过 `max_window_days`（30）时分片，每片一次事务。
+3. 拉事件 → 按 `(at, id)` 排序 → `seen-events` 去重 → 跑 S1/S2/S3/S4 扫描器。
+4. 生成 finding 与 proposal；应用到内存中的账本副本。
+5. 运行离线 lint；任何 error → 整体回滚，exit 4，不写文件。
+6. 原子写入：分片、`ticks/<id>.json`、`ticks/<id>.md`、`state/watermarks.yaml`、`state/seen-events.jsonl`、`state/audit.jsonl`；`rules.yaml` **不允许变**，写入前比对哈希，变了就 exit 4（`tick.rules_changed`）。
+7. 打印摘要；水位线只在对应源成功后推进；`partial` 时成功源推进、失败源保持。
+
+### 6.3 信号（v0.1 全部确定性，不调用模型）
+
+| 信号 | 判定 | 去重键 | 严重度 |
+| --- | --- | --- | --- |
+| S1 revert | 窗口内 merged PR 标题以 `Revert "` 开头，或 body 含 `This reverts commit <sha>`；或 commit 匹配 `^revert:` | `revert:<original_sha>` | 用户可见/发布回滚 = S1，否则 S2 |
+| S2 同一 issue 多次修复 | 对窗口内被触碰的 issue，回看 `tick.repeat_window_days`（默认 30 天）的 closing PR 数 ≥2（`Fixes/Closes/Resolves #N` 或 timeline cross-reference）；证据可早于窗口 | `repeat:<repo>:<issue>` | 2 次 = S2；3 次/7 天 = S1 |
+| S3 red-on-main | 默认分支上 required check 的 `failure`/`timed_out`，按 check 名 + 错误签名分组；签名 = `output.title`，为空则取 `output.summary` 前 80 字符，仍为空则用 conclusion。记录 first-red/last-green | `red:<check>:<signature>` | >24h 或阻塞发布 = S1，否则 S2 |
+| S4 发布后 fix release | 相邻 release 间隔 < `hotfix_window_hours`，且 R+1 与 R 至少改同一文件，且（commit 匹配 `fix|revert|hotfix|regression` 或关联 issue 带 `bug` 标签） | `hotfix:<R>:<R+1>` | 用户可见回归 = S1，否则 S2 |
+
+v0.1 **不做 S5**（review 漏掉的验证）：它需要判断，噪声最高；等 S1–S4 的误报率 <20% 后再评估。
+
+### 6.4 人类输出
+
+```
+ratchet tick · owner/repo · T-owner_repo-20261211T0200Z
+window 2026-12-09T02:00:00Z → 2026-12-11T01:55:00Z (manual=false)
+
+SOURCES
+  commits   before 9f2c1ab…  after 3d4e5f6…  42 events  ok
+  prs       before #1234     after #1246     12 events  ok
+  issues    before #5600     after #5612     13 events  ok
+  releases  before v1.4.1    after v1.4.3      2 events  ok
+  checks    before 1849001   after 1849402   210 events  ok
+
+COVERAGE 100% (12/12 merged PRs classified)
+FINDINGS 3 (1 new candidate, 1 observation, 1 promotion proposal)
+  S1 revert      L-runtime-0042  add_evidence     pr:acme/app#1245
+  S3 red-on-main (new)           new_candidate    ci/windows-race  12h
+  S4 hotfix      L-release-0002  add_evidence     v1.4.3 ← v1.4.2
+
+WROTE
+  docs/ledger/shards/runtime-queue.yaml
+  docs/ledger/ticks/T-owner_repo-20261211T0200Z.json|.md
+  docs/ledger/state/watermarks.yaml
+  docs/ledger/state/seen-events.jsonl
+  docs/ledger/state/audit.jsonl
+
+Next:
+  git switch -c ratchet/tick-20261211T0200Z
+  git add docs/ledger && git commit -m "tick: T-owner_repo-20261211T0200Z" -m "Tick: T-owner_repo-20261211T0200Z"
+  gh pr create --fill --label ratchet:tick
+```
+
+`--dry-run` 以 `DRY RUN — nothing written` 结尾，且不打印 `WROTE`。
+
+### 6.5 失败
+
+| 情况 | 码 | 错误码 |
+| --- | --- | --- |
+| 水位线缺失且未给 `--since` | 3 | `tick.watermark_missing` |
+| 水位线非法 | 3 | `tick.watermark` |
+| 新水位线小于旧值 | 6 | `tick.watermark_regression` |
+| 账本文件有未提交改动 | 6 | `tick.dirty_ledger` |
+| 窗口 >30 天且未分片 | 4 | `tick.window_too_wide` |
+| API 调用预算超限 | 4 | `tick.budget_api` |
+| 源失败但其他源成功 | 0（报告 `partial`，文件已写）；`--strict` → 4 | `tick.source_failed` |
+| 全部源失败 | 4 | `tick.failed` |
+| 覆盖率 < 目标 | 4 | `tick.coverage_low` |
+| 生成结果 lint 失败 | 4 | `tick.lint_failed` |
+| 认证/网络/限流 | 5 | `tick.api_error` |
+
+`tick.source_failed` 的人类消息必须列出失败源、已推进源、未推进源，并给补跑命令：
+
+```
+[ratchet:tick.source_failed] issues 源失败，其他 4 个源已推进。
+
+Why it is expensive: issues 的水位线停在 #5600；下一次 tick 会从这里补，但期间 reopened/重复修复的信号会晚到，S2 会漏。
+Where to fix: 上一次 API 错误：GET /repos/owner/repo/issues?state=all&since=… → 502（3 次重试后）
+What to write: 不改代码；确认 token 与限流后，用 `ratchet tick run --source issues` 补跑。
+How to verify: ratchet tick run --source issues --dry-run --json
+```
+
+### 6.6 JSON
+
+`--json` 输出完整的 tick 报告（与 `ticks/<id>.json` 相同），外加 `data.paths`：
+
+```json
+{
+  "schema_version": 1, "command": "tick run", "ok": true, "exit_code": 0,
+  "summary": "complete: 12/12 PRs classified, 3 findings",
+  "data": {
+    "tick_id": "T-owner_repo-20261211T0200Z",
+    "repo": "owner/repo",
+    "status": "complete",
+    "window": {"from": "2026-12-09T02:00:00Z", "to": "2026-12-11T01:55:00Z", "manual": false},
+    "watermarks": {"commits": {"before": "9f2c1ab…", "after": "3d4e5f6…"}},
+    "stats": {"merged_prs": 12, "classified_prs": 12, "excluded_prs": 0,
+              "findings": 3, "new_candidates": 1, "updated_entries": 1,
+              "promotions_proposed": 1, "api_calls": 143},
+    "coverage": 1.0,
+    "findings": [{"signal": "S1", "class_key": "row-source-key-rotation",
+                  "entry_id": "L-runtime-0042", "severity": "S2",
+                  "proposal": "add_evidence",
+                  "evidence": [{"type": "pr", "repo": "acme/app", "number": 1245}]}],
+    "errors": [],
+    "paths": ["docs/ledger/ticks/T-owner_repo-20261211T0200Z.json"]
+  },
+  "errors": [],
+  "next": ["git switch -c ratchet/tick-20261211T0200Z"]
+}
+```
+
+报告字段的完整定义见 [data-model.md §7](data-model.md)。
+
+---
+
+## 7. `ratchet audit`
+
+从仓库文件 + GitHub API 重算指标。只读；`--out` 只写报告。
+
+### 7.1 参数
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--period <YYYY-Qn>` | 当前季度（截至今天） | 与 `--since/--until` 互斥 |
+| `--since <date>` / `--until <date>` | | 自定义窗口；必须成对 |
+| `--offline` | 关 | 只算文件指标；API 指标标 `unknown` |
+| `--strict` | 关 | 任一核心指标 `unknown` 或任一 break-glass 过期 → exit 4（绕过次数在 v0.1 通常是 `unknown`，见 §7.3） |
+| `--out <path>` | 无 | 写报告；`.md` 或 `.json` 决定格式 |
+| `--json` | 关 | stdout 输出 JSON；与 `--out` 可同时用 |
+
+### 7.2 指标（v0.1）
+
+| ID | 名称 | 口径 | 数据源 |
+| --- | --- | --- | --- |
+| `release_satisfaction` | 发布满足率 | 窗口内每个**已发布、非 draft、非 prerelease** release 的 tag→commit SHA 上，required workflow 有 `push`+`completed/success` 的比例；annotated tag 先 peel 到 commit；break-glass 单列（release body 的 `Break-Glass:` 或 `break-glass.yaml` 中 `scope=tag,target=<tag>` 的记录） | Releases API + Actions runs + release body + break-glass.yaml |
+| `tick_coverage` | tick 覆盖与滞后 | 每个 merged PR 是否被某次 tick 分类；lag = merged_at→首次分类小时数，取 p95 | tick 报告 + Pulls API |
+| `promotion_rate` | 晋升率 | 窗口内 promoted entry / 新增 candidate；分母 0 → `n/a` | 分片 + audit.jsonl |
+| `ledger_size` | 账本体积 | 最大分片行数/条数；最坏会话字节（路由+索引+最大分片+该分片规则渲染） | 本地文件 |
+| `guard_conversion` | 守卫转化 | 晋升 ≥60 天的 active rule（不含 retired）中，有 active guard 或未过期 waiver 的比例 | rules.yaml + guards.yaml + promoted.at |
+| `break_glass` | 例外状态 | `value` = open + expired 数量；detail 列出 open/expired/closed；expired 列出 ID 与到期日 | break-glass.yaml |
+
+`release_satisfaction` 用与 `gate verify` **完全相同**的谓词；audit 与 gate 结论不一致视为 bug（exit 1）。
+
+### 7.3 人类输出
+
+```
+ratchet audit · owner/repo · 2026-Q4 (2026-10-01 → 2026-12-11)
+
+METRICS
+  release_satisfaction   100.0%  (10/10; break-glass 0)            ok
+  tick_coverage          100.0%  (48/48 PRs; lag p95 18h)          ok
+  promotion_rate          18.2%  (4 promoted / 22 candidates)      ok
+  ledger_size             14.1KB / 412 lines (max shard 128 lines) ok
+  guard_conversion        26.7%  (4/15 rules promoted ≥60d)          warn (target ≥30%)
+  break_glass             1 open, 0 expired, 1 closed              ok
+
+BREAK-GLASS
+  BG-2026-12-05-01  tag  v1.4.3  approved by bob  expires 2026-12-12  open
+
+LEDGER
+  shards: runtime/queue 128, ci/release 96, review 88
+  sunset due (≤30d): L-review-0003 (2027-01-02)
+
+DATA GAPS
+  bypass_count: unknown (token lacks read:audit_log) — not reported as 0
+  rule_hits_90d: not implemented in v0.1
+
+Next:
+  ratchet audit --period 2026-Q4 --out docs/ledger/audit/2026-Q4.md
+```
+
+### 7.4 JSON
+
+```json
+{
+  "schema_version": 1, "command": "audit", "ok": true, "exit_code": 0,
+  "summary": "6 metrics: 5 ok, 1 warn, 0 unknown",
+  "data": {
+    "period": {"label": "2026-Q4", "from": "2026-10-01", "to": "2026-12-11"},
+    "metrics": [
+      {"id": "release_satisfaction", "value": 1.0, "unit": "ratio",
+       "numerator": 10, "denominator": 10, "status": "ok",
+       "detail": {"break_glass": 0},
+       "sources": ["github.releases", "github.actions", "ledger.break_glass"]},
+      {"id": "tick_coverage", "value": 1.0, "unit": "ratio",
+       "numerator": 48, "denominator": 48, "status": "ok",
+       "detail": {"lag_p95_hours": 18}, "sources": ["ledger.ticks", "github.pulls"]},
+      {"id": "promotion_rate", "value": 0.182, "unit": "ratio",
+       "numerator": 4, "denominator": 22, "status": "ok"},
+      {"id": "ledger_size", "value": 14438, "unit": "bytes",
+       "detail": {"max_shard_lines": 128, "session_lines": 412}, "status": "ok"},
+      {"id": "guard_conversion", "value": 0.267, "unit": "ratio",
+       "numerator": 4, "denominator": 15, "status": "warn"},
+      {"id": "break_glass", "value": 1, "unit": "count",
+       "detail": {"open": 1, "expired": 0, "closed": 1}, "status": "ok"}
+    ],
+    "break_glass": [{"id": "BG-2026-12-05-01", "scope": "tag", "target": "v1.4.3",
+                     "expires_at": "2026-12-12", "status": "open"}],
+    "gaps": [{"metric": "bypass_count", "reason": "token_lacks_read_audit_log"}],
+    "sources": [{"name": "github.actions", "as_of": "2026-12-11T02:00:00Z", "status": "ok"}]
+  },
+  "errors": [], "next": ["ratchet audit --period 2026-Q4 --out docs/ledger/audit/2026-Q4.md"]
+}
+```
+
+`value: null` + `status: "unknown"` 表示数据不可得；**绝不把未知写成 0**。分母为 0 → `value: null` + `status: "n/a"`。
+
+退出码：`0` 报告生成；`4` `--strict` 下有 unknown/过期例外/覆盖不足；`3` 配置/账本不可读；`5` 需要 API 但认证/网络失败（`--offline` 可绕过）。
+
+---
+
+## 8. `ratchet break-glass`
+
+人工例外的**记录**，不是权限：它不能让你绕过 ruleset，也不会让 `gate verify`/`ledger lint` 返回 0；它让绕过可审计、有第二人、会到期。真正执行例外仍由 admin 在平台操作；`audit` 负责把对应 release/merge 标为 break-glass 单列。
+
+### 8.1 `ratchet break-glass open`
+
+```
+ratchet break-glass open --scope merge|tag|budget|rule|tick
+  --target <sha|tag|entry-id|rule-id|tick-id>
+  --reason "..." --requested-by <handle> --approved-by <handle>
+  --expires YYYY-MM-DD [--pr <owner/repo#n>] [--evidence <spec>]...
+  [--json]
+```
+
+break-glass 的 `--evidence` 没有 `--observed-at`：`observed_at` 取记录的 `created_at`。
+
+约束：
+
+- `approved_by ≠ requested_by`（自批 exit 4）。
+- `--expires` 必须 > 今天且 ≤ `created_at + 30d`（v0.1 硬上限；超了 exit 4）。
+- `reason` ≥20 字且含具体代价（数字/链接/ID）。
+- ID 自动分配 `BG-<YYYY-MM-DD>-<2位序号>`；同日重复递增。
+- 写入 `docs/ledger/state/break-glass.yaml` + `AuditEvent(action=break_glass)`。
+
+```
+opened BG-2026-12-11-01  scope=tag  target=v1.4.3  expires=2026-12-18
+  requested_by alice · approved_by bob
+  reason: 发布窗口只剩 30 分钟；v1.4.3 的 ci 在精确 SHA 上 cancelled，重跑需 25 分钟；影响 2 个企业客户。
+```
+
+### 8.2 `ratchet break-glass list`
+
+```
+ratchet break-glass list [--status open|closed|expired|all] [--json]
+```
+
+默认 `all`，按 `expires_at` 升序。`expired` 是派生状态（`status=open` 且 `expires_at < today`），不写回文件。
+
+### 8.3 `ratchet break-glass close`
+
+```
+ratchet break-glass close <id> --by <handle> [--note "..."] [--json]
+```
+
+只能关闭 `open` 或 `expired`；写 `close{at,by,note}`、`status=closed`、`AuditEvent(action=break_glass_close)`。已关闭 → exit 6。
+
+退出码：`0`；`2` 参数；`3` 记录不存在；`4` 自批/到期超限/理由不足；`6` 已关闭/ID 冲突/工作树脏。
+
+---
+
+## 9. `ratchet version`
+
+```
+ratchet version [--json] [--check]
+```
+
+人类输出：
+
+```
+ratchet 0.1.0 (commit 4c1d2e3, built 2026-12-11T00:00:00Z)
+schema_version: 1 (supports 1)
+bun: 1.4.4
+```
+
+`--check` 查询 GitHub Releases 最新版本；网络失败只 warning、exit 0（不阻塞 CI）：
+
+```
+latest: v0.1.0 (up to date)
+```
+
+JSON：`{"version","commit","built_at","schema_version","supported_schema_versions","latest"}`。
+
+---
+
+## 10. CI 用法示例
+
+### 10.1 PR 门禁（`ratchet-gate.yml` 的核心步骤）
+
+```yaml
+- name: gate
+  run: |
+    ratchet gate verify \
+      --sha "${{ github.event.pull_request.head.sha }}" \
+      --event pull_request \
+      --pr "${{ github.event.pull_request.number }}" \
+      --json > gate.json
+```
+
+失败时 exit 4，job 红；`gate.json` 作为 artifact 供审计。
+
+### 10.2 发布（`workflow_dispatch`）
+
+```bash
+ratchet gate verify --sha "$SHA" --tag "$TAG" --json
+# exit 0 才继续
+gh api -X POST "repos/$REPO/git/refs" \
+  -f ref="refs/tags/$TAG" -f sha="$SHA"
+```
+
+创建 tag 的 API 失败（含 422 已存在）必须让 job 失败；不允许 `--force`。
+
+### 10.3 tick
+
+```bash
+ratchet tick run --strict --json > tick.json
+git switch -c "ratchet/tick-$(date -u +%Y%m%dT%H%M%SZ)"
+git add docs/ledger
+git commit -m "tick: $(jq -r .data.tick_id tick.json)" \
+           -m "Tick: $(jq -r .data.tick_id tick.json)"
+gh pr create --fill --label ratchet:tick
+```
+
+### 10.4 每周审计
+
+```bash
+ratchet audit --strict \
+  --out "docs/ledger/audit/$(date -u +%Y-%m).md"
+```
+
+### 10.5 在 CI 中判断结果
+
+只依赖退出码：`0` 通过、`4` 策略不满足（不要重试）、`5` 外部错误（可重试）、`6` 冲突（人工）、`2/3` 配置或用法（改 workflow）。**不要解析人类输出。**
+
+---
+
+## 11. 退出码 × 命令矩阵
+
+| 命令 | 0 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `init` | 创建/无变化 | 互斥参数 | 非 git/无 repo/分片名非法 | — | ruleset API 失败 | 块漂移/dirty/规则集冲突 |
+| `doctor` | 全部通过（允许 token 缺失的 warn） | — | 配置/账本不可读 | error 或 strict warning | 有 token 但认证/网络失败 | — |
+| `gate verify` | green | 短 SHA/非法事件 | 缺配置/token | not green/not ancestor/bad tag | API 错误 | tag/release 已存在 |
+| `ledger add` | 创建 | 参数混用 | 分片/owner/ID/日期非法 | 预算/证据约束 | — | 同类已存在/ID 冲突/dirty |
+| `ledger observe` | 追加/幂等 | 参数 | 条目/kind/证据非法 | 证据预算 | — | 版本冲突/dirty |
+| `ledger verify` | 更新/幂等 | 参数 | 条目/kind/日期非法 | 证据预算 | — | 版本冲突/dirty |
+| `ledger list` | 有结果（含空） | 参数 | 分片/引用不存在 | — | — | — |
+| `ledger promote` | 晋升 | 参数 | 条目/rule 不存在 | 条件/预算/自审 | — | 状态冲突/dirty |
+| `ledger retire` | 退役 | 参数 | 条目不存在 | 理由不足 | — | 状态冲突/dirty |
+| `ledger lint` | 无 error | 参数 | 不可读 | 有 error/strict warning | online 解析失败 | — |
+| `tick run` | complete（或 partial 非 strict） | 参数 | 水位线/配置非法 | 预算/覆盖率/lint/partial+strict | API 错误 | 水位线倒退/dirty |
+| `audit` | 报告生成 | 参数 | 配置/账本不可读 | strict 失败 | API 错误 | — |
+| `break-glass open` | 创建 | 参数 | — | 自批/到期超限/理由不足 | — | ID 冲突/dirty |
+| `break-glass close` | 关闭 | 参数 | 不存在 | — | — | 已关闭/dirty |
+| `version` | 总是 | — | — | — | — | — |
+
+---
+
+## 12. 实现顺序（给工程师）
+
+1. `version` + `doctor`（无网络路径）：先把配置、账本读取、错误渲染跑通。
+2. `gate verify`：先做负例表（cancelled/skipped/neutral/旧 SHA/非祖先/已存在 tag），再接真实 API。
+3. `ledger add/list/lint`：schema + 8 类坏条目；再补 `observe/verify/promote/retire`。
+4. `tick run`：先 commits + prs 两个源，再 S3/S4；幂等测试用固定 fixture，不依赖真实 API。
+5. `audit`：先文件指标（ledger_size/promotion/guard/break-glass），再接 Releases/Pulls 指标。
+6. `init`：最后做，因为它要生成前面所有东西的配置；用临时目录做幂等/漂移测试。
+
+每步的完成定义：命令 `--help` 可用、至少一个正例一个负例、`--json` 有快照测试、失败消息通过 §1.4 lint。
