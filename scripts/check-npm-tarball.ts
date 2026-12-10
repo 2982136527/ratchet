@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 
 const tarball = process.argv[2];
 if (tarball === undefined || tarball.length === 0) {
-  console.error("usage: bun scripts/check-npm-tarball.ts <ratchet-cli-x.y.z.tgz>");
+  console.error("usage: bun scripts/check-npm-tarball.ts <ratchet-dev-cli-x.y.z.tgz>");
   process.exit(2);
 }
 

@@ -55,7 +55,7 @@ curl -fsSL ${rawRepo}/install.sh | sh
 irm ${rawRepo}/install.ps1 | iex
 \`\`\`
 
-**npm — coming soon.** \`@ratchet/cli\` is packaged as a Node bundle but is not on the registry yet;
+**npm — coming soon.** \`@ratchet-dev/cli\` is packaged as a Node bundle but is not on the registry yet;
 use the release assets or the install script until it is.
 
 **Already have Bun** — runs the CLI from this repository with no binary download:

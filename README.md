@@ -115,7 +115,7 @@ bunx --bun github:2982136527/ratchet --version
 [releases page](https://github.com/2982136527/ratchet/releases). Verify before running:
 `sha256sum -c SHA256SUMS` (Linux) or `shasum -a 256 -c SHA256SUMS` (macOS).
 
-**npm — coming soon.** `@ratchet/cli` is packaged as a Node bundle but is not on the npm registry
+**npm — coming soon.** `@ratchet-dev/cli` is packaged as a Node bundle but is not on the npm registry
 yet; use one of the routes above until it is.
 
 Then, in any repository, two commands wire the gate and tell you what is still missing:

@@ -50,6 +50,9 @@ Windows:
 irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
 ```
 
+**npm — coming soon.** `@ratchet-dev/cli` is packaged as a Node bundle but is not on the npm
+registry yet; use one of the routes above until it is.
+
 **From source**, if you want the exact commit this guide was written against:
 
 ```bash
