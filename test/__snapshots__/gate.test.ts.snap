@@ -143,3 +143,12 @@ Where to fix: https://github.com/2982136527/ratchet/actions?query=workflow%3Aci
 What to write: Narrow the query with --workflow/--event, rename the duplicate workflow, or inspect the runs manually; tag only after the evidence is unique.
 How to verify: gh api "repos/2982136527/ratchet/actions/runs?head_sha=9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c" --jq '.total_count'"
 `;
+
+exports[`failure messages are repair instructions shape and snapshot: gate gate.git_missing git-missing: gate gate.git_missing git-missing 1`] = `
+"[ratchet:gate.git_missing] git is required to locate the repository; install git or pass --no-require-ancestor
+
+Why it is expensive: Without git, gate verify cannot locate the repository root; 1 wrong root reads the wrong ratchet.yaml, checks the wrong repository, and turns an unsafe SHA into a green verdict.
+Where to fix: PATH (the git executable) and ratchet.yaml at the repository root
+What to write: Install git and put it on PATH, then rerun; if this environment cannot have git, pass --no-require-ancestor to skip the ancestor precondition.
+How to verify: git --version"
+`;

@@ -330,15 +330,29 @@ Only use `dry_run=false` from the default branch when you actually intend to cre
 
 ---
 
-## Known v0.1 issues
+## Known issues
 
-- **S4 aborts on semver tags.** If two releases land within 24 hours, the fix-release scanner builds
-  a class key from the tag names, for example `hotfix-v0.1.0-v0.1.1`. The ledger schema only allows
-  `[a-z0-9-]`, so the tick exits 4 with `schema.invalid` and writes nothing, including the valid S1
-  and S2 findings in the same run. Until the scanner is fixed, either disable S4
-  (`tick.signals: [S1, S2, S3]`) or add the hotfix entry by hand with a dot-free class key, as the
-  [example repository](https://github.com/2982136527/ratchet-example) does. The fix is a one-line
-  change in `src/tick/scan.ts` (replace dots in the tag slug).
+- **S4 aborted on semver tags in v0.1.0; fixed in v0.1.1.** If two releases landed within 24 hours,
+  the v0.1.0 fix-release scanner built a class key from the tag names, for example
+  `hotfix-v0.1.0-v0.1.1`. The ledger schema only allows `[a-z0-9-]`, so the tick exited 4 with
+  `schema.invalid` and wrote nothing, including the valid S1 and S2 findings in the same run.
+  v0.1.1 fixes the scanner in `src/tick/scan.ts` (dots are stripped from the tag slug). Upgrade the
+  binary, then rerun the tick:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh -s -- --version v0.1.1
+  ```
+
+  Windows:
+
+  ```powershell
+  $env:RATCHET_VERSION = "v0.1.1"; irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
+  ```
+
+  If you must stay on v0.1.0, either disable S4 (`tick.signals: [S1, S2, S3]`) or add the hotfix
+  entry by hand with a dot-free class key, as the
+  [example repository](https://github.com/2982136527/ratchet-example) did. This history is kept on
+  purpose: v0.1.0 shipped with this defect.
 - **`init` does not generate workflows yet.** Copy the three templates from Step 2.
 - **Tick PRs created with `GITHUB_TOKEN` do not trigger CI.** Add `RATCHET_BOT_TOKEN` for write mode.
 - **No npm package.** Build from source and pin the full SHA in your workflows.

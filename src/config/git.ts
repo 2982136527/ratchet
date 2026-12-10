@@ -4,6 +4,11 @@ export interface GitResult {
   stderr: string;
 }
 
+export interface GitRootLookup {
+  root: string | null;
+  missing: boolean;
+}
+
 export function runGit(cwd: string, args: string[]): GitResult {
   const result = Bun.spawnSync({
     cmd: ["git", ...args],
@@ -16,6 +21,26 @@ export function runGit(cwd: string, args: string[]): GitResult {
     stdout: result.stdout.toString().trim(),
     stderr: result.stderr.toString().trim(),
   };
+}
+
+function isMissingExecutable(caught: unknown): boolean {
+  return typeof caught === "object" && caught !== null && (caught as { code?: unknown }).code === "ENOENT";
+}
+
+export function locateGitRoot(start: string): GitRootLookup {
+  try {
+    const result = Bun.spawnSync({
+      cmd: ["git", "rev-parse", "--show-toplevel"],
+      cwd: start,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const root = result.exitCode === 0 ? result.stdout.toString().trim() : "";
+    return { root: root.length > 0 ? root : null, missing: false };
+  } catch (caught) {
+    if (!isMissingExecutable(caught)) throw caught;
+    return { root: null, missing: true };
+  }
 }
 
 export function findGitRoot(start: string): string | null {

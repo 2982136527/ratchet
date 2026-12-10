@@ -289,6 +289,10 @@ describe("runGate verdicts", () => {
   });
 });
 
+test("a missing git prerequisite is exit 5, not an internal error", () => {
+  expect(exitCodeFor(problemResult("gate.git_missing", "git is required"))).toBe(5);
+});
+
 describe("failure messages are repair instructions", () => {
   const cases: Array<{
     snapshot: string;
@@ -375,6 +379,10 @@ describe("failure messages are repair instructions", () => {
         fakeEvidence({ pullRequest: async () => ({ sha: OTHER_SHA, updatedAt: "2026-12-10T18:30:00Z" }) }),
       ),
     { event: "pull_request", pr: 7 },
+  );
+
+  add("gate gate.git_missing git-missing", async () =>
+    problemResult("gate.git_missing", "git is required to locate the repository; install git or pass --no-require-ancestor"),
   );
 
   add("gate gate.token_missing token-missing", async () =>

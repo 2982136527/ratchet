@@ -1,4 +1,6 @@
-export const HELP = `ratchet 0.1.0 — process-native guardrails for agent-written code
+import { VERSION } from "../version";
+
+export const HELP = `ratchet ${VERSION} — process-native guardrails for agent-written code
 
 USAGE
   ratchet [global options] <command> [options]

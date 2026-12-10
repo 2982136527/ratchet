@@ -83,3 +83,57 @@ jobs:
         run: |
           file dist/${{ matrix.asset }}
           test -s dist/${{ matrix.asset }}
+
+  # Observation only: this job is deliberately NOT a required check yet. It
+  # proves the windows-x64 asset runs on real Windows before a release ships.
+  windows-smoke:
+    name: windows-smoke
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Build windows-x64 binary
+        run: bun build --compile --minify --target=bun-windows-x64 src/cli/index.ts --outfile dist/ratchet-windows-x64.exe
+
+      - name: Version smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = & ./dist/ratchet-windows-x64.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "ratchet --version exited $LASTEXITCODE" }
+          Write-Host "ratchet $version"
+          if ($version.Trim() -notmatch '^\d+\.\d+\.\d+') { throw "unexpected version output: $version" }
+
+      - name: Init and gate verify in a temporary repository
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $repo = Join-Path $env:RUNNER_TEMP "ratchet-windows-smoke"
+          New-Item -ItemType Directory -Path $repo -Force | Out-Null
+          git init -q -b main $repo
+          if ($LASTEXITCODE -ne 0) { throw "git init exited $LASTEXITCODE" }
+          Push-Location $repo
+          try {
+            $exe = Join-Path $env:GITHUB_WORKSPACE "dist/ratchet-windows-x64.exe"
+            & $exe init --repo 2982136527/ratchet --owner-handle 2982136527
+            if ($LASTEXITCODE -ne 0) { throw "ratchet init exited $LASTEXITCODE" }
+            # Known green push run: the v0.1.0 release commit on main.
+            & $exe gate verify --sha 0390ef519dc2564046fe1b5f701cf6c360301b8c
+            if ($LASTEXITCODE -ne 0) { throw "gate verify exited $LASTEXITCODE" }
+          } finally {
+            Pop-Location
+          }

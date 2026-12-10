@@ -27,6 +27,8 @@ ratchet [全局参数] <命令> [<子命令>] [参数]
 配置优先级：**命令行参数 > 环境变量 > `ratchet.yaml` > 内置默认值**。
 环境变量：`RATCHET_CONFIG`、`RATCHET_REPO`、`RATCHET_GITHUB_TOKEN`、`GH_TOKEN`、`GITHUB_TOKEN`、`NO_COLOR`、`RATCHET_LOG`（`debug|info|warn|error`）。
 
+本地前置：`git` 必须在 `PATH` 上。`gate verify` 用 git 定位仓库根（`ratchet.yaml`）；缺失时按 §4.2 的 `gate.git_missing` 处理。
+
 ### 1.2 输出契约
 
 - **人类模式**：正常结果到 stdout；错误、警告、进度到 stderr。退出码表达结果。
@@ -341,6 +343,7 @@ Ratchet doctor · owner/repo · v0.1.0
 
 1. `--sha` 格式：`^[0-9a-f]{40}$`，小写化后比较。失败 exit 2。
 2. 读取配置与 token；缺配置/仓库 → 3，缺 token → 5（`gate.token_missing`）。
+2a. git 前置条件：`gate verify` 用 git 定位仓库根（`ratchet.yaml`）。git 不在 `PATH` 且祖先检查开启 → exit 5（`gate.git_missing`）；消息给出 `git --version` 与 `--no-require-ancestor`，后者显式跳过祖先前置并允许命令在无 git 的环境继续。祖先检查本身仍走第 4 步的 GitHub compare API。
 3. 解析 workflow 名：`GET /repos/{repo}/actions/workflows?per_page=100`，按 `name` 精确匹配；找不到或同名多个 → exit 3（`gate.workflow_unknown`）。对每个 workflow 取候选 run，找 `status=completed && conclusion=success`：
    - `event=push`：`GET .../workflows/{id}/runs?head_sha={sha}&per_page=100`，过滤 `event=push` 且 `head_branch == --branch`。
    - `event=pull_request`：先 `GET /repos/{repo}/pulls/{pr}`，要求 `head.sha == --sha`（否则 exit 6 `gate.pr_head_mismatch`）；再 `GET .../workflows/{id}/runs?event=pull_request&created=>={pr.updated_at-7d}&per_page=100`，过滤 `run.pull_requests[].number == --pr`；若 run 没有 `pull_requests[]`（旧 API 行为），才接受 `run.head_sha == --sha`。Actions 在 PR 事件下可能把 check suite 关联到 merge commit；**不允许**用 merge commit 的 SHA 代替 PR head。
@@ -392,6 +395,7 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
 | `gate.bad_tag` | tag 不符合 semver 形态 | 4 |
 | `gate.tag_exists` | tag 已存在 | 6 |
 | `gate.release_exists` | release 已存在 | 6 |
+| `gate.git_missing` | git 不在 `PATH`，且祖先检查开启 | 5 |
 | `gate.api_error` | 认证/限流/网络 | 5 |
 | `gate.config` | 缺 repo/token/workflow 名 | 3 |
 
