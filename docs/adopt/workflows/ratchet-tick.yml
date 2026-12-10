@@ -1,0 +1,115 @@
+name: ratchet-tick
+
+# The clock plane. Without a bot token it is report-only: it scans by
+# watermark, prints the tick JSON, and uploads it as an artifact. Add a
+# fine-grained PAT as RATCHET_BOT_TOKEN (contents + pull requests: write) to
+# let it open a candidate PR instead. A GITHUB_TOKEN-created PR does not
+# trigger further workflows, which is why the write mode needs its own token.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Backfill start (ISO-8601). Leave empty to resume from the watermark."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: ratchet-tick
+  cancel-in-progress: false
+
+env:
+  RATCHET_REF: 63712f28693ea801214f85ec631ffdec9c806e25
+
+jobs:
+  ratchet-tick:
+    name: ratchet-tick
+    runs-on: ubuntu-latest
+    env:
+      BOT_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RATCHET_BOT_TOKEN || github.token }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Build Ratchet
+        run: |
+          git clone --quiet https://github.com/2982136527/ratchet.git "$RUNNER_TEMP/ratchet-src"
+          cd "$RUNNER_TEMP/ratchet-src"
+          git checkout --quiet "$RATCHET_REF"
+          bun install --frozen-lockfile
+          bun run build
+          echo "$RUNNER_TEMP/ratchet-src/dist" >> "$GITHUB_PATH"
+
+      - name: Run tick
+        env:
+          RATCHET_GITHUB_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN || github.token }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tick"
+          SINCE_ARG=()
+          if [ -n "${SINCE:-}" ]; then SINCE_ARG=(--since "$SINCE"); fi
+          if [ -n "${BOT_TOKEN:-}" ]; then
+            ratchet tick run "${SINCE_ARG[@]}" --json | tee "$RUNNER_TEMP/tick/report.json"
+          else
+            ratchet tick run "${SINCE_ARG[@]}" --dry-run --json | tee "$RUNNER_TEMP/tick/report.json"
+          fi
+
+      - name: Open a candidate PR
+        if: env.BOT_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- docs/ledger docs/ticks; then
+            echo "No ledger changes in this window."
+            exit 0
+          fi
+          BRANCH="ratchet/tick-${GITHUB_RUN_ID}"
+          git config user.name "ratchet-tick[bot]"
+          git config user.email "ratchet-tick[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add docs/ledger docs/ticks
+          git commit -m "ratchet: tick candidates $(date -u +%Y-%m-%d)"
+          git push origin "$BRANCH"
+          gh pr create \
+            --title "ratchet: tick candidates $(date -u +%Y-%m-%d)" \
+            --body "$(cat <<'BODY'
+          Candidates produced by `ratchet tick run`.
+
+          This PR was opened by the tick. It does not promote rules, edit workflows, or merge itself.
+          A human reviews the diff, fills `Reviewed-head:` with the full head SHA, and fills the
+          negative-space sections below.
+
+          ## Ran
+
+          ## Broke manually
+
+          ## Not tried
+          BODY
+          )"
+
+      - name: Upload the tick report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tick-report
+          path: ${{ runner.temp }}/tick
+          if-no-files-found: ignore
