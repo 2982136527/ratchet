@@ -64,7 +64,7 @@ shared-ledger semantics for multiple writers get designed (see Roadmap).
 
 ## 30-second quickstart
 
-Prerequisites: Bun >= 1.4, git, and curl (the gate's synchronous HTTPS transport). Ratchet is not
+Prerequisites: Bun >= 1.4 and git. Ratchet is not
 published to npm yet, so the install is from source. The flow below was run from a fresh clone on
 2026-12-11; the short-SHA refusal is the expected result.
 

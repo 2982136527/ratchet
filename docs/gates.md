@@ -128,8 +128,8 @@ gh workflow run release-gate.yml \
 3. **没有 merge queue。** 个人仓库/当前计划不保证支持；降级为 `--match-head-commit`
    + required checks + “分支必须最新”。
 4. **GitHub 证据适配器已实现（v0.1）。** `src/gate/github.ts` 读取精确 SHA 的 `push` run，
-   `src/gate/run.ts` 编排祖先/绿/ tag 判定。仍有的缺口：token 必需（没有就 exit 5）；系统
-   `curl` 是同步传输依赖（与 `git` 同类的外部命令）；GitHub Enterprise 不支持；请求不自动重试。
+   `src/gate/run.ts` 编排祖先/绿/ tag 判定。仍有的缺口：token 必需（没有就 exit 5）；用 Bun 内置
+   `fetch`（无新依赖、无外部命令）；GitHub Enterprise 不支持；请求不自动重试。
    真实验证：`RATCHET_INTEGRATION=1 bun test test/gate.integration.test.ts`（已知绿 SHA 0，
    未验证 SHA 非 0）；单元负例见 `test/gate.test.ts` 与 `test/gate-github.test.ts`。
 5. **CODEOWNERS 还没有强制 review。** `.github/CODEOWNERS` 已声明 owner，但 required

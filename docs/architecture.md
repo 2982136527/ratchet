@@ -83,8 +83,8 @@ flowchart LR
 
 **接缝：** `GateDeps.findGreenCi(sha, workflow)` 与 `GateDeps.isAncestorOf` 仍是纯依赖。
 网络实现放在 `src/gate/github.ts`（`GateEvidence`），编排放在 `src/gate/run.ts`，
-`verifyExactSha` 不导入任何网络模块。CLI 入口目前是同步的，所以适配器用系统 `curl` 做同步
-HTTPS（token 走 stdin config，不进 argv）；换异步入口时只需替换 `HttpTransport`。
+`verifyExactSha` 不导入任何网络模块。网络适配器用 Bun 内置 `fetch` + `AbortSignal`
+（10s connect / 30s total）；`HttpTransport` 可注入 fake，单元测试不触网。
 
 退出码是契约：`0 OK`、`1 INTERNAL`、`2 USAGE`、`3 DATA`、`4 POLICY`、`5 EXTERNAL`、`6 CONFLICT`。
 脚本和 CI 只依赖退出码；不要为了“让命令成功”把 5 改成 0。

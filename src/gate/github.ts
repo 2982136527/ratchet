@@ -1,6 +1,6 @@
 import { VERSION } from "../version";
 import { GateApiError, clip } from "./errors";
-import { createCurlTransport, type HttpTransport } from "./http";
+import { createFetchTransport, type HttpTransport } from "./http";
 import {
   type AncestorEvidence,
   type GateEvidence,
@@ -55,16 +55,16 @@ class GitHubEvidence implements GateEvidence {
   constructor(options: GitHubEvidenceOptions) {
     this.repo = options.repo;
     this.token = options.token;
-    this.transport = options.transport ?? createCurlTransport();
+    this.transport = options.transport ?? createFetchTransport();
     this.apiBase = (options.apiBase ?? GITHUB_API_BASE).replace(/\/+$/, "");
   }
 
-  resolveWorkflows(names: string[]): WorkflowRef[] {
+  async resolveWorkflows(names: string[]): Promise<WorkflowRef[]> {
     const byId = new Map<number, ApiWorkflow>();
     let total = Number.POSITIVE_INFINITY;
 
     for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const data = this.getJson<{ total_count?: unknown; workflows?: unknown }>(
+      const data = await this.getJson<{ total_count?: unknown; workflows?: unknown }>(
         `/repos/${this.repo}/actions/workflows`,
         { per_page: PAGE_SIZE, page },
       );
@@ -109,8 +109,8 @@ class GitHubEvidence implements GateEvidence {
     });
   }
 
-  ancestor(sha: string, branch: string): AncestorEvidence {
-    const data = this.getJson<{ status?: unknown; ahead_by?: unknown; behind_by?: unknown }>(
+  async ancestor(sha: string, branch: string): Promise<AncestorEvidence> {
+    const data = await this.getJson<{ status?: unknown; ahead_by?: unknown; behind_by?: unknown }>(
       `/repos/${this.repo}/compare/${sha}...${encodeURIComponent(branch)}`,
     );
     const status = typeof data.status === "string" ? data.status : null;
@@ -134,8 +134,8 @@ class GitHubEvidence implements GateEvidence {
     });
   }
 
-  pullRequest(pr: number): PullRequestEvidence {
-    const data = this.getJson<{ head?: unknown; updated_at?: unknown }>(`/repos/${this.repo}/pulls/${pr}`);
+  async pullRequest(pr: number): Promise<PullRequestEvidence> {
+    const data = await this.getJson<{ head?: unknown; updated_at?: unknown }>(`/repos/${this.repo}/pulls/${pr}`);
     const head = isRecord(data.head) ? data.head.sha : undefined;
     if (typeof head !== "string" || typeof data.updated_at !== "string") {
       throw new GateApiError({
@@ -146,7 +146,7 @@ class GitHubEvidence implements GateEvidence {
     return { sha: head.toLowerCase(), updatedAt: data.updated_at };
   }
 
-  runs(request: RunRequest): RunEvidence {
+  async runs(request: RunRequest): Promise<RunEvidence> {
     const sha = request.sha.toLowerCase();
     const byId = new Map<number, ApiRun>();
     let total = Number.POSITIVE_INFINITY;
@@ -160,7 +160,7 @@ class GitHubEvidence implements GateEvidence {
       } else {
         query.head_sha = sha;
       }
-      const data = this.getJson<{ total_count?: unknown; workflow_runs?: unknown }>(
+      const data = await this.getJson<{ total_count?: unknown; workflow_runs?: unknown }>(
         `/repos/${this.repo}/actions/workflows/${request.workflow.id}/runs`,
         query,
       );
@@ -186,17 +186,17 @@ class GitHubEvidence implements GateEvidence {
     return classifyNone([...byId.values()], request, sha);
   }
 
-  tagExists(tag: string): boolean {
+  async tagExists(tag: string): Promise<boolean> {
     return this.exists(`/repos/${this.repo}/git/ref/tags/${encodeURIComponent(tag)}`);
   }
 
-  releaseExists(tag: string): boolean {
+  async releaseExists(tag: string): Promise<boolean> {
     return this.exists(`/repos/${this.repo}/releases/tags/${encodeURIComponent(tag)}`);
   }
 
-  private exists(path: string): boolean {
+  private async exists(path: string): Promise<boolean> {
     try {
-      this.getJson<unknown>(path);
+      await this.getJson<unknown>(path);
       return true;
     } catch (caught) {
       if (caught instanceof GateApiError && caught.problem.code === "gate.not_found") return false;
@@ -204,14 +204,14 @@ class GitHubEvidence implements GateEvidence {
     }
   }
 
-  private getJson<T>(path: string, query?: Record<string, string | number>): T {
+  private async getJson<T>(path: string, query?: Record<string, string | number>): Promise<T> {
     const url = new URL(`${this.apiBase}${path}`);
     if (query) {
       for (const [key, value] of Object.entries(query)) {
         url.searchParams.set(key, String(value));
       }
     }
-    const response = this.transport.request({
+    const response = await this.transport.request({
       url: url.toString(),
       headers: {
         Authorization: `Bearer ${this.token}`,

@@ -47,7 +47,7 @@ Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门�
 
 ## 30 秒快速开始
 
-前置：Bun >= 1.4、git 和 curl（gate 的同步 HTTPS 传输）。Ratchet 还没有发布到 npm，所以从源码安装。下面的流程在 2026-12-11 从 fresh clone 实测过；短 SHA 的拒绝是预期结果。
+前置：Bun >= 1.4 和 git。Ratchet 还没有发布到 npm，所以从源码安装。下面的流程在 2026-12-11 从 fresh clone 实测过；短 SHA 的拒绝是预期结果。
 
 ```bash
 git clone https://github.com/2982136527/ratchet.git

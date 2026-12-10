@@ -49,12 +49,12 @@ export type RunEvidence =
   | { state: "none"; kind: NoneKind; detail: string; candidates: RunSummary[] };
 
 export interface GateEvidence {
-  resolveWorkflows(names: string[]): WorkflowRef[];
-  ancestor(sha: string, branch: string): AncestorEvidence;
-  pullRequest(pr: number): PullRequestEvidence;
-  runs(request: RunRequest): RunEvidence;
-  tagExists(tag: string): boolean;
-  releaseExists(tag: string): boolean;
+  resolveWorkflows(names: string[]): Promise<WorkflowRef[]>;
+  ancestor(sha: string, branch: string): Promise<AncestorEvidence>;
+  pullRequest(pr: number): Promise<PullRequestEvidence>;
+  runs(request: RunRequest): Promise<RunEvidence>;
+  tagExists(tag: string): Promise<boolean>;
+  releaseExists(tag: string): Promise<boolean>;
 }
 
 export interface GateRunInput extends GateInput {
@@ -101,7 +101,7 @@ export function exitCodeFor(result: GateResult): GateExitCode {
   return 5;
 }
 
-export function runGate(input: GateRunInput, evidence: GateEvidence): GateRunResult {
+export async function runGate(input: GateRunInput, evidence: GateEvidence): Promise<GateRunResult> {
   const normalized = normalizeFullSha(input.sha);
   if (normalized === null) {
     return wrap(badShaResult(input.sha), [], tagFor(input.tag, false));
@@ -120,7 +120,7 @@ export function runGate(input: GateRunInput, evidence: GateEvidence): GateRunRes
 
   let refs: WorkflowRef[];
   try {
-    refs = evidence.resolveWorkflows(input.workflows);
+    refs = await evidence.resolveWorkflows(input.workflows);
   } catch (caught) {
     const problem = problemFrom(caught);
     return wrap(failure("unknown", problem.code, normalized, problem.message, problem), [], tagFor(input.tag, false));
@@ -144,7 +144,7 @@ export function runGate(input: GateRunInput, evidence: GateEvidence): GateRunRes
       return wrap(failure("invalid", problem.code, normalized, problem.message, problem), [], tagFor(input.tag, false));
     }
     try {
-      const pull = evidence.pullRequest(input.pr);
+      const pull = await evidence.pullRequest(input.pr);
       const head = pull.sha.toLowerCase();
       if (head !== normalized) {
         return wrap(
@@ -176,11 +176,12 @@ export function runGate(input: GateRunInput, evidence: GateEvidence): GateRunRes
     }
   }
 
-  const deps: GateDeps = {
-    isAncestorOf: (sha, ref): AncestorLookup => {
-      try {
-        const found = evidence.ancestor(sha, ref);
-        return found.state === "ancestor"
+  let ancestorLookup: AncestorLookup | null = null;
+  if (input.requireAncestor) {
+    try {
+      const found = await evidence.ancestor(normalized, input.defaultBranch);
+      ancestorLookup =
+        found.state === "ancestor"
           ? {
               state: "ancestor",
               compareStatus: found.compareStatus,
@@ -193,34 +194,56 @@ export function runGate(input: GateRunInput, evidence: GateEvidence): GateRunRes
               aheadBy: found.aheadBy,
               behindBy: found.behindBy,
             };
-      } catch (caught) {
-        const problem = problemFrom(caught);
-        return { state: "unknown", reason: problem.message, problem };
-      }
-    },
-    findGreenCi: (sha, workflow): CiLookup => {
+    } catch (caught) {
+      const problem = problemFrom(caught);
+      ancestorLookup = { state: "unknown", reason: problem.message, problem };
+    }
+  }
+
+  const ciLookups = new Map<string, CiLookup>();
+  if (ancestorLookup === null || ancestorLookup.state === "ancestor") {
+    for (const workflow of input.workflows) {
       const ref = byName.get(workflow);
-      if (!ref) {
-        return { state: "none", kind: "missing", detail: `workflow \`${workflow}\` was not resolved` };
+      if (ref === undefined) {
+        ciLookups.set(workflow, {
+          state: "none",
+          kind: "missing",
+          detail: `workflow \`${workflow}\` was not resolved`,
+        });
+        break;
       }
+      let lookup: CiLookup;
       try {
-        const found = evidence.runs({
-          sha,
+        const found = await evidence.runs({
+          sha: normalized,
           workflow: ref,
           event: input.event,
           branch: input.branch,
           pr: input.pr,
           createdSince,
         });
-        if (found.state === "green") {
-          return { state: "green", runUrl: found.run.url, evidence: found.run };
-        }
-        return { state: "none", kind: found.kind, detail: found.detail, candidates: found.candidates };
+        lookup =
+          found.state === "green"
+            ? { state: "green", runUrl: found.run.url, evidence: found.run }
+            : { state: "none", kind: found.kind, detail: found.detail, candidates: found.candidates };
       } catch (caught) {
         const problem = problemFrom(caught);
-        return { state: "unknown", reason: problem.message, problem };
+        lookup = { state: "unknown", reason: problem.message, problem };
       }
-    },
+      ciLookups.set(workflow, lookup);
+      if (lookup.state === "none") break;
+    }
+  }
+
+  const deps: GateDeps = {
+    isAncestorOf: (): AncestorLookup =>
+      ancestorLookup ?? { state: "unknown", reason: "the ancestor check was not requested" },
+    findGreenCi: (_sha, workflow): CiLookup =>
+      ciLookups.get(workflow) ?? {
+        state: "none",
+        kind: "missing",
+        detail: `workflow \`${workflow}\` was not queried`,
+      },
   };
 
   const verdict = verifyExactSha(
@@ -237,7 +260,7 @@ export function runGate(input: GateRunInput, evidence: GateEvidence): GateRunRes
   if (input.tag !== null && verdict.status === "green") {
     tag = { checked: true, name: input.tag };
     try {
-      const exists = evidence.tagExists(input.tag);
+      const exists = await evidence.tagExists(input.tag);
       if (exists) {
         return wrap(
           failure(
@@ -251,7 +274,7 @@ export function runGate(input: GateRunInput, evidence: GateEvidence): GateRunRes
           { ...tag, exists: true },
         );
       }
-      const releaseExists = evidence.releaseExists(input.tag);
+      const releaseExists = await evidence.releaseExists(input.tag);
       if (releaseExists) {
         return wrap(
           failure(

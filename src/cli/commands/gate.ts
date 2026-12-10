@@ -2,7 +2,7 @@ import { loadConfig, ConfigError } from "../../config";
 import { findGitRoot } from "../../config/git";
 import {
   badShaResult,
-  createCurlTransport,
+  createFetchTransport,
   createGitHubEvidence,
   exitCodeFor,
   failureFor,
@@ -22,7 +22,7 @@ import type { Command } from "../args";
 
 type GateCommand = Extract<Command, { kind: "gate-verify" }>;
 
-export function runGateVerify(command: GateCommand, global: GlobalOptions): CommandResult {
+export async function runGateVerify(command: GateCommand, global: GlobalOptions): Promise<CommandResult> {
   const cwd = process.cwd();
   const root = findGitRoot(cwd) ?? cwd;
 
@@ -160,7 +160,7 @@ export function runGateVerify(command: GateCommand, global: GlobalOptions): Comm
   const evidence = createGitHubEvidence({
     repo,
     token: token.token,
-    transport: createCurlTransport(),
+    transport: createFetchTransport(),
   });
 
   const input: GateRunInput = {
@@ -175,7 +175,7 @@ export function runGateVerify(command: GateCommand, global: GlobalOptions): Comm
     tag: command.tag,
   };
 
-  return finish(runGate(input, evidence), context, command, repo, branch, requireAncestor);
+  return finish(await runGate(input, evidence), context, command, repo, branch, requireAncestor);
 }
 
 function finish(

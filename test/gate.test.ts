@@ -45,11 +45,11 @@ function runInput(overrides: Partial<GateRunInput> = {}): GateRunInput {
 
 function fakeEvidence(overrides: Partial<GateEvidence> = {}): GateEvidence {
   return {
-    resolveWorkflows: (names) =>
+    resolveWorkflows: async (names) =>
       names.map((name, index) => ({ name, id: 448871855 + index, path: `.github/workflows/${name}.yml` })),
-    ancestor: () => ({ state: "ancestor", compareStatus: "ahead", aheadBy: 1, behindBy: 0 }),
-    pullRequest: () => ({ sha: SHA, updatedAt: "2026-12-10T18:30:00Z" }),
-    runs: () => ({
+    ancestor: async () => ({ state: "ancestor", compareStatus: "ahead", aheadBy: 1, behindBy: 0 }),
+    pullRequest: async () => ({ sha: SHA, updatedAt: "2026-12-10T18:30:00Z" }),
+    runs: async () => ({
       state: "green",
       run: {
         workflow: "ci",
@@ -65,8 +65,8 @@ function fakeEvidence(overrides: Partial<GateEvidence> = {}): GateEvidence {
         url: RUN_URL,
       },
     }),
-    tagExists: () => false,
-    releaseExists: () => false,
+    tagExists: async () => false,
+    releaseExists: async () => false,
     ...overrides,
   };
 }
@@ -90,8 +90,8 @@ function problemResult(
 type GateReasonCode = Exclude<GateRunResult["code"], "ok">;
 
 describe("runGate verdicts", () => {
-  test("green: an exact-SHA completed/success push run on the default branch", () => {
-    const outcome = runGate(runInput(), fakeEvidence());
+  test("green: an exact-SHA completed/success push run on the default branch", async () => {
+    const outcome = await runGate(runInput(), fakeEvidence());
     expect(outcome.status).toBe("green");
     expect(outcome.code).toBe("ok");
     expect(exitCodeFor(outcome)).toBe(0);
@@ -100,11 +100,11 @@ describe("runGate verdicts", () => {
     expect(outcome.workflows[0]?.green).toBe(true);
   });
 
-  test("cancelled-only: a cancelled run is not green", () => {
-    const outcome = runGate(
+  test("cancelled-only: a cancelled run is not green", async () => {
+    const outcome = await runGate(
       runInput(),
       fakeEvidence({
-        runs: () => ({
+        runs: async () => ({
           state: "none",
           kind: "not_success",
           detail: "push runs on main: completed/cancelled ×2",
@@ -129,11 +129,11 @@ describe("runGate verdicts", () => {
     expect(outcome.message).toContain("cancelled");
   });
 
-  test("failure: a completed/failure run is not green", () => {
-    const outcome = runGate(
+  test("failure: a completed/failure run is not green", async () => {
+    const outcome = await runGate(
       runInput(),
       fakeEvidence({
-        runs: () => ({
+        runs: async () => ({
           state: "none",
           kind: "not_success",
           detail: "push runs on main: completed/failure ×1",
@@ -146,11 +146,11 @@ describe("runGate verdicts", () => {
     expect(exitCodeFor(outcome)).toBe(4);
   });
 
-  test("not-on-default-branch: a green run on another branch is not evidence", () => {
-    const outcome = runGate(
+  test("not-on-default-branch: a green run on another branch is not evidence", async () => {
+    const outcome = await runGate(
       runInput(),
       fakeEvidence({
-        runs: () => ({
+        runs: async () => ({
           state: "none",
           kind: "wrong_branch",
           detail: "a completed/success push run exists only on feat/side, not main",
@@ -164,11 +164,11 @@ describe("runGate verdicts", () => {
     expect(outcome.message).toContain("feat/side");
   });
 
-  test("missing-run: no run at all for the exact SHA", () => {
-    const outcome = runGate(
+  test("missing-run: no run at all for the exact SHA", async () => {
+    const outcome = await runGate(
       runInput(),
       fakeEvidence({
-        runs: () => ({ state: "none", kind: "missing", detail: "no workflow run exists for this SHA", candidates: [] }),
+        runs: async () => ({ state: "none", kind: "missing", detail: "no workflow run exists for this SHA", candidates: [] }),
       }),
     );
     expect(outcome.status).toBe("not_green");
@@ -176,11 +176,11 @@ describe("runGate verdicts", () => {
     expect(exitCodeFor(outcome)).toBe(4);
   });
 
-  test("ambiguous: duplicate workflow names are refused, not guessed", () => {
-    const outcome = runGate(
+  test("ambiguous: duplicate workflow names are refused, not guessed", async () => {
+    const outcome = await runGate(
       runInput(),
       fakeEvidence({
-        resolveWorkflows: () => {
+        resolveWorkflows: async () => {
           throw new GateApiError({
             code: "gate.workflow_unknown",
             message: "2 workflows in 2982136527/ratchet are named `ci` (ids 1, 2); refusing to guess which one is the gate",
@@ -193,11 +193,11 @@ describe("runGate verdicts", () => {
     expect(exitCodeFor(outcome)).toBe(3);
   });
 
-  test("ambiguity in the evidence stream fails closed with exit 5", () => {
-    const outcome = runGate(
+  test("ambiguity in the evidence stream fails closed with exit 5", async () => {
+    const outcome = await runGate(
       runInput(),
       fakeEvidence({
-        runs: () => {
+        runs: async () => {
           throw new GateApiError({
             code: "gate.evidence_ambiguous",
             message: "GitHub reported 700 runs for ci but only 500 could be read; refusing to classify a partial list",
@@ -210,11 +210,11 @@ describe("runGate verdicts", () => {
     expect(exitCodeFor(outcome)).toBe(5);
   });
 
-  test("not an ancestor: exit 4 with the compare status", () => {
-    const outcome = runGate(
+  test("not an ancestor: exit 4 with the compare status", async () => {
+    const outcome = await runGate(
       runInput(),
       fakeEvidence({
-        ancestor: () => ({ state: "not_ancestor", compareStatus: "behind", aheadBy: 0, behindBy: 2 }),
+        ancestor: async () => ({ state: "not_ancestor", compareStatus: "behind", aheadBy: 0, behindBy: 2 }),
       }),
     );
     expect(outcome.status).toBe("not_ancestor");
@@ -223,11 +223,11 @@ describe("runGate verdicts", () => {
     expect(outcome.ancestorDetail).toContain("behind");
   });
 
-  test("ancestor API failure is unknown, exit 5", () => {
-    const outcome = runGate(
+  test("ancestor API failure is unknown, exit 5", async () => {
+    const outcome = await runGate(
       runInput(),
       fakeEvidence({
-        ancestor: () => {
+        ancestor: async () => {
           throw new GateApiError({ code: "gate.rate_limited", message: "GitHub rate limit hit (HTTP 403)" });
         },
       }),
@@ -237,37 +237,37 @@ describe("runGate verdicts", () => {
     expect(exitCodeFor(outcome)).toBe(5);
   });
 
-  test("a green SHA with an existing tag is a conflict, exit 6", () => {
-    const outcome = runGate(runInput({ tag: "v0.1.0" }), fakeEvidence({ tagExists: () => true }));
+  test("a green SHA with an existing tag is a conflict, exit 6", async () => {
+    const outcome = await runGate(runInput({ tag: "v0.1.0" }), fakeEvidence({ tagExists: async () => true }));
     expect(outcome.status).toBe("conflict");
     expect(outcome.code).toBe("gate.tag_exists");
     expect(exitCodeFor(outcome)).toBe(6);
     expect(outcome.tag.exists).toBe(true);
   });
 
-  test("a green SHA with an existing release is a conflict, exit 6", () => {
-    const outcome = runGate(runInput({ tag: "v0.1.0" }), fakeEvidence({ releaseExists: () => true }));
+  test("a green SHA with an existing release is a conflict, exit 6", async () => {
+    const outcome = await runGate(runInput({ tag: "v0.1.0" }), fakeEvidence({ releaseExists: async () => true }));
     expect(outcome.status).toBe("conflict");
     expect(outcome.code).toBe("gate.release_exists");
     expect(exitCodeFor(outcome)).toBe(6);
   });
 
-  test("pull_request: the PR head must equal --sha", () => {
-    const outcome = runGate(
+  test("pull_request: the PR head must equal --sha", async () => {
+    const outcome = await runGate(
       runInput({ event: "pull_request", pr: 7 }),
-      fakeEvidence({ pullRequest: () => ({ sha: OTHER_SHA, updatedAt: "2026-12-10T18:30:00Z" }) }),
+      fakeEvidence({ pullRequest: async () => ({ sha: OTHER_SHA, updatedAt: "2026-12-10T18:30:00Z" }) }),
     );
     expect(outcome.status).toBe("conflict");
     expect(outcome.code).toBe("gate.pr_head_mismatch");
     expect(exitCodeFor(outcome)).toBe(6);
   });
 
-  test("pull_request: a green run associated with the PR is accepted", () => {
-    const outcome = runGate(
+  test("pull_request: a green run associated with the PR is accepted", async () => {
+    const outcome = await runGate(
       runInput({ event: "pull_request", pr: 7 }),
       fakeEvidence({
-        pullRequest: () => ({ sha: SHA, updatedAt: "2026-12-10T18:30:00Z" }),
-        runs: () => ({
+        pullRequest: async () => ({ sha: SHA, updatedAt: "2026-12-10T18:30:00Z" }),
+        runs: async () => ({
           state: "green",
           run: {
             workflow: "ci",
@@ -290,105 +290,136 @@ describe("runGate verdicts", () => {
 });
 
 describe("failure messages are repair instructions", () => {
-  const cases: Array<{ name: string; failure: GateFailure; snapshot: string }> = [];
+  const cases: Array<{
+    snapshot: string;
+    outcome: () => Promise<GateRunResult>;
+    context?: Partial<FailureContext>;
+  }> = [];
 
-  function add(name: string, outcome: GateRunResult, context: Partial<FailureContext> = {}): void {
-    const failure = failureFor(outcome, { ...CONTEXT, ...context });
-    cases.push({ name, failure, snapshot: `gate ${outcome.code} ${name}` });
+  function add(snapshot: string, outcome: () => Promise<GateRunResult>, context: Partial<FailureContext> = {}): void {
+    cases.push({ snapshot, outcome, context });
   }
 
-  const cancelled = runGate(
-    runInput(),
-    fakeEvidence({
-      runs: () => ({
-        state: "none",
-        kind: "not_success",
-        detail: "push runs on main: completed/cancelled ×2",
-        candidates: [],
+  add("gate gate.not_green cancelled", () =>
+    runGate(
+      runInput(),
+      fakeEvidence({
+        runs: async () => ({
+          state: "none",
+          kind: "not_success",
+          detail: "push runs on main: completed/cancelled ×2",
+          candidates: [],
+        }),
       }),
-    }),
-  );
-  add("cancelled", cancelled);
-
-  const missing = runGate(
-    runInput(),
-    fakeEvidence({ runs: () => ({ state: "none", kind: "missing", detail: "no workflow run exists for this SHA", candidates: [] }) }),
-  );
-  add("missing", missing);
-
-  const wrongBranch = runGate(
-    runInput(),
-    fakeEvidence({
-      runs: () => ({ state: "none", kind: "wrong_branch", detail: "a completed/success push run exists only on feat/x, not main", candidates: [] }),
-    }),
-  );
-  add("wrong-branch", wrongBranch);
-
-  const notAncestor = runGate(
-    runInput(),
-    fakeEvidence({ ancestor: () => ({ state: "not_ancestor", compareStatus: "diverged", aheadBy: 0, behindBy: 3 }) }),
-  );
-  add("not-ancestor", notAncestor);
-
-  const duplicate = runGate(
-    runInput(),
-    fakeEvidence({
-      resolveWorkflows: () => {
-        throw new GateApiError({ code: "gate.workflow_unknown", message: "2 workflows are named `ci` (ids 1, 2)" });
-      },
-    }),
-  );
-  add("workflow-unknown", duplicate);
-
-  const tagExists = runGate(runInput({ tag: "v0.1.0" }), fakeEvidence({ tagExists: () => true }));
-  add("tag-exists", tagExists, { tag: "v0.1.0" });
-
-  const releaseExists = runGate(runInput({ tag: "v0.1.0" }), fakeEvidence({ releaseExists: () => true }));
-  add("release-exists", releaseExists, { tag: "v0.1.0" });
-
-  const prMismatch = runGate(
-    runInput({ event: "pull_request", pr: 7 }),
-    fakeEvidence({ pullRequest: () => ({ sha: OTHER_SHA, updatedAt: "2026-12-10T18:30:00Z" }) }),
-  );
-  add("pr-head-mismatch", prMismatch, { event: "pull_request", pr: 7 });
-
-  add(
-    "token-missing",
-    problemResult("gate.token_missing", "no GitHub token found in RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN"),
-  );
-
-  add(
-    "rate-limited",
-    problemResult(
-      "gate.rate_limited",
-      "GitHub rate limit hit (HTTP 403); retry after 2026-12-11T05:00:00Z",
-      {
-        code: "gate.rate_limited",
-        message: "GitHub rate limit hit (HTTP 403); retry after 2026-12-11T05:00:00Z",
-        status: 403,
-        resetAt: "2026-12-11T05:00:00Z",
-        retryAfterSeconds: null,
-      },
     ),
   );
 
-  add("forbidden", problemResult("gate.forbidden", "GitHub returned 403 for /repos/2982136527/ratchet/actions/workflows"));
-  add("unauthorized", problemResult("gate.unauthorized", "GitHub rejected the token (HTTP 401)"));
-  add("not-found", problemResult("gate.not_found", "GitHub returned 404 for /repos/2982136527/ratchet/actions/workflows"));
-  add("network", problemResult("gate.network", "curl failed with exit 7"));
+  add("gate gate.not_green missing", () =>
+    runGate(
+      runInput(),
+      fakeEvidence({
+        runs: async () => ({ state: "none", kind: "missing", detail: "no workflow run exists for this SHA", candidates: [] }),
+      }),
+    ),
+  );
+
+  add("gate gate.not_green wrong-branch", () =>
+    runGate(
+      runInput(),
+      fakeEvidence({
+        runs: async () => ({
+          state: "none",
+          kind: "wrong_branch",
+          detail: "a completed/success push run exists only on feat/x, not main",
+          candidates: [],
+        }),
+      }),
+    ),
+  );
+
+  add("gate gate.not_ancestor not-ancestor", () =>
+    runGate(
+      runInput(),
+      fakeEvidence({ ancestor: async () => ({ state: "not_ancestor", compareStatus: "diverged", aheadBy: 0, behindBy: 3 }) }),
+    ),
+  );
+
+  add("gate gate.workflow_unknown workflow-unknown", () =>
+    runGate(
+      runInput(),
+      fakeEvidence({
+        resolveWorkflows: async () => {
+          throw new GateApiError({ code: "gate.workflow_unknown", message: "2 workflows are named `ci` (ids 1, 2)" });
+        },
+      }),
+    ),
+  );
+
   add(
-    "api-error",
+    "gate gate.tag_exists tag-exists",
+    () => runGate(runInput({ tag: "v0.1.0" }), fakeEvidence({ tagExists: async () => true })),
+    { tag: "v0.1.0" },
+  );
+
+  add(
+    "gate gate.release_exists release-exists",
+    () => runGate(runInput({ tag: "v0.1.0" }), fakeEvidence({ releaseExists: async () => true })),
+    { tag: "v0.1.0" },
+  );
+
+  add(
+    "gate gate.pr_head_mismatch pr-head-mismatch",
+    () =>
+      runGate(
+        runInput({ event: "pull_request", pr: 7 }),
+        fakeEvidence({ pullRequest: async () => ({ sha: OTHER_SHA, updatedAt: "2026-12-10T18:30:00Z" }) }),
+      ),
+    { event: "pull_request", pr: 7 },
+  );
+
+  add("gate gate.token_missing token-missing", async () =>
+    problemResult("gate.token_missing", "no GitHub token found in RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN"),
+  );
+
+  add("gate gate.rate_limited rate-limited", async () =>
+    problemResult("gate.rate_limited", "GitHub rate limit hit (HTTP 403); retry after 2026-12-11T05:00:00Z", {
+      code: "gate.rate_limited",
+      message: "GitHub rate limit hit (HTTP 403); retry after 2026-12-11T05:00:00Z",
+      status: 403,
+      resetAt: "2026-12-11T05:00:00Z",
+      retryAfterSeconds: null,
+    }),
+  );
+
+  add("gate gate.forbidden forbidden", async () =>
+    problemResult("gate.forbidden", "GitHub returned 403 for /repos/2982136527/ratchet/actions/workflows"),
+  );
+
+  add("gate gate.unauthorized unauthorized", async () =>
+    problemResult("gate.unauthorized", "GitHub rejected the token (HTTP 401)"),
+  );
+
+  add("gate gate.not_found not-found", async () =>
+    problemResult("gate.not_found", "GitHub returned 404 for /repos/2982136527/ratchet/actions/workflows"),
+  );
+
+  add("gate gate.network network", async () =>
+    problemResult("gate.network", "cannot reach api.github.com: fetch failed"),
+  );
+
+  add("gate gate.api_error api-error", async () =>
     problemResult("gate.api_error", "GitHub returned invalid JSON for /repos/2982136527/ratchet/actions/workflows"),
   );
-  add(
-    "evidence-ambiguous",
+
+  add("gate gate.evidence_ambiguous evidence-ambiguous", async () =>
     problemResult("gate.evidence_ambiguous", "GitHub reported 700 runs but only 500 could be read"),
   );
 
   for (const item of cases) {
-    test(`shape and snapshot: ${item.snapshot}`, () => {
-      assertShape(item.failure);
-      const rendered = renderError(item.failure as CliError);
+    test(`shape and snapshot: ${item.snapshot}`, async () => {
+      const failure = failureFor(await item.outcome(), { ...CONTEXT, ...item.context });
+      assertShape(failure);
+      const rendered = renderError(failure as CliError);
       expect(rendered).toMatchSnapshot(item.snapshot);
     });
   }

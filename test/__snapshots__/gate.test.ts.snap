@@ -118,10 +118,10 @@ How to verify: gh api repos/2982136527/ratchet --jq .full_name"
 `;
 
 exports[`failure messages are repair instructions shape and snapshot: gate gate.network network: gate gate.network network 1`] = `
-"[ratchet:gate.network] cannot reach api.github.com: curl failed with exit 7
+"[ratchet:gate.network] cannot reach api.github.com: fetch failed
 
 Why it is expensive: The exact-SHA rule needs 1 live GitHub API read; a network failure leaves 0 evidence, and unknown is never green.
-Where to fix: https transport (the system curl binary) → https://api.github.com
+Where to fix: HTTPS transport (Bun fetch) → https://api.github.com
 What to write: Check DNS, proxy, and egress from this machine, then re-run; do not tag while the gate cannot read evidence.
 How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c"
 `;

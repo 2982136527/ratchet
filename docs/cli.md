@@ -438,9 +438,8 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
 - **token 顺序**：`RATCHET_GITHUB_TOKEN` > `GH_TOKEN` > `GITHUB_TOKEN`；都没有时 exit 5
   （`gate.token_missing`），不发匿名请求。token 只进 HTTPS 请求头，不写日志、不写 `--json`、
   不出现在 `argv`。
-- **传输**：CLI 入口目前同步调用 `runGateVerify`，适配器用系统 `curl`（与 `git` 相同的外部命令
-  模式）做同步 HTTPS；token 通过 stdin 的 curl config 传入，`--proto =https`，超时 30s。
-  **单次尝试，不自动重试**；403/429 只报告 reset 时间，避免重试风暴。
+- **传输**：Bun 内置 `fetch` + `AbortSignal`，10s 连接超时 / 30s 总超时，`redirect: "error"`；
+  token 只进请求头。**单次尝试，不自动重试**；403/429 只报告 reset 时间，避免重试风暴。
 - **分页**：workflow 与 run 列表 `per_page=100`、最多 5 页；仍无法唯一分类时 exit 5
   （`gate.evidence_ambiguous`），不把部分列表当全量。
 - **缺失 vs 读不到**：该 SHA 没有 run 是可判定的假 → exit 4 `gate.not_green`；5 只表示
@@ -466,7 +465,7 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
 | `gate.unauthorized` / `gate.forbidden` | 5 | 401 / 403（非限流） |
 | `gate.rate_limited` | 5 | 403（限流）或 429；带 reset/retry-after，不重试 |
 | `gate.not_found` | 5 | 仓库/PR/compare 404 |
-| `gate.network` / `gate.api_error` | 5 | curl 失败 / 5xx / 非法 JSON |
+| `gate.network` / `gate.api_error` | 5 | fetch 失败 / 5xx / 非法 JSON |
 | `gate.evidence_ambiguous` | 5 | 分页上限、未知 compare status、无法分类的 run 记录 |
 
 `--json` 的 `data` 在上述字段外增补 `reason_code`；失败时 `workflows[].candidates[]` 列出最多

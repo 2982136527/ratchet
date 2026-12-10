@@ -1,6 +1,3 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { GateApiError, clip } from "./errors";
 
 export interface HttpRequest {
@@ -15,105 +12,56 @@ export interface HttpResponse {
 }
 
 export interface HttpTransport {
-  request(request: HttpRequest): HttpResponse;
+  request(request: HttpRequest): Promise<HttpResponse>;
 }
 
-export interface CurlTransportOptions {
+export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+export interface FetchTransportOptions {
   timeoutSeconds?: number;
   connectTimeoutSeconds?: number;
+  fetch?: FetchLike;
 }
 
-export function createCurlTransport(options: CurlTransportOptions = {}): HttpTransport {
+export function createFetchTransport(options: FetchTransportOptions = {}): HttpTransport {
   const timeout = options.timeoutSeconds ?? 30;
   const connectTimeout = options.connectTimeoutSeconds ?? 10;
+  const fetchImpl: FetchLike = options.fetch ?? fetch;
 
   return {
-    request({ url, headers = {} }): HttpResponse {
-      const directory = mkdtempSync(join(tmpdir(), "ratchet-gate-"));
-      const headerPath = join(directory, "headers.txt");
+    async request({ url, headers = {} }): Promise<HttpResponse> {
+      const controller = new AbortController();
+      let phase: "connect" | "total" = "connect";
+      let timer = setTimeout(() => controller.abort(new Error("connect timeout")), connectTimeout * 1000);
+
       try {
-        const config = `${Object.entries(headers)
-          .map(([name, value]) => `header = "${escapeCurlConfig(`${name}: ${value}`)}"`)
-          .join("\n")}\n`;
+        const response = await fetchImpl(url, {
+          headers,
+          signal: controller.signal,
+          redirect: "error",
+        });
+        clearTimeout(timer);
+        phase = "total";
+        timer = setTimeout(() => controller.abort(new Error("total timeout")), timeout * 1000);
 
-        let proc: ReturnType<typeof Bun.spawnSync>;
-        try {
-          proc = Bun.spawnSync({
-            cmd: [
-              "curl",
-              "-q",
-              "--config",
-              "-",
-              "-sS",
-              "--max-time",
-              String(timeout),
-              "--connect-timeout",
-              String(connectTimeout),
-              "--proto",
-              "=https",
-              "--dump-header",
-              headerPath,
-              "--write-out",
-              "\n%{http_code}",
-              url,
-            ],
-            stdin: new TextEncoder().encode(config),
-            stdout: "pipe",
-            stderr: "pipe",
-          });
-        } catch (caught) {
-          const reason = caught instanceof Error ? caught.message : String(caught);
-          throw new GateApiError({
-            code: "gate.network",
-            message: `cannot run curl (required for the GitHub evidence adapter): ${clip(reason, 160)}`,
-          });
-        }
-
-        if (proc.exitCode !== 0) {
-          const stderr = (proc.stderr?.toString() ?? "").trim();
-          throw new GateApiError({
-            code: "gate.network",
-            message: `curl failed with exit ${proc.exitCode ?? "signal"}: ${clip(stderr || "no output", 200)}`,
-          });
-        }
-
-        const raw = proc.stdout?.toString() ?? "";
-        const split = raw.lastIndexOf("\n");
-        const body = split >= 0 ? raw.slice(0, split) : "";
-        const status = Number((split >= 0 ? raw.slice(split + 1) : "").trim());
-        if (!Number.isInteger(status) || status < 100 || status > 599) {
-          throw new GateApiError({
-            code: "gate.api_error",
-            message: "curl returned no usable HTTP status for the GitHub request",
-          });
-        }
-
-        return { status, headers: readHeaders(headerPath), body };
+        const body = await response.text();
+        return {
+          status: response.status,
+          headers: Object.fromEntries(response.headers.entries()),
+          body,
+        };
+      } catch (caught) {
+        const reason = caught instanceof Error ? caught.message : String(caught);
+        const timedOut = controller.signal.aborted;
+        throw new GateApiError({
+          code: "gate.network",
+          message: timedOut
+            ? `GitHub request timed out (${phase === "connect" ? `${connectTimeout}s connect` : `${timeout}s total`})`
+            : `cannot reach api.github.com: ${clip(reason, 160)}`,
+        });
       } finally {
-        rmSync(directory, { recursive: true, force: true });
+        clearTimeout(timer);
       }
     },
   };
-}
-
-function escapeCurlConfig(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-}
-
-function readHeaders(path: string): Record<string, string> {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    return {};
-  }
-  const headers: Record<string, string> = {};
-  for (const line of text.split(/\r?\n/)) {
-    const colon = line.indexOf(":");
-    if (colon <= 0) continue;
-    const name = line.slice(0, colon).trim().toLowerCase();
-    if (name.length === 0) continue;
-    headers[name] = line.slice(colon + 1).trim();
-  }
-  return headers;
 }

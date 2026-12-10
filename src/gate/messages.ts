@@ -173,15 +173,20 @@ export function failureFor(result: GateRunResult, context: FailureContext): Gate
         how: `gh api repos/${context.repo} --jq .full_name`,
       };
 
-    case "gate.network":
+    case "gate.network": {
+      const detail =
+        result.message.startsWith("cannot reach api.github.com") || result.message.startsWith("GitHub request timed out")
+          ? result.message
+          : `cannot reach api.github.com: ${result.message}`;
       return {
         code: result.code,
-        message: clip(`cannot reach api.github.com: ${result.message}`, 120),
+        message: clip(detail, 120),
         why: "The exact-SHA rule needs 1 live GitHub API read; a network failure leaves 0 evidence, and unknown is never green.",
-        where: "https transport (the system curl binary) → https://api.github.com",
+        where: "HTTPS transport (Bun fetch) → https://api.github.com",
         what: "Check DNS, proxy, and egress from this machine, then re-run; do not tag while the gate cannot read evidence.",
         how: verify,
       };
+    }
 
     case "gate.evidence_ambiguous":
       return {
