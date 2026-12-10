@@ -352,6 +352,10 @@ Why a separate token: a PR created with the built-in `GITHUB_TOKEN` does not tri
 workflows, so the required checks never run on the tick's PR. A PAT (or a GitHub App) fixes that.
 The tick never promotes a rule or merges its own PR.
 
+Without a bot token, the workflow also checks whether this repository lets `GITHUB_TOKEN` open pull
+requests at all; when it does not, it keeps the branch and the artifact and stops with a warning
+that names the setting (see Known issues).
+
 ---
 
 ## Optional — verify the gate once, in both directions
@@ -476,8 +480,34 @@ current state. Bump the pin in its own PR.
   means a newer binary does not silently change the gate. When you upgrade, run
   `ratchet init --github --dry-run`, review the diff, then `--force` (or edit the two `RATCHET_REF`
   lines) in its own PR.
+- **`GitHub Actions is not permitted to create or approve pull requests`.** The built-in
+  `GITHUB_TOKEN` cannot open the tick PR unless the repository allows it. Either enable
+  **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve
+  pull requests**, or add a `RATCHET_BOT_TOKEN` secret (fine-grained PAT with `contents: write` and
+  `pull-requests: write`). With neither, `ratchet-tick` commits the products to
+  `ratchet/tick-<date>`, uploads the report, then exits with a `::warning::` that names the setting —
+  the raw failure is `GraphQL: GitHub Actions is not permitted to create or approve pull requests`.
 - **Tick PRs created with `GITHUB_TOKEN` do not trigger CI.** Add `RATCHET_BOT_TOKEN` for write mode.
 - **No npm package.** Use the release binary or build from source, and keep the full SHA pin.
+
+## This repository is not a stock adopter
+
+`ratchet doctor --offline` reports `doctor.workflow_missing` errors when it runs against
+`2982136527/ratchet` itself. They are expected: the `doctor` CI job deliberately turns that exit 4
+into a warning, and the three generated files were never the plan here.
+
+| Generated file | What this repository actually runs | Why it is not a fault |
+| --- | --- | --- |
+| `.github/workflows/ratchet-gate.yml` | `.github/workflows/ci.yml` (lint, ledger lint, build, `bun test`, pack, npm smoke) | This repository *is* the tool, and it has run its own ci since before `init --github` existed. [ADR-0003](decisions/0003-check-names.md) keeps the check names `ci` / `reviewed-head` / `readme-pair`. |
+| `.github/workflows/ratchet-reviewed-head.yml` | `.github/workflows/reviewed-head.yml` — same predicate, older name | Renaming a required check is its own migration, not a side effect of adding a workflow file. |
+| `.github/workflows/ratchet-tick.yml` | `.github/workflows/ratchet-tick.yml` — exists, but builds this checkout instead of pinning `RATCHET_REF` | Ticking with a pinned clone of ourselves would run a binary we already replaced. Doctor reports the missing pin as `workflow.tick` **warn**, not an error. |
+
+So on this repository `doctor.workflow_missing` means "not generated here", not "broken".
+Do **not** copy `docs/adopt/workflows/*.yml` over the hand-maintained files to silence it: that
+would replace the release gate and the reviewed-head check with pinned adopter copies. A clean
+`doctor` needs the generated names, which is a migration under ADR-0003, in its own PR.
+
+Every other repository, `ratchet-example` included, should treat all three as real errors.
 
 ## Troubleshooting
 
