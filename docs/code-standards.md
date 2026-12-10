@@ -132,8 +132,8 @@ as not run, never left out”。
 空列表、0、false 或“没有数据”。UI 显示“未知/重试”，不要显示“空”。
 
 **防的事故.** 权限错误看起来像“没有项目”；用户重建数据；缓存损坏被当成空；静默数据丢失。
-本仓库的 `gate verify` 在拿不到 CI 证据时 exit 3，而不是 exit 0；config 解析失败拒绝启动，
-不静默用默认值。
+本仓库的 `gate verify` 在拿不到 CI 证据时 exit 5，而不是 exit 0；config 解析失败拒绝启动，
+不静默用默认值。fail closed 的退出码以 `docs/cli.md` §1.3 为准，规则文档不得自创码。
 
 **怎么查.** 每个新 `catch` / `if err` 的返回值 review；守卫测试覆盖“失败 → unknown”；
 日志区分“空”和“读失败”；tick 检查新增的默认值。

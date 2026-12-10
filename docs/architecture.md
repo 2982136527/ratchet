@@ -1,6 +1,6 @@
 # Architecture
 
-> 状态：v0.1。`init`、`gate verify`、`ledger lint/add/promote/retire/list` 已实现；
+> 状态：v0.1。`init`、`gate verify`（含 GitHub 证据适配器）、`ledger lint/add/promote/retire/list` 已实现；
 > `ledger observe/verify`、`tick`、`audit` 按 [docs/prd-v0.1.md](prd-v0.1.md) 与 [docs/cli.md](cli.md) 在后续线程实现。
 > 本文讲**三个平面、模块边界、依赖方向、失败语义**；字段与命令契约以 PRD 为准。
 
@@ -71,18 +71,20 @@ flowchart LR
 `src/gate/verify.ts` 只回答：**这个完整 SHA 能不能被证明是 release-green？** 判定顺序固定：
 
 1. `sha` 必须是 40 位十六进制；否则 `gate.bad_sha`，exit 2。
-2. 本地 git 必须存在这个 commit；不存在是 unknown，不是“没找到所以放行”。
-3. 若要求祖先：`main` 或 `origin/main` 必须可解析；解析不了是 unknown（exit 5），false 是
-   `gate.not_ancestor`（exit 4）。
+2. 解析 required workflow 名：`GET /repos/{repo}/actions/workflows`；找不到或同名多个是
+   `gate.workflow_unknown`（exit 3），不猜。
+3. 若要求祖先：`GET /repos/{repo}/compare/{sha}...{default_branch}`；`ahead` / `identical` 是
+   祖先，`behind` / `diverged` 是 `gate.not_ancestor`（exit 4），API 失败或未知 status 是
+   unknown（exit 5）。
 4. 每个 required workflow 必须在该精确 SHA 上有 `status=completed`、`conclusion=success` 的
    **push** run（PR/merge_group 必须显式指定 event）；PR run、后续 commit 的绿、cancelled、
    skipped、neutral 都不算。
-5. 拿不到证据 → exit 5；证明了没有绿 → exit 4；证明有绿 → exit 0。
+5. 拿不到证据 → exit 5；证明了没有绿（包括该 SHA 完全没有 run）→ exit 4；证明有绿 → exit 0。
 
-**接缝：** `GateDeps.findGreenCi(sha, workflow)`。v0.1 bootstrap 的 CLI 返回
-`{ state: "unknown", reason: "GitHub Actions evidence ... not wired up" }`，所以本地检查通过后
-仍然 exit 5。这是故意的 fail-closed；GitHub 适配器由后续线程实现，放在 CLI 适配层或
-`src/gate/github.ts`，**不要把网络调用塞进 `verifyExactSha`**。
+**接缝：** `GateDeps.findGreenCi(sha, workflow)` 与 `GateDeps.isAncestorOf` 仍是纯依赖。
+网络实现放在 `src/gate/github.ts`（`GateEvidence`），编排放在 `src/gate/run.ts`，
+`verifyExactSha` 不导入任何网络模块。网络适配器用 Bun 内置 `fetch` + `AbortSignal`
+（10s connect / 30s total）；`HttpTransport` 可注入 fake，单元测试不触网。
 
 退出码是契约：`0 OK`、`1 INTERNAL`、`2 USAGE`、`3 DATA`、`4 POLICY`、`5 EXTERNAL`、`6 CONFLICT`。
 脚本和 CI 只依赖退出码；不要为了“让命令成功”把 5 改成 0。
@@ -125,9 +127,10 @@ push 绿才证明将要发布的 commit。两者不能互相折算。
 | --- | --- |
 | 配置文件不存在 | `gate.config` / `init.*`，exit 3 |
 | YAML 解析失败/未知键 | 明确 error，exit 3，不返回空对象 |
-| commit/SHA 不存在 | unknown，exit 5（不能证明） |
+| commit/SHA 在远端不存在 | `gate.not_found`，exit 5（compare 404，不能证明） |
 | main 祖先无法判断 | unknown，exit 5 |
 | CI 证据拿不到 | unknown，exit 5 |
+| 该 SHA 完全没有 run | `gate.not_green`，exit 4（可判定的假） |
 | CI run 被取消/跳过/超时 | 不是绿；证明没有绿时 exit 4 |
 | 账本没有水位线 | tick 报告 gap，不覆盖 |
 | tag 已存在 | exit 6，不移动、不覆盖 |

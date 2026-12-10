@@ -59,7 +59,8 @@ async function main(): Promise<number> {
       return value.exitCode;
     }
     case "gate-verify": {
-      const value = runGateVerify(command, global);
+      // Evidence is fetched asynchronously; without await the CLI exits before the fetch resolves.
+      const value = await runGateVerify(command, global);
       printResult(value, global);
       return value.exitCode;
     }
