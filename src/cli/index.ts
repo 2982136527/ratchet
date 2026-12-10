@@ -6,6 +6,8 @@ import { ConfigError } from "../config";
 import { runInit } from "./commands/init";
 import { runGateVerify } from "./commands/gate";
 import { runLedger } from "./commands/ledger";
+import { runTickCommand } from "./commands/tick";
+import { runAuditCommand } from "./commands/audit";
 import { error, printResult, result } from "./output";
 import type { CommandResult, GlobalOptions } from "./types";
 
@@ -70,6 +72,16 @@ async function main(): Promise<number> {
     case "ledger-retire":
     case "ledger-list": {
       const value = await runLedger(command, global);
+      printResult(value, global);
+      return value.exitCode;
+    }
+    case "tick-run": {
+      const value = await runTickCommand(command, global);
+      printResult(value, global);
+      return value.exitCode;
+    }
+    case "audit": {
+      const value = await runAuditCommand(command, global);
       printResult(value, global);
       return value.exitCode;
     }

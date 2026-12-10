@@ -18,6 +18,7 @@ function isPlainSafe(value: string): boolean {
   if (/[\u0000-\u001f\u007f]/.test(value)) return false;
   if (/^[-?:,[\]{}#&*!|>'"%@`]/.test(value)) return false;
   if (/\s#/.test(value)) return false;
+  if (/[,\[\]{}]/.test(value)) return false;
   if (/: /.test(value)) return false;
   if (RESERVED.has(value.toLowerCase())) return false;
   if (/^[+-]?\d+(?:\.\d+)?$/.test(value)) return false;

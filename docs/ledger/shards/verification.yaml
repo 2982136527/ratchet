@@ -1,6 +1,6 @@
 schema_version: 1
 shard: verification
-updated_at: "2026-12-11T04:00:00Z"
+updated_at: "2026-12-10T20:42:00.000Z"
 entries:
   - id: L-verification-0001
     statement: 修类不修样本，覆盖所有兄弟调用点。
@@ -9,8 +9,8 @@ entries:
     class_key: verification-fix-the-class
     severity: S2
     evidence:
-      - {type: issue, repo: yetone/magpie, number: 823, observed_at: "2026-10-04T18:23:10Z", note: "会话直接废了；之后在 v0.1.909/.912/.919 修了三次"}
-      - {type: issue, repo: yetone/magpie, number: 834, observed_at: "2026-10-04T21:15:37Z", note: "v0.1.920 → .925 → .931 → .938 回来四次，每轮只修截图里的 agent"}
+      - {type: issue, repo: yetone/magpie, number: 823, observed_at: "2026-10-04T18:23:10Z", note: 会话直接废了；之后在 v0.1.909/.912/.919 修了三次}
+      - {type: issue, repo: yetone/magpie, number: 834, observed_at: "2026-10-04T21:15:37Z", note: v0.1.920 → .925 → .931 → .938 回来四次，每轮只修截图里的 agent}
       - {type: release, repo: yetone/magpie-releases, tag: v0.1.919, observed_at: "2026-10-05T05:09:00Z", note: "同一天第三次修 #823"}
     dates: ["2026-10-04", "2026-10-05"]
     since: null
@@ -24,7 +24,7 @@ entries:
     promoted: null
     retired: null
     supersedes: []
-    legacy: {source: "yetone/magpie", sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: 99}
+    legacy: {source: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: 99}
     version: 1
     created_at: "2026-12-11T04:00:00Z"
     updated_at: "2026-12-11T04:00:00Z"
@@ -36,9 +36,9 @@ entries:
     class_key: verification-red-before-green
     severity: S2
     evidence:
-      - {type: release, repo: yetone/magpie-releases, tag: v0.1.880, observed_at: "2026-10-05T16:10:15Z", note: "release 先发布，ubuntu test 16:10:46Z 才开始"}
-      - {type: commit, repo: yetone/magpie, sha: 926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23, observed_at: "2026-10-05T17:37:44Z", note: "验收第 1 条：把旧代码放回去，新测试必须失败"}
-      - {type: release, repo: yetone/magpie-releases, tag: v0.1.1049, observed_at: "2026-10-05T23:54:00Z", note: "170 个 tag 里只有 13 个在 tag commit 上全绿"}
+      - {type: release, repo: yetone/magpie-releases, tag: v0.1.880, observed_at: "2026-10-05T16:10:15Z", note: release 先发布，ubuntu test 16:10:46Z 才开始}
+      - {type: commit, repo: yetone/magpie, sha: 926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23, observed_at: "2026-10-05T17:37:44Z", note: 验收第 1 条：把旧代码放回去，新测试必须失败}
+      - {type: release, repo: yetone/magpie-releases, tag: v0.1.1049, observed_at: "2026-10-05T23:54:00Z", note: 170 个 tag 里只有 13 个在 tag commit 上全绿}
     dates: ["2026-10-05"]
     since: null
     last_verified: null
@@ -51,7 +51,7 @@ entries:
     promoted: null
     retired: null
     supersedes: []
-    legacy: {source: "yetone/magpie", sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    legacy: {source: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
     version: 1
     created_at: "2026-12-11T04:00:00Z"
     updated_at: "2026-12-11T04:00:00Z"
@@ -63,9 +63,9 @@ entries:
     class_key: verification-flake-is-finding
     severity: S2
     evidence:
-      - {type: issue, repo: yetone/magpie, number: 1524, observed_at: "2026-10-10T15:37:52Z", note: "TempDir 在测试结束后仍被写；测试隔离修了两次、每次漏一个包"}
-      - {type: commit, repo: yetone/magpie, sha: 7c632ad0b407879898698366a37a75ec0f836168, observed_at: "2026-10-10T21:26:14Z", note: "把“测试结束即清理、时序测试留余量”移入 code standards"}
-      - {type: issue, repo: yetone/magpie, number: 1794, observed_at: "2026-10-12T11:09:21Z", note: "OTel 只读第一次 export，负载下变红；四条“又见到了”评论后才有人接手"}
+      - {type: issue, repo: yetone/magpie, number: 1524, observed_at: "2026-10-10T15:37:52Z", note: TempDir 在测试结束后仍被写；测试隔离修了两次、每次漏一个包}
+      - {type: commit, repo: yetone/magpie, sha: 7c632ad0b407879898698366a37a75ec0f836168, observed_at: "2026-10-10T21:26:14Z", note: 把“测试结束即清理、时序测试留余量”移入 code standards}
+      - {type: issue, repo: yetone/magpie, number: 1794, observed_at: "2026-10-12T11:09:21Z", note: OTel 只读第一次 export，负载下变红；四条“又见到了”评论后才有人接手}
     dates: ["2026-10-10", "2026-10-12"]
     since: null
     last_verified: null
@@ -78,7 +78,61 @@ entries:
     promoted: null
     retired: null
     supersedes: []
-    legacy: {source: "yetone/magpie", sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    legacy: {source: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
     version: 1
     created_at: "2026-12-11T04:00:00Z"
     updated_at: "2026-12-11T04:00:00Z"
+
+  - id: L-verification-0004
+    statement: "reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red."
+    why: "5 failure runs with no issue means nobody is accountable for the fix; red on main blocks releases, and red on a merged PR means the required check was repaired by rerunning rather than by changing the code."
+    kind: seen
+    class_key: red-reviewed-head-reviewed-head-matches-the-current-head
+    severity: S3
+    evidence:
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48638748355", url: https://github.com/2982136527/ratchet/actions/runs/48638748355, observed_at: "2026-12-10T20:20:19Z", note: "failed on PR #5 head; tick:T-2982136527_ratchet-20261210T2042Z"}
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48638802662", url: https://github.com/2982136527/ratchet/actions/runs/48638802662, observed_at: "2026-12-10T20:20:35Z", note: "failed on PR #5 head; tick:T-2982136527_ratchet-20261210T2042Z"}
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48639633574", url: https://github.com/2982136527/ratchet/actions/runs/48639633574, observed_at: "2026-12-10T20:24:49Z", note: "failed on PR #6 head; tick:T-2982136527_ratchet-20261210T2042Z"}
+      - {type: pr, repo: 2982136527/ratchet, number: 6, url: https://github.com/2982136527/ratchet/pull/6, observed_at: "2026-12-10T20:27:37Z", note: PR merged despite the failed check; tick:T-2982136527_ratchet-20261210T2042Z}
+      - {type: pr, repo: 2982136527/ratchet, number: 5, url: https://github.com/2982136527/ratchet/pull/5, observed_at: "2026-12-10T20:23:08Z", note: PR merged despite the failed check; tick:T-2982136527_ratchet-20261210T2042Z}
+    dates: ["2026-12-10"]
+    since: null
+    last_verified: null
+    last_evidence_at: "2026-12-10T20:27:37Z"
+    state: candidate
+    owner: role:verification-owner
+    shard: verification
+    cross_refs: []
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: null
+    version: 1
+    created_at: "2026-12-10T20:42:00.000Z"
+    updated_at: "2026-12-10T20:42:00.000Z"
+
+  - id: L-verification-0005
+    statement: verify exact SHA failed 1 time on main (failure); no issue owns the red.
+    why: "1 failure run with no issue means nobody is accountable for the fix; red on main blocks releases, and red on a merged PR means the required check was repaired by rerunning rather than by changing the code."
+    kind: seen
+    class_key: red-verify-exact-sha-failure
+    severity: S2
+    evidence:
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48632704078", url: https://github.com/2982136527/ratchet/actions/runs/48632704078, observed_at: "2026-12-10T19:49:49Z", note: red on main; tick:T-2982136527_ratchet-20261210T2042Z}
+    dates: ["2026-12-10"]
+    since: null
+    last_verified: null
+    last_evidence_at: "2026-12-10T19:49:49Z"
+    state: candidate
+    owner: role:verification-owner
+    shard: verification
+    cross_refs: []
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: null
+    version: 1
+    created_at: "2026-12-10T20:42:00.000Z"
+    updated_at: "2026-12-10T20:42:00.000Z"

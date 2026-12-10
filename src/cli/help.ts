@@ -11,6 +11,8 @@ COMMANDS
   ledger promote       Promote a candidate to a rule; needs a second reviewer
   ledger retire        Move an entry to archive/ with a reason and date
   ledger list          Filter entries by shard, state, or owner (--json)
+  tick run             Scan merged work by watermark; write candidates, never promote
+  audit                Recompute release, red-on-main, tick, ledger, and guard metrics
   version              Print the version
   help                 Show this help
 
@@ -57,6 +59,26 @@ LEDGER OPTIONS
            [--date YYYY-MM-DD] --by <handle>
   list:    --shard --state --kind --owner --class-key --sha --ref
            --since --until --sort severity|age|last-evidence --limit --short
+
+TICK RUN OPTIONS
+  --since <ISO8601|T-id|sha>  Backfill start; omit to resume from the watermark
+  --until <ISO8601>    Window upper bound (default: now - lag)
+  --source <name>      commits|prs|issues|releases|checks; repeatable
+  --report-dir <path>  Human report directory (default: docs/ticks)
+  --dry-run            Compute and print; write nothing
+  --strict             Partial source failure or low coverage exits 4
+  --max-api-calls <n>  Budget for this run (default: tick.max_api_calls)
+  --allow-dirty        Allow an uncommitted ledger (deliberate rerun)
+  --json               Full tick report as one JSON document
+
+AUDIT OPTIONS
+  --period <YYYY-Qn>   Quarter (default: current quarter to today)
+  --since/--until      Custom window; must be paired
+  --offline            File metrics only; API metrics are unknown, not 0
+  --strict             Any warn/unknown metric or expired break-glass exits 4
+  --out <path.md|json> Write the report
+  --releases <n>       Recent releases to check (default: 10)
+  --json               JSON envelope
 
 EXIT CODES
   0  OK            1  INTERNAL       2  USAGE        3  DATA

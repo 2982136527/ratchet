@@ -40,3 +40,11 @@ export function planWindow(
 
   return { kind: "window", from, to: now.getTime() };
 }
+
+export * from "./model";
+export * from "./scan";
+export * from "./plan";
+export * from "./report";
+export { runTick } from "./run";
+export { GitHubTickReader, createTickReader, TickApiError } from "./github";
+export * from "./state";

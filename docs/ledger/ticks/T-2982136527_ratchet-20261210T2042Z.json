@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "tick_id": "T-2982136527_ratchet-20261210T2042Z",
+  "repo": "2982136527/ratchet",
+  "status": "complete",
+  "started_at": "2026-12-10T20:45:12.295Z",
+  "finished_at": "2026-12-10T20:45:24.408Z",
+  "window": {
+    "from": "2026-11-27T00:00:00.000Z",
+    "to": "2026-12-10T20:42:00.000Z",
+    "manual": true
+  },
+  "watermarks": {
+    "commits": {
+      "before": null,
+      "after": "81c5a5a80b0c9629c90fb0cb3b1ceec541fd75d4"
+    },
+    "prs": {
+      "before": null,
+      "after": "6"
+    },
+    "issues": {
+      "before": null,
+      "after": "0"
+    },
+    "releases": {
+      "before": null,
+      "after": "0"
+    },
+    "checks": {
+      "before": null,
+      "after": "48640190566"
+    }
+  },
+  "scanners": [
+    {
+      "id": "S1",
+      "version": "0.2.0"
+    },
+    {
+      "id": "S2",
+      "version": "0.2.0"
+    },
+    {
+      "id": "S3",
+      "version": "0.2.0"
+    },
+    {
+      "id": "S4",
+      "version": "0.2.0"
+    }
+  ],
+  "stats": {
+    "merged_prs": 6,
+    "classified_prs": 3,
+    "excluded_prs": 3,
+    "findings": 2,
+    "new_candidates": 2,
+    "updated_entries": 0,
+    "promotions_proposed": 0,
+    "api_calls": 23
+  },
+  "coverage": 1,
+  "classifications": [
+    {
+      "pr": 1,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 2,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 3,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 4,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 5,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 6,
+      "verdict": "reviewed",
+      "reason": null
+    }
+  ],
+  "findings": [
+    {
+      "signal": "S3",
+      "class_key": "red-reviewed-head-reviewed-head-matches-the-current-head",
+      "entry_id": "L-verification-0004",
+      "severity": "S3",
+      "proposal": "new_candidate",
+      "evidence": [
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "run_id": "48638748355",
+          "url": "https://github.com/2982136527/ratchet/actions/runs/48638748355",
+          "observed_at": "2026-12-10T20:20:19Z",
+          "note": "failed on PR #5 head"
+        },
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "run_id": "48638802662",
+          "url": "https://github.com/2982136527/ratchet/actions/runs/48638802662",
+          "observed_at": "2026-12-10T20:20:35Z",
+          "note": "failed on PR #5 head"
+        },
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "run_id": "48639633574",
+          "url": "https://github.com/2982136527/ratchet/actions/runs/48639633574",
+          "observed_at": "2026-12-10T20:24:49Z",
+          "note": "failed on PR #6 head"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 6,
+          "url": "https://github.com/2982136527/ratchet/pull/6",
+          "observed_at": "2026-12-10T20:27:37Z",
+          "note": "PR merged despite the failed check"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 5,
+          "url": "https://github.com/2982136527/ratchet/pull/5",
+          "observed_at": "2026-12-10T20:23:08Z",
+          "note": "PR merged despite the failed check"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 4,
+          "url": "https://github.com/2982136527/ratchet/pull/4",
+          "observed_at": "2026-12-10T20:07:31Z",
+          "note": "PR merged despite the failed check"
+        }
+      ],
+      "proposed_promotion": null
+    },
+    {
+      "signal": "S3",
+      "class_key": "red-verify-exact-sha-failure",
+      "entry_id": "L-verification-0005",
+      "severity": "S2",
+      "proposal": "new_candidate",
+      "evidence": [
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "run_id": "48632704078",
+          "url": "https://github.com/2982136527/ratchet/actions/runs/48632704078",
+          "observed_at": "2026-12-10T19:49:49Z",
+          "note": "red on main"
+        }
+      ],
+      "proposed_promotion": null
+    }
+  ],
+  "errors": [],
+  "cost": {
+    "model": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "usd": 0,
+    "api_calls": 23
+  }
+}

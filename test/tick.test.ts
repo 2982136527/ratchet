@@ -1,0 +1,578 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { defaultConfig, serializeConfig, type TickConfig } from "../src/config";
+import type {
+  CheckEvent,
+  CommitEvent,
+  CompareEvent,
+  IssueEvent,
+  PullEvent,
+  ReleaseEvent,
+  RunEvent,
+  ScannerInput,
+} from "../src/tick/model";
+import { classifyPulls, scanFixReleases, scanRedOnMain, scanRepeatFixes, scanReverts } from "../src/tick/scan";
+import { applyProposals, planProposals } from "../src/tick/plan";
+import { runTick } from "../src/tick/run";
+import { TickApiError, type TickReader } from "../src/tick/github";
+
+const FROM = Date.parse("2026-12-01T00:00:00Z");
+const TO = Date.parse("2026-12-10T00:00:00Z");
+const SHA_A = "a".repeat(40);
+const SHA_B = "b".repeat(40);
+
+function tickConfig(overrides: Partial<TickConfig> = {}): TickConfig {
+  return { ...defaultConfig("acme/app").tick, ...overrides };
+}
+
+function input(overrides: Partial<ScannerInput> = {}): ScannerInput {
+  return {
+    repo: "acme/app",
+    window: { from: FROM, to: TO },
+    config: tickConfig(),
+    defaultBranch: "main",
+    requiredWorkflows: ["ci"],
+    commits: [],
+    pulls: [],
+    lookbackPulls: [],
+    issues: [],
+    releases: [],
+    runs: [],
+    checks: [],
+    filesByPr: new Map(),
+    compares: [],
+    issuesReadable: true,
+    ...overrides,
+  };
+}
+
+function pull(overrides: Partial<PullEvent> = {}): PullEvent {
+  return {
+    number: 1,
+    title: "feat: add a queue",
+    body: "",
+    mergedAt: "2026-12-05T00:00:00Z",
+    mergeCommitSha: SHA_A,
+    headSha: SHA_B,
+    headRef: "feat/queue",
+    baseRef: "main",
+    author: "alice",
+    labels: [],
+    url: "https://github.com/acme/app/pull/1",
+    ...overrides,
+  };
+}
+
+function issue(overrides: Partial<IssueEvent> = {}): IssueEvent {
+  return {
+    number: 42,
+    title: "queue drops messages",
+    body: "",
+    state: "open",
+    updatedAt: "2026-12-06T00:00:00Z",
+    labels: ["bug"],
+    url: "https://github.com/acme/app/issues/42",
+    ...overrides,
+  };
+}
+
+function run(overrides: Partial<RunEvent> = {}): RunEvent {
+  return {
+    id: "100",
+    name: "ci",
+    event: "push",
+    branch: "main",
+    sha: SHA_A,
+    status: "completed",
+    conclusion: "failure",
+    at: "2026-12-09T00:00:00Z",
+    url: "https://github.com/acme/app/actions/runs/100",
+    failedJob: null,
+    failedStep: null,
+    ...overrides,
+  };
+}
+
+function release(overrides: Partial<ReleaseEvent> = {}): ReleaseEvent {
+  return {
+    id: "1",
+    tag: "v1.0.0",
+    at: "2026-12-05T00:00:00Z",
+    sha: SHA_A,
+    draft: false,
+    prerelease: false,
+    body: "",
+    url: "https://github.com/acme/app/releases/tag/v1.0.0",
+    ...overrides,
+  };
+}
+
+function commit(overrides: Partial<CommitEvent> = {}): CommitEvent {
+  return { sha: SHA_A, at: "2026-12-05T00:00:00Z", message: "feat: add queue", author: "alice", ...overrides };
+}
+
+describe("S1 revert", () => {
+  test("a revert PR that names the original commit is one S2 candidate", () => {
+    const finding = scanReverts(
+      input({
+        pulls: [pull({ number: 9, title: 'Revert "add queue"', body: `This reverts commit ${SHA_A}.` })],
+      }),
+    );
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.class_key).toBe(`revert-${SHA_A}`);
+    expect(finding[0]?.severity).toBe("S2");
+    expect(finding[0]?.evidence.some((item) => item.type === "pr" && item.number === 9)).toBe(true);
+  });
+
+  test("a revert of a released commit is S1", () => {
+    const finding = scanReverts(
+      input({
+        pulls: [pull({ title: 'Revert "add queue"', body: `This reverts commit ${SHA_A}.` })],
+        releases: [release({ sha: SHA_A })],
+      }),
+    );
+    expect(finding[0]?.severity).toBe("S1");
+    expect(finding[0]?.evidence.some((item) => item.type === "release")).toBe(true);
+  });
+
+  test("a normal PR is not a finding", () => {
+    expect(scanReverts(input({ pulls: [pull()] }))).toHaveLength(0);
+  });
+
+  test("the window boundary is inclusive at from and exclusive after to", () => {
+    const atFrom = scanReverts(
+      input({ pulls: [pull({ title: 'Revert "x"', body: `This reverts commit ${SHA_A}.`, mergedAt: new Date(FROM).toISOString() })] }),
+    );
+    const afterTo = scanReverts(
+      input({ pulls: [pull({ title: 'Revert "y"', body: `This reverts commit ${SHA_B}.`, mergedAt: new Date(TO + 1).toISOString() })] }),
+    );
+    expect(atFrom).toHaveLength(1);
+    expect(afterTo).toHaveLength(0);
+  });
+
+  test("two reverts of the same commit collapse into one class_key", () => {
+    const finding = scanReverts(
+      input({
+        pulls: [
+          pull({ number: 9, title: 'Revert "add queue"', body: `This reverts commit ${SHA_A}.` }),
+          pull({ number: 10, title: 'Revert "add queue again"', body: `This reverts commit ${SHA_A}.` }),
+        ],
+      }),
+    );
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.evidence.filter((item) => item.type === "pr")).toHaveLength(2);
+  });
+});
+
+describe("S2 repeat-fix", () => {
+  test("an issue fixed by two PRs is one S2 candidate", () => {
+    const finding = scanRepeatFixes(
+      input({
+        pulls: [pull({ number: 10, body: "Fixes #42" })],
+        lookbackPulls: [
+          pull({ number: 8, body: "Closes #42", mergedAt: "2026-11-20T00:00:00Z" }),
+          pull({ number: 10, body: "Fixes #42" }),
+        ],
+        issues: [issue()],
+      }),
+    );
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.class_key).toBe("repeat-issue-42");
+    expect(finding[0]?.severity).toBe("S2");
+    expect(finding[0]?.evidence.some((item) => item.type === "issue" && item.number === 42)).toBe(true);
+  });
+
+  test("three fixes inside seven days escalate to S1", () => {
+    const finding = scanRepeatFixes(
+      input({
+        pulls: [pull({ number: 10, body: "Fixes #42", mergedAt: "2026-12-08T00:00:00Z" })],
+        lookbackPulls: [
+          pull({ number: 8, body: "Closes #42", mergedAt: "2026-12-04T00:00:00Z" }),
+          pull({ number: 9, body: "Fixes #42", mergedAt: "2026-12-06T00:00:00Z" }),
+          pull({ number: 10, body: "Fixes #42", mergedAt: "2026-12-08T00:00:00Z" }),
+        ],
+        issues: [issue()],
+      }),
+    );
+    expect(finding[0]?.severity).toBe("S1");
+  });
+
+  test("one closing PR is not a repeat", () => {
+    const finding = scanRepeatFixes(
+      input({
+        pulls: [pull({ number: 10, body: "Fixes #42" })],
+        lookbackPulls: [pull({ number: 10, body: "Fixes #42" })],
+        issues: [issue()],
+      }),
+    );
+    expect(finding).toHaveLength(0);
+  });
+
+  test("the repeat lookback boundary includes exactly repeat_window_days and excludes older PRs", () => {
+    const inside = scanRepeatFixes(
+      input({
+        pulls: [pull({ number: 10, body: "Fixes #42" })],
+        lookbackPulls: [
+          pull({ number: 9, body: "Closes #42", mergedAt: new Date(TO - 30 * 86_400_000).toISOString() }),
+          pull({ number: 10, body: "Fixes #42" }),
+        ],
+        issues: [issue()],
+      }),
+    );
+    const outside = scanRepeatFixes(
+      input({
+        pulls: [pull({ number: 10, body: "Fixes #42" })],
+        lookbackPulls: [
+          pull({ number: 9, body: "Closes #42", mergedAt: new Date(TO - 30 * 86_400_000 - 1).toISOString() }),
+          pull({ number: 10, body: "Fixes #42" }),
+        ],
+        issues: [issue()],
+      }),
+    );
+    expect(inside).toHaveLength(1);
+    expect(outside).toHaveLength(0);
+  });
+});
+
+describe("S3 red-on-main", () => {
+  test("a failed run on main is an S2 candidate", () => {
+    const finding = scanRedOnMain(input({ runs: [run()] }));
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.severity).toBe("S2");
+    expect(finding[0]?.class_key.startsWith("red-ci-")).toBe(true);
+    expect(finding[0]?.detail.on_main).toBe(true);
+  });
+
+  test("a cancelled run counts as red", () => {
+    const finding = scanRedOnMain(input({ runs: [run({ conclusion: "cancelled" })] }));
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.detail.runs).toEqual([expect.objectContaining({ conclusion: "cancelled" })]);
+  });
+
+  test("an issue that names the run claims the red and suppresses the candidate", () => {
+    const finding = scanRedOnMain(
+      input({
+        runs: [run()],
+        issues: [issue({ title: "ci is red", body: "see https://github.com/acme/app/actions/runs/100" })],
+      }),
+    );
+    expect(finding).toHaveLength(0);
+  });
+
+  test("a failed PR check on a merged PR is included; an unmerged branch is not", () => {
+    const merged = pull({ number: 7, headRef: "feat/queue" });
+    const finding = scanRedOnMain(
+      input({
+        pulls: [merged],
+        runs: [run({ event: "pull_request", branch: "feat/queue", url: "https://github.com/acme/app/actions/runs/200", id: "200" })],
+      }),
+    );
+    const ignored = scanRedOnMain(
+      input({
+        pulls: [merged],
+        runs: [run({ event: "pull_request", branch: "feat/abandoned", url: "https://github.com/acme/app/actions/runs/201", id: "201" })],
+      }),
+    );
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.severity).toBe("S3");
+    expect(ignored).toHaveLength(0);
+  });
+
+  test("red older than 24h on main escalates to S1", () => {
+    const finding = scanRedOnMain(input({ runs: [run({ at: "2026-12-08T00:00:00Z" })] }));
+    expect(finding[0]?.severity).toBe("S1");
+  });
+
+  test("when issues are unreadable the scanner fails closed by suppressing candidates", () => {
+    expect(scanRedOnMain(input({ runs: [run()], issuesReadable: false }))).toHaveLength(0);
+  });
+});
+
+describe("S4 fix release", () => {
+  test("a fix release inside the window that touches the same file is a candidate", () => {
+    const finding = scanFixReleases(
+      input({
+        releases: [
+          release({ id: "1", tag: "v1.0.0", at: "2026-12-05T00:00:00Z", sha: SHA_A }),
+          release({ id: "2", tag: "v1.0.1", at: "2026-12-05T12:00:00Z", sha: SHA_B }),
+        ],
+        compares: [
+          { baseSha: SHA_B, headSha: SHA_A, files: ["src/queue.ts"], commits: [] },
+          {
+            baseSha: SHA_A,
+            headSha: SHA_B,
+            files: ["src/queue.ts"],
+            commits: [commit({ sha: SHA_B, at: "2026-12-05T10:00:00Z", message: "fix: queue crash" })],
+          } satisfies CompareEvent,
+        ],
+      }),
+    );
+    expect(finding).toHaveLength(1);
+    expect(finding[0]?.class_key).toBe("hotfix-v1.0.0-v1.0.1");
+    expect(finding[0]?.severity).toBe("S2");
+  });
+
+  test("a release gap equal to the hotfix window is not a fix release", () => {
+    const finding = scanFixReleases(
+      input({
+        releases: [
+          release({ id: "1", tag: "v1.0.0", at: "2026-12-05T00:00:00Z", sha: SHA_A }),
+          release({ id: "2", tag: "v1.0.1", at: "2026-12-06T00:00:00Z", sha: SHA_B }),
+        ],
+        compares: [{ baseSha: SHA_A, headSha: SHA_B, files: ["src/queue.ts"], commits: [] }],
+      }),
+    );
+    expect(finding).toHaveLength(0);
+  });
+
+  test("a fix release that touches no shared file is not a candidate", () => {
+    const finding = scanFixReleases(
+      input({
+        releases: [
+          release({ id: "1", tag: "v1.0.0", at: "2026-12-05T00:00:00Z", sha: SHA_A }),
+          release({ id: "2", tag: "v1.0.1", at: "2026-12-05T12:00:00Z", sha: SHA_B }),
+        ],
+        compares: [
+          { baseSha: SHA_A, headSha: SHA_B, files: ["src/queue.ts"], commits: [commit({ sha: SHA_B, message: "fix: queue" })] },
+        ],
+      }),
+    );
+    expect(finding).toHaveLength(0);
+  });
+
+  test("a bug-labelled issue escalates the fix release to S1", () => {
+    const finding = scanFixReleases(
+      input({
+        releases: [
+          release({ id: "1", tag: "v1.0.0", at: "2026-12-05T00:00:00Z", sha: SHA_A }),
+          release({ id: "2", tag: "v1.0.1", at: "2026-12-05T12:00:00Z", sha: SHA_B }),
+        ],
+        compares: [
+          { baseSha: SHA_B, headSha: SHA_A, files: ["src/queue.ts"], commits: [] },
+          { baseSha: SHA_A, headSha: SHA_B, files: ["src/queue.ts"], commits: [commit({ sha: SHA_B, message: "fix: queue" })] },
+        ],
+        pulls: [pull({ number: 11, title: "fix: queue crash", body: "Fixes #42", mergedAt: "2026-12-05T10:00:00Z" })],
+        issues: [issue({ labels: ["bug"] })],
+      }),
+    );
+    expect(finding[0]?.severity).toBe("S1");
+  });
+});
+
+describe("coverage classification", () => {
+  test("bot, dependency, docs-only, and reviewed PRs each get exactly one verdict", () => {
+    const classifications = classifyPulls(
+      input({
+        pulls: [
+          pull({ number: 1, author: "dependabot[bot]" }),
+          pull({ number: 2, labels: ["dependencies"] }),
+          pull({ number: 3 }),
+          pull({ number: 4 }),
+        ],
+        filesByPr: new Map([
+          [2, ["package.json"]],
+          [3, ["docs/readme.md"]],
+          [4, ["src/queue.ts"]],
+        ]),
+      }),
+    );
+    expect(classifications.map((item) => [item.pr, item.verdict, item.reason])).toEqual([
+      [1, "excluded", "bot"],
+      [2, "excluded", "dependency"],
+      [3, "excluded", "docs_only"],
+      [4, "reviewed", null],
+    ]);
+  });
+});
+
+describe("tick idempotency", () => {
+  function skeleton(): string {
+    const root = mkdtempSync(join(tmpdir(), "ratchet-tick-"));
+    mkdirSync(join(root, "docs/ledger/shards"), { recursive: true });
+    mkdirSync(join(root, "docs/ledger/state"), { recursive: true });
+    mkdirSync(join(root, "docs/ledger/ticks"), { recursive: true });
+    writeFileSync(join(root, "ratchet.yaml"), serializeConfig(defaultConfig("acme/app")));
+    writeFileSync(
+      join(root, "docs/ledger/index.yaml"),
+      `schema_version: 1\nrepo: acme/app\nupdated_at: "2026-12-01T00:00:00Z"\nshards:\n  - name: release\n    path: shards/release.yaml\n    owner: role:release-owner\n  - name: verification\n    path: shards/verification.yaml\n    owner: role:verification-owner\nowners:\n  - role: role:release-owner\n    handle: alice\n  - role: role:verification-owner\n    handle: alice\n`,
+    );
+    for (const shard of ["release", "verification"]) {
+      writeFileSync(
+        join(root, `docs/ledger/shards/${shard}.yaml`),
+        `schema_version: 1\nshard: ${shard}\nupdated_at: "2026-12-01T00:00:00Z"\nentries: []\n`,
+      );
+    }
+    writeFileSync(join(root, "docs/ledger/rules.yaml"), 'schema_version: 1\nupdated_at: "2026-12-01T00:00:00Z"\nrules: []\n');
+    writeFileSync(join(root, "docs/ledger/guards.yaml"), 'schema_version: 1\nupdated_at: "2026-12-01T00:00:00Z"\nguards: []\n');
+    writeFileSync(
+      join(root, "docs/ledger/state/watermarks.yaml"),
+      'schema_version: 1\nrepo: acme/app\nupdated_at: "2026-12-01T00:00:00Z"\nlast_tick_id: null\nreviewed_through: {}\nhistory_rewritten: []\n',
+    );
+    writeFileSync(join(root, "docs/ledger/state/seen-events.jsonl"), "");
+    writeFileSync(join(root, "docs/ledger/state/audit.jsonl"), "");
+    writeFileSync(join(root, "docs/ledger/state/break-glass.yaml"), 'schema_version: 1\nupdated_at: "2026-12-01T00:00:00Z"\nrecords: []\n');
+    writeFileSync(join(root, "AGENTS.md"), "# agent router\n");
+    return root;
+  }
+
+  function fakeReader(): TickReader {
+    const calls = { value: 0 };
+    return {
+      calls: () => calls.value,
+      commits: async () => [commit({})],
+      pulls: async () => [pull({})],
+      issues: async () => [],
+      releases: async () => [],
+      runs: async () => [run()],
+      checks: async () => [] as CheckEvent[],
+      compare: async () => ({ baseSha: SHA_A, headSha: SHA_B, files: [], commits: [] }),
+      pullFiles: async () => ["src/queue.ts"],
+      runsForSha: async () => [run()],
+    };
+  }
+
+  test("an unreadable source marks the run partial, names the source, and suppresses dependent signals", async () => {
+    const root = skeleton();
+    const now = new Date("2026-12-10T01:00:00Z");
+    const reader = fakeReader();
+    const broken: TickReader = {
+      ...reader,
+      issues: async () => {
+        throw new TickApiError("tick.api_error", "issues endpoint returned 502", true, 502);
+      },
+    };
+    const result = await runTick({
+      root,
+      since: "2026-12-01T00:00:00Z",
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs", "issues", "releases", "checks"],
+      dryRun: true,
+      strict: false,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: false,
+      now,
+      reader: broken,
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.data.status).toBe("partial");
+    expect(result.data.errors).toEqual([
+      expect.objectContaining({ source: "issues", code: "tick.api_error", message: expect.stringContaining("502") }),
+    ]);
+    expect(result.data.findings).toEqual([]);
+    const strict = await runTick({
+      root,
+      since: "2026-12-01T00:00:00Z",
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs", "issues", "releases", "checks"],
+      dryRun: true,
+      strict: true,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: false,
+      now,
+      reader: broken,
+    });
+    expect(strict.exitCode).toBe(4);
+  });
+
+  test("a missing watermark without --since is a data error, not an empty scan", async () => {
+    const root = skeleton();
+    const result = await runTick({
+      root,
+      since: null,
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs"],
+      dryRun: true,
+      strict: false,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: false,
+      now: new Date("2026-12-10T01:00:00Z"),
+      reader: fakeReader(),
+    });
+    expect(result.exitCode).toBe(3);
+    expect(result.problems[0]?.code).toBe("tick.watermark_missing");
+  });
+
+  test("the same window rerun rewrites identical ledger and report bytes", async () => {
+    const root = skeleton();
+    const now = new Date("2026-12-10T01:00:00Z");
+    const options = {
+      root,
+      since: "2026-12-01T00:00:00Z",
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs", "issues", "releases", "checks"] as const,
+      dryRun: false,
+      strict: false,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: true,
+      now,
+    };
+    const first = await runTick({ ...options, sources: [...options.sources], reader: fakeReader() });
+    const shardFirst = readFileSync(join(root, "docs/ledger/shards/verification.yaml"), "utf8");
+    const auditFirst = readFileSync(join(root, "docs/ledger/state/audit.jsonl"), "utf8");
+    const seenFirst = readFileSync(join(root, "docs/ledger/state/seen-events.jsonl"), "utf8");
+    const reportFirst = readFileSync(join(root, "docs/ledger/ticks", `${String(first.data.tick_id)}.json`), "utf8");
+
+    const second = await runTick({ ...options, sources: [...options.sources], reader: fakeReader() });
+    const reportSecond = readFileSync(join(root, "docs/ledger/ticks", `${String(second.data.tick_id)}.json`), "utf8");
+    const strip = (text: string): string => {
+      const value = JSON.parse(text) as Record<string, unknown>;
+      delete value.started_at;
+      delete value.finished_at;
+      return JSON.stringify(value);
+    };
+    expect(JSON.parse(strip(reportSecond)) as unknown).toEqual(JSON.parse(strip(reportFirst)) as unknown);
+    expect(readFileSync(join(root, "docs/ledger/shards/verification.yaml"), "utf8")).toBe(shardFirst);
+    expect(readFileSync(join(root, "docs/ledger/state/audit.jsonl"), "utf8")).toBe(auditFirst);
+    expect(readFileSync(join(root, "docs/ledger/state/seen-events.jsonl"), "utf8")).toBe(seenFirst);
+    expect(second.exitCode).toBe(0);
+    expect(first.data.stats).toMatchObject({ merged_prs: 1, findings: 1, new_candidates: 1 });
+  });
+});
+
+describe("proposal planning", () => {
+  test("a second event adds evidence instead of creating a duplicate entry", () => {
+    const first = scanReverts(input({ pulls: [pull({ title: 'Revert "x"', body: `This reverts commit ${SHA_A}.` })] }));
+    const proposals = planProposals(
+      first,
+      [{ entry: {
+        id: "L-release-0001", statement: "s", why: "w", kind: "seen", class_key: first[0]!.class_key,
+        severity: "S2", evidence: [], dates: [], since: null, last_verified: null, last_evidence_at: "",
+        state: "candidate", owner: "role:release-owner", shard: "release", cross_refs: [], created_by: "alice",
+        promoted: null, retired: null, supersedes: [], legacy: null, version: 1, created_at: "", updated_at: "",
+      }, shard: "release" }],
+      new Set(),
+      "T-acme_app-20261210T0000Z",
+      { min_distinct_dates: 3, allow_s1_single_event: true },
+    );
+    expect(proposals[0]?.action).toBe("add_evidence");
+    expect(proposals[0]?.entry_id).toBe("L-release-0001");
+  });
+
+  test("a new class allocates the next id and writes state=candidate", () => {
+    const finding = scanRedOnMain(input({ runs: [run()] }));
+    const proposals = planProposals(finding, [], new Set(), "T-acme_app-20261210T0000Z", {
+      min_distinct_dates: 3,
+      allow_s1_single_event: true,
+    });
+    const applied = applyProposals(
+      proposals,
+      new Map([["verification", { schema_version: 1, shard: "verification", updated_at: "", entries: [] }]]),
+      [{ name: "verification", owner: "role:verification-owner", handle: "alice" }],
+      new Set(),
+      "T-acme_app-20261210T0000Z",
+      "2026-12-10T00:00:00Z",
+      defaultConfig("acme/app").ledger.budget,
+    );
+    const entry = applied.shardDocs.get("verification")?.entries[0];
+    expect(entry?.id).toBe("L-verification-0001");
+    expect(entry?.state).toBe("candidate");
+    expect(entry?.created_by).toBe("alice");
+    expect(applied.events[0]?.action).toBe("add");
+  });
+});
