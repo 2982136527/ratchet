@@ -1,0 +1,108 @@
+name: npm-access-check
+
+# Diagnostics for the first publish of @ratchet-dev/cli: the version manifest is
+# readable but the packument root returned 404, so `npm i` could not resolve the
+# package. This workflow prints the registry view, flips a restricted package to
+# public when that is the cause, and fails unless an anonymous `npm view` works.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  access:
+    name: diagnose @ratchet-dev/cli access
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PACKAGE: "@ratchet-dev/cli"
+      SCOPE: "@ratchet-dev"
+      VERSION: "0.1.3"
+      REGISTRY: "https://registry.npmjs.org"
+    steps:
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Check access and packument, fix restricted, assert install metadata
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -uo pipefail
+
+          ENCODED="${PACKAGE/\//%2f}"
+          PACKUMENT_URL="$REGISTRY/$ENCODED"
+          packument_code() {
+            curl -sS -o /tmp/packument.json -w '%{http_code}' \
+              -H 'Accept: application/json' "$PACKUMENT_URL" || echo "curl-failed"
+          }
+
+          echo "== npm --version"
+          npm --version
+
+          echo ""
+          echo "== npm access get status $PACKAGE"
+          STATUS="$(npm access get status "$PACKAGE" --registry "$REGISTRY" 2>&1)"
+          STATUS_EXIT=$?
+          printf '%s\n' "$STATUS"
+          echo "exit=$STATUS_EXIT"
+
+          echo ""
+          echo "== npm access list packages $SCOPE"
+          LIST="$(npm access list packages "$SCOPE" --registry "$REGISTRY" 2>&1)"
+          LIST_EXIT=$?
+          printf '%s\n' "$LIST"
+          echo "exit=$LIST_EXIT"
+
+          echo ""
+          echo "== anonymous packument GET $PACKUMENT_URL"
+          CODE="$(packument_code)"
+          echo "HTTP $CODE"
+
+          if printf '%s' "$STATUS" | grep -qi 'restricted'; then
+            echo ""
+            echo "== status is restricted; setting status=public"
+            npm access set status=public "$PACKAGE" --registry "$REGISTRY" 2>&1
+            echo "set exit=$?"
+
+            STATUS="$(npm access get status "$PACKAGE" --registry "$REGISTRY" 2>&1)"
+            echo "status after fix: $STATUS"
+
+            for attempt in 1 2 3 4 5 6; do
+              CODE="$(packument_code)"
+              echo "packument after fix (attempt $attempt): HTTP $CODE"
+              [ "$CODE" = "200" ] && break
+              sleep 10
+            done
+          fi
+
+          echo ""
+          echo "== anonymous npm view $PACKAGE@$VERSION version"
+          VIEW=""
+          VIEW_EXIT=1
+          for attempt in 1 2 3; do
+            VIEW="$(npm view "$PACKAGE@$VERSION" version --registry "$REGISTRY" 2>&1)"
+            VIEW_EXIT=$?
+            echo "attempt $attempt exit=$VIEW_EXIT"
+            printf '%s\n' "$VIEW"
+            [ "$VIEW_EXIT" -eq 0 ] && break
+            sleep 10
+          done
+
+          if [ "$VIEW_EXIT" -ne 0 ]; then
+            echo "::error::anonymous npm view $PACKAGE@$VERSION still fails; the package is not installable"
+            echo "--- access status output ---"
+            printf '%s\n' "$STATUS"
+            echo "--- access list output ---"
+            printf '%s\n' "$LIST"
+            echo "--- packument code ---"
+            echo "HTTP $(packument_code)"
+            exit 1
+          fi
+
+          echo ""
+          echo "anonymous npm view works: $(printf '%s' "$VIEW" | tr -d '\n')"
