@@ -53,7 +53,7 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
   证据，等它稳定后再讨论是否提升为 required。
 - `ci` 里还有 npm 打包冒烟：`npm pack ./npm`（prepack 跑 `bun scripts/build-npm.ts`）、在
   `/npm-prefix` 全局安装 tarball，然后在 Node 下跑 `--version`、`init --github`、
-  `doctor --offline`，并断言无 token 的 `gate verify` exit 5。registry 尚未发布（`@ratchet/cli`）。
+  `doctor --offline`，并断言无 token 的 `gate verify` exit 5。registry 尚未发布（`@ratchet-dev/cli`）。
 - 另有 `doctor`（**观察项，不在 required checks 里**）：跑 `bun src/cli/index.ts doctor --offline`。
   本仓库早于 `init --github`（用 `release-gate.yml` / `reviewed-head.yml`，没有定时 tick），
   doctor 会对三个生成文件报 policy error（exit 4）；job 把这个已知缺口转成 warning，其余退出码

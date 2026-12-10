@@ -1,4 +1,4 @@
-# @ratchet/cli
+# @ratchet-dev/cli
 
 **Not published to npm yet.** This tarball is the prepared registry artifact. Until it ships, install
 Ratchet from the signed release binaries:
