@@ -7,6 +7,7 @@ import { planWindow } from "../src/tick";
 import { verifyExactSha } from "../src/gate";
 
 const cli = join(import.meta.dir, "..", "src", "cli", "index.ts");
+const packageVersion = (JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")) as { version: string }).version;
 const tempDirs: string[] = [];
 
 function tempRepo(): string {
@@ -64,7 +65,7 @@ test("cli prints help and version", () => {
 
   const version = run(["--version"], process.cwd());
   expect(version.exitCode).toBe(0);
-  expect(version.stdout.toString().trim()).toBe("0.1.3");
+  expect(version.stdout.toString().trim()).toBe(packageVersion);
 });
 
 test("init creates ratchet.yaml and the ledger skeleton, then is idempotent", () => {
