@@ -1,6 +1,6 @@
 # Third-party notices
 
-Ratchet's Node bundle (`npm/dist/ratchet.js`, shipped as `@ratchet/cli`) includes the
+Ratchet's Node bundle (`npm/dist/ratchet.js`, shipped as `@ratchet-dev/cli`) includes the
 following third-party software. The Bun single-file binary and the CLI source use Bun's
 built-in YAML parser instead and do not bundle it.
 

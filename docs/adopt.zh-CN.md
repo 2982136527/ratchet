@@ -48,6 +48,9 @@ Windows：
 irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
 ```
 
+**npm — 即将可用。** `@ratchet-dev/cli` 已经打包成 Node bundle，但还没有发布到 npm registry；
+在那之前请用上面任意一种安装方式。
+
 **从源码构建**，如果你想用这篇文档对应的精确 commit：
 
 ```bash

@@ -1,0 +1,169 @@
+name: publish-npm
+
+# npm publish is a one-way door: a version number can never be reused. This
+# workflow therefore only publishes an existing release tag whose exact tree
+# already passed `ratchet gate verify` (a completed green `ci` push run on main),
+# and it refuses tags that predate the `@ratchet-dev/cli` rename.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish, for example v0.1.3"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: publish-npm-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish @ratchet-dev/cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Node 24 (npm 11 for trusted publishing)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Guard the tag, SHA, package name, version, and ancestry
+        id: guard
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EXPECTED_NAME: "@ratchet-dev/cli"
+        run: |
+          set -euo pipefail
+
+          TAG="${RELEASE_TAG:-$INPUT_TAG}"
+          if [ -z "$TAG" ]; then
+            echo "::error::no tag: set the workflow_dispatch input 'tag' (a release event supplies it automatically)"
+            exit 1
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::tag must look like vX.Y.Z (got: $TAG)"
+            exit 1
+          fi
+          case "$TAG" in
+            *-*)
+              echo "::error::$TAG is a prerelease; this workflow publishes only stable tags to the 'latest' dist-tag"
+              exit 1
+              ;;
+          esac
+
+          SHA="$(git rev-parse HEAD)"
+          TAG_SHA="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          if [ "$TAG_SHA" != "$SHA" ]; then
+            echo "::error::tag $TAG points at $TAG_SHA, checked out $SHA"
+            exit 1
+          fi
+
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::$SHA is not an ancestor of main; publish only a tag that main already contains"
+            exit 1
+          fi
+
+          NAME="$(jq -r .name npm/package.json)"
+          VERSION="$(jq -r .version npm/package.json)"
+          if [ "$NAME" != "$EXPECTED_NAME" ]; then
+            echo "::error::tag $TAG ships $NAME, not $EXPECTED_NAME; it predates the package rename. Publish the next release tag instead."
+            exit 1
+          fi
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::npm/package.json is $VERSION but the tag is $TAG; bump the version in its own PR and release that tag"
+            exit 1
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## npm publish guards"
+            echo ""
+            echo "- tag: \`$TAG\` at \`$SHA\`"
+            echo "- package: \`$NAME@$VERSION\`"
+            echo "- trigger: $EVENT"
+            echo "- result: tag, name, version, and ancestry accepted; CI evidence checked next"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate verify the exact SHA
+        env:
+          RATCHET_GITHUB_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.guard.outputs.sha }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun src/cli/index.ts gate verify --sha "$SHA" --require-ancestor
+
+      - name: Build, pack, and assert the npm tarball
+        run: bun run pack:npm
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          TAG: ${{ steps.guard.outputs.tag }}
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            AUTH="NPM_TOKEN"
+          elif [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            AUTH="OIDC trusted publishing"
+            NPM_VERSION="$(npm --version)"
+            if [ "$(printf '%s\n' "11.5.1" "$NPM_VERSION" | sort -V | head -n 1)" != "11.5.1" ]; then
+              echo "::error::trusted publishing needs npm >= 11.5.1 (got $NPM_VERSION); keep Node 24 or set the NPM_TOKEN secret"
+              exit 1
+            fi
+          else
+            echo "::error::no npm credential: add the NPM_TOKEN secret for the first publish, or configure a trusted publisher for publish-npm.yml on npmjs.com and grant id-token: write"
+            exit 1
+          fi
+
+          echo "publishing @ratchet-dev/cli@$VERSION with $AUTH"
+          npm publish ./npm \
+            --access public \
+            --provenance \
+            --tag latest \
+            --registry https://registry.npmjs.org
+
+      - name: Publish summary
+        if: success()
+        env:
+          TAG: ${{ steps.guard.outputs.tag }}
+          SHA: ${{ steps.guard.outputs.sha }}
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: |
+          {
+            echo ""
+            echo "## Published"
+            echo ""
+            echo "- \`@ratchet-dev/cli@$VERSION\` (dist-tag: latest)"
+            echo "- release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+            echo "- provenance: https://www.npmjs.com/package/@ratchet-dev/cli/v/$VERSION"
+            echo "- SHA: \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -12,7 +12,7 @@
     "postinstall": "bun scripts/link-self.ts",
     "build": "bun build --compile src/cli/index.ts --outfile dist/ratchet",
     "build:npm": "bun scripts/build-npm.ts",
-    "pack:npm": "bun scripts/build-npm.ts && cd npm && npm pack --pack-destination .. && cd .. && bun scripts/check-npm-tarball.ts \"$(ls -t ratchet-cli-*.tgz | head -n 1)\"",
+    "pack:npm": "bun scripts/build-npm.ts && cd npm && npm pack --pack-destination .. && cd .. && bun scripts/check-npm-tarball.ts \"$(ls -t ratchet-dev-cli-*.tgz | head -n 1)\"",
     "test": "bun test",
     "lint": "tsc --noEmit && bun scripts/lint-repo.ts",
     "check": "bun run lint && bun run ledger:lint && bun run build && bun test",

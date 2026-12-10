@@ -452,7 +452,7 @@ check("npm package is lean and self-contained", () => {
     peerDependencies?: unknown;
     scripts?: Record<string, string>;
   };
-  expect(pkg.name === "@ratchet/cli", `npm package name must be @ratchet/cli (got ${pkg.name})`);
+  expect(pkg.name === "@ratchet-dev/cli", `npm package name must be @ratchet-dev/cli (got ${pkg.name})`);
   expect(pkg.bin?.ratchet === "dist/ratchet.js", "bin.ratchet must point at the built Node bundle");
   expect(Array.isArray(pkg.files) && pkg.files.includes("dist/ratchet.js"), "files must ship dist/ratchet.js");
   expect((pkg.files ?? []).includes("THIRD_PARTY_NOTICES.md"), "files must ship THIRD_PARTY_NOTICES.md (the Node bundle includes yaml)");
@@ -466,7 +466,7 @@ check("npm package is lean and self-contained", () => {
   expect(existsSync(join(root, "scripts/build-npm.ts")), "scripts/build-npm.ts is missing");
   const notices = read("THIRD_PARTY_NOTICES.md").toLowerCase();
   expect(notices.includes("yaml") && notices.includes("isc"), "THIRD_PARTY_NOTICES.md must carry the yaml ISC notice");
-  return "@ratchet/cli, bin ratchet, 0 runtime dependencies";
+  return "@ratchet-dev/cli, bin ratchet, 0 runtime dependencies";
 });
 
 check("build output and dependencies are not committed", () => {

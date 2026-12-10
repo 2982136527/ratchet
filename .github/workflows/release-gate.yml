@@ -236,6 +236,9 @@ jobs:
       - verify
       - build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
     steps:
       - name: Checkout verified SHA
         uses: actions/checkout@v4
@@ -347,3 +350,15 @@ jobs:
             echo "- assets: 5 binaries + \`SHA256SUMS\`"
             echo "- release: $(gh release view "$TAG" --json url --jq .url)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # A release created with GITHUB_TOKEN does not trigger `release: published`,
+      # so dispatch the npm publish explicitly. workflow_dispatch is one of the
+      # events a GITHUB_TOKEN-created dispatch can still start.
+      - name: Dispatch npm publish for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh workflow run publish-npm.yml --ref main -f tag="$TAG"
+          echo "dispatched publish-npm for $TAG"
