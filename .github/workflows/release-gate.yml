@@ -1,9 +1,10 @@
 name: release-gate
 
 # A tag may only be created for an exact SHA that already has a completed,
-# successful `ci` push run on main. The dispatch path verifies, builds, and only
-# then creates the tag. A tag pushed by a human is verified again; a tag that
-# fails verification is deleted.
+# successful `ci` push run on main. The dispatch path verifies, builds every
+# supported platform, and only then creates an annotated tag and the GitHub
+# Release. A tag pushed by a human is verified again; a tag that fails
+# verification is deleted.
 
 on:
   push:
@@ -20,7 +21,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: "Verify only; do not build or create the tag"
+        description: "Verify only; do not build, tag, or release"
         required: true
         default: true
         type: boolean
@@ -147,10 +148,51 @@ jobs:
             echo "- result: verified"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Setup Bun (dogfood the gate)
+        if: github.event_name == 'workflow_dispatch'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Dogfood `ratchet gate verify`
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.verify.outputs.sha }}
+          TAG: ${{ steps.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          OUTPUT="$(bun src/cli/index.ts gate verify --sha "$SHA" --tag "$TAG" --require-ancestor)"
+          printf '%s\n' "$OUTPUT"
+          {
+            echo ""
+            echo "Ratchet's own gate accepted this SHA:"
+            echo ""
+            echo '```'
+            printf '%s\n' "$OUTPUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   build:
-    name: build standalone binary
+    name: build ${{ matrix.asset }}
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true)
     needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: bun-linux-x64
+            asset: ratchet-linux-x64
+            native: true
+          - target: bun-linux-arm64
+            asset: ratchet-linux-arm64
+          - target: bun-darwin-arm64
+            asset: ratchet-darwin-arm64
+          - target: bun-darwin-x64
+            asset: ratchet-darwin-x64
+          - target: bun-windows-x64
+            asset: ratchet-windows-x64.exe
     runs-on: ubuntu-latest
     steps:
       - name: Checkout verified SHA
@@ -168,39 +210,140 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build
-        run: bun run build
+        run: bun build --compile --minify --target=${{ matrix.target }} src/cli/index.ts --outfile dist/${{ matrix.asset }}
 
       - name: Smoke test
-        run: ./dist/ratchet --help
+        if: matrix.native
+        run: ./dist/${{ matrix.asset }} --help
+
+      - name: Inspect cross-compiled binary
+        if: ${{ !matrix.native }}
+        run: |
+          file dist/${{ matrix.asset }}
+          test -s dist/${{ matrix.asset }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ratchet-linux-x64
-          path: dist/ratchet
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
           if-no-files-found: error
 
-  create-tag:
-    name: create tag
+  release:
+    name: publish release
     if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
     needs:
       - verify
       - build
     runs-on: ubuntu-latest
     steps:
-      - name: Create tag
+      - name: Checkout verified SHA
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.verify.outputs.sha }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Write SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum ratchet-* | sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Generate release body
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+          SHA: ${{ needs.verify.outputs.sha }}
+          RUN_URL: ${{ needs.verify.outputs.run_url }}
+        run: |
+          set -euo pipefail
+          bun scripts/release-body.ts \
+            --version "$TAG" \
+            --sha "$SHA" \
+            --run-url "$RUN_URL" \
+            --checksums dist/SHA256SUMS > release-body.md
+          cat release-body.md
+
+      - name: Create annotated tag
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.verify.outputs.sha }}
           TAG: ${{ needs.verify.outputs.tag }}
+          RUN_URL: ${{ needs.verify.outputs.run_url }}
         run: |
           set -euo pipefail
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            echo "::error::tag $TAG already exists"
+            echo "::error::tag $TAG already exists; refusing to move it"
             exit 1
           fi
+          MESSAGE="$(printf 'Ratchet %s\n\nRelease-SHA: %s\nGate-Run: %s\nGate: ratchet gate verify --sha %s --tag %s --require-ancestor exited 0.' "$TAG" "$SHA" "$RUN_URL" "$SHA" "$TAG")"
+          TAG_OBJECT="$(jq -n \
+            --arg tag "$TAG" \
+            --arg message "$MESSAGE" \
+            --arg sha "$SHA" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{tag: $tag, message: $message, object: $sha, type: "commit",
+              tagger: {name: "github-actions[bot]",
+                       email: "41898282+github-actions[bot]@users.noreply.github.com",
+                       date: $date}}' \
+            | gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" --input - --jq .sha)"
           gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
             -f ref="refs/tags/$TAG" \
-            -f sha="$SHA" >/dev/null
-          echo "created tag $TAG -> $SHA"
-          echo "The dispatch run built the same SHA; GitHub does not re-trigger workflows for tags created with GITHUB_TOKEN." >> "$GITHUB_STEP_SUMMARY"
+            -f sha="$TAG_OBJECT" >/dev/null
+          echo "created annotated tag $TAG -> $TAG_OBJECT (commit $SHA)"
+
+      - name: Create draft release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" \
+            --title "Ratchet $TAG" \
+            --notes-file release-body.md \
+            --draft \
+            --verify-tag
+          gh release upload "$TAG" dist/ratchet-* dist/SHA256SUMS
+          gh release edit "$TAG" --draft=false --latest
+
+      - name: Verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          ACTUAL="$(gh release view "$TAG" --json assets --jq '.assets[].name' | sort)"
+          EXPECTED="$(printf '%s\n' \
+            ratchet-darwin-arm64 \
+            ratchet-darwin-x64 \
+            ratchet-linux-arm64 \
+            ratchet-linux-x64 \
+            ratchet-windows-x64.exe \
+            SHA256SUMS | sort)"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::release $TAG assets differ from the expected set"
+            echo "expected:"
+            printf '%s\n' "$EXPECTED"
+            echo "actual:"
+            printf '%s\n' "$ACTUAL"
+            exit 1
+          fi
+          gh release view "$TAG" --json url,isDraft,tagName --jq '"release: \(.url) draft=\(.isDraft) tag=\(.tagName)"'
+          {
+            echo "## Release published"
+            echo ""
+            echo "- tag: \`$TAG\`"
+            echo "- assets: 5 binaries + \`SHA256SUMS\`"
+            echo "- release: $(gh release view "$TAG" --json url --jq .url)"
+          } >> "$GITHUB_STEP_SUMMARY"
