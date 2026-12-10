@@ -1,0 +1,20 @@
+schema_version: 1
+repo: 2982136527/ratchet
+updated_at: "2026-12-11T04:00:00Z"
+shards:
+  - name: release
+    path: shards/release.yaml
+    owner: role:release-owner
+  - name: verification
+    path: shards/verification.yaml
+    owner: role:verification-owner
+  - name: process
+    path: shards/process.yaml
+    owner: role:rules-owner
+owners:
+  - role: role:release-owner
+    handle: "2982136527"
+  - role: role:verification-owner
+    handle: "2982136527"
+  - role: role:rules-owner
+    handle: "2982136527"

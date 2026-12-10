@@ -1,0 +1,127 @@
+# Ratchet（棘轮）
+
+**让正确的事不需要被记住。**
+**Make the right thing happen without anyone remembering it.**
+
+[English](README.md) | 简体中文
+
+[![ci](https://github.com/2982136527/ratchet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/2982136527/ratchet/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+## 为什么是 Ratchet
+
+agent 可以在几分钟内开出一个 PR。真正昂贵的是后面的事：证明**这个 commit** 被测试过、记住一条规则为什么存在、在三周后认出同一类 bug 又回来了。吞吐一高，纪律就会被吞吐挤掉：CI run 被取消，tag 落在没人验证过的 commit 上，“我测过了”悄悄退化成 happy path。
+
+Ratchet 把这些检查从记忆里搬到仓库里。进步可以一格格往上，但不能悄悄滑回去。
+
+## 它做什么
+
+### 门禁：只发布精确验证过的 commit
+
+发布门禁只接受完整的 40 位 SHA，不接受分支名或短 SHA。这个 commit 必须在默认分支上，并且在该精确 commit 上有一次 completed、success 的 CI run。拿不到证据或证据有歧义时，门禁失败关闭，不猜。建 tag 前验证一次，tag push 后再验证一次。
+
+```bash
+ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
+```
+
+### 账本：和代码一起放在 git 里的教训
+
+账本放在代码旁边：每条教训都有证据、owner、复查日期和检查方式。它是可 review 的 diff，不是 wiki。linter 会强制 schema 和严格的分片预算，防止账本长成第二个没人读的知识库。教训晋升为硬规则需要独立事件，不靠“我觉得这条很重要”。
+
+```bash
+ratchet init
+```
+
+### Tick：按钟点评审已经合并的工作
+
+定时评审从水位线开始，读窗口内所有已合并的改动，然后开一个 PR 提交候选教训。它可以补证据、提规则建议；不能晋升规则、不能改 workflow、不能合并自己的产物。时钟在 CI 里，不需要谁记得去跑。
+
+```bash
+# v0.1 计划
+ratchet tick run --since <watermark>
+```
+
+## 30 秒快速开始
+
+前置：Bun >= 1.4 和 git。Ratchet 还没有发布到 npm，所以从源码安装。
+
+```bash
+git clone https://github.com/2982136527/ratchet.git
+cd ratchet
+bun install
+bun link
+
+mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
+git init -q -b main
+git commit --allow-empty -q -m init
+ratchet init --repo acme/demo --owner-handle octocat
+ratchet gate verify --sha "$(git rev-parse --short HEAD)"
+```
+
+你会看到一次拒绝，这正是产品在工作：
+
+```text
+[ratchet:gate.bad_sha] --sha must be a full 40-character commit SHA (got 7 characters)
+```
+
+换成完整 SHA：
+
+```bash
+ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
+```
+
+v0.1 会以 exit 5（EXTERNAL）结束：本地检查通过，但 GitHub 证据适配器还没接上，所以门禁拒绝声称成功。这是故意的失败关闭。完整 v0.1 接上适配器。
+
+如果 `bun link` 之后 `ratchet` 不在 PATH 里，在目标仓库执行 `bun link ratchet` 并用 `bunx ratchet`，或者直接用
+`bun /path/to/ratchet/src/cli/index.ts` 调用克隆下来的 CLI。
+
+## 它怎么工作
+
+```mermaid
+flowchart LR
+  subgraph M["记忆 · git"]
+    L["教训 + 证据 + 水位线"]
+    S["规则 + 守卫测试"]
+  end
+  subgraph C["时钟 · CI"]
+    G["精确 SHA 发布门禁<br/>required checks"]
+    T["定时 tick<br/>水位线"]
+  end
+  subgraph J["判断 · harness"]
+    R["读 diff、分类、<br/>产出候选"]
+  end
+  L <-->|"证据可查"| G
+  T -->|"开候选 PR"| R
+  R -->|"不改规则"| L
+  S -->|"机械检查"| G
+```
+
+记忆放在 git 里，所以可 review、可迁移。时钟放在 CI 里，所以不需要谁记得。判断放在 harness 里，所以换模型不用重写规则和门禁。任何一方停摆，另外两方仍然可审计，而不是静默通过。
+
+## 和现有方案的关系
+
+| | Ratchet | CI required checks | Review bot | Issue tracker |
+| --- | --- | --- | --- | --- |
+| 证明什么 | 精确 commit + 审过的 head + 证据 | PR 上的检查通过 | 评论与发现 | 工作状态 |
+| 真相源 | git | 平台配置 | bot 服务 | SaaS 数据库 |
+| 能挡发布吗 | 能，按精确 SHA | 只挡合并 | 不能 | 不能 |
+| 会从事故学习吗 | 会，有证据与晋升 | 不会 | 很弱 | 不会 |
+| 换工具后还在吗 | 在 | 绑平台 | 绑 bot | 绑厂商 |
+
+Ratchet 不替代 CI、review 或 issue tracker。它把这三者接到一条在发布时无法争辩的规则上。
+
+## 路线图
+
+- **v0.1 — 进行中。** `init`、本地 `gate verify` 检查、YAML 账本 schema、`ci` / `reviewed-head` /
+  `release-gate`、分支与 tag ruleset 已就位。v0.1 剩余的命令面（GitHub 证据、`ledger lint`、
+  确定性 `tick run` S1-S4、`audit`）定义在 PRD 里。
+- **v0.2 — 加固。** 带红证明的守卫测试、账本查询命令、merge queue 集成、第一次季度审计。
+- **1.0 — 之后。** 多仓库账本、用 App 创建 tag、从 git 重建的审计面板。
+
+## 贡献
+
+Ratchet 还在 pre-release，命令面故意很小。开 PR 前先读 [CONTRIBUTING.md](CONTRIBUTING.md)。PR 模板要求写清被评审的精确 head，以及跑了什么、手工破了什么、没试什么。任何改变用户可见行为的改动都要同时更新 `README.md` 和 `README.zh-CN.md`；CI 会检查这对文件是否一起改。
+
+## License
+
+MIT。见 [LICENSE](LICENSE)。

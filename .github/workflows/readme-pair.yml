@@ -1,0 +1,43 @@
+name: readme-pair
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  readme-pair:
+    name: readme-pair
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both READMEs to change together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          FILES="$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+            --jq '.[].filename')"
+
+          EN=0
+          ZH=0
+          while IFS= read -r file; do
+            [ "$file" = "README.md" ] && EN=1
+            [ "$file" = "README.zh-CN.md" ] && ZH=1
+          done <<< "$FILES"
+
+          if [ "$EN" -ne "$ZH" ]; then
+            echo "::error::README.md and README.zh-CN.md must change together. 改了 README.md 就要同步 README.zh-CN.md；反过来也一样。"
+            echo "Changed README.md: $EN；changed README.zh-CN.md: $ZH"
+            exit 1
+          fi
+
+          if [ "$EN" -eq 1 ]; then
+            echo "Both READMEs changed together."
+          else
+            echo "Neither README changed; nothing to pair."
+          fi
