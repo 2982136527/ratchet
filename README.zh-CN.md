@@ -61,14 +61,35 @@ Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门�
 
 ## 30 秒快速开始
 
-前置：Bun >= 1.4 和 git。Ratchet 还没有发布到 npm，所以从源码安装。下面的流程在 2026-12-11 从 fresh clone 实测过；短 SHA 的拒绝是预期结果。
+三条路，任选一条；都不需要 sudo。
+
+**安装脚本 — macOS 与 Linux。** 下载对应平台的 release 二进制，校验 `SHA256SUMS` 后装到
+`~/.local/bin`：
 
 ```bash
-git clone https://github.com/2982136527/ratchet.git
-cd ratchet
-bun install
-bun link
+curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh
+```
 
+**Windows — PowerShell。** 装到 `%LOCALAPPDATA%\Programs\ratchet\bin`，并加入用户 `PATH`：
+
+```powershell
+irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
+```
+
+**有 Bun，不下载二进制。** Bun >= 1.4 时直接从仓库运行 CLI：
+
+```bash
+bunx --bun github:2982136527/ratchet --version
+```
+
+**或者直接下二进制。** 每个 release 都带 `ratchet-darwin-arm64`、`ratchet-darwin-x64`、
+`ratchet-linux-arm64`、`ratchet-linux-x64`、`ratchet-windows-x64.exe` 与 `SHA256SUMS`，见
+[releases 页面](https://github.com/2982136527/ratchet/releases)。运行前先校验：
+`sha256sum -c SHA256SUMS`（Linux）或 `shasum -a 256 -c SHA256SUMS`（macOS）。
+
+然后在任意仓库里：
+
+```bash
 mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
 git init -q -b main
 git commit --allow-empty -q -m init
@@ -93,8 +114,9 @@ ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 门禁会查询 GitHub：只有该精确 SHA 在 `main` 上有 completed/success 的 `ci` **push** run、且是
 `main` 的祖先，才 exit 0。没有 token 时 exit 5（EXTERNAL）——它拒绝猜。
 
-如果 `bun link` 之后 `ratchet` 不在 PATH 里，在目标仓库执行 `bun link ratchet` 并用 `bunx ratchet`，或者直接用
-`bun /path/to/ratchet/src/cli/index.ts` 调用克隆下来的 CLI。
+如果 `~/.local/bin` 不在 `PATH` 里，加上它（`export PATH="$HOME/.local/bin:$PATH"`）。用 `bunx`
+路线时，每条命令前加 `bunx --bun github:2982136527/ratchet`，例如
+`bunx --bun github:2982136527/ratchet gate verify --sha <40-hex>`。
 
 ## 它怎么工作
 
@@ -133,9 +155,11 @@ Ratchet 不替代 CI、review 或 issue tracker。它把这三者接到一条在
 
 ## 路线图
 
-- **v0.1 — 进行中。** `init`、接 GitHub 的 `gate verify`（精确 SHA 的 push 证据、祖先、tag/release
+- **v0.1 — v0.1.0。** `init`、接 GitHub 的 `gate verify`（精确 SHA 的 push 证据、祖先、tag/release
   不存在）、YAML 账本 schema、`ci` / `reviewed-head` / `release-gate`、分支与 tag ruleset 已就位。
-  v0.1 的命令面（gate、ledger、确定性 `tick run` S1-S4、`audit`）已经实现；生成 workflow 与 preset 是下一步。
+  每个 release 带五个平台的二进制与 `SHA256SUMS`，安装走免 sudo 的 `scripts/install.sh` /
+  `scripts/install.ps1`。v0.1 的命令面（gate、ledger、确定性 `tick run` S1-S4、`audit`）已经实现；
+  生成 workflow 与 preset 是下一步。
 - **v0.2 — 加固。** 带红证明的守卫测试、账本查询命令、merge queue 集成、第一次季度审计。
   - **Crew mode（未发布）。** 多个 agent 共用一本账本与同一套门禁：每个条目记 actor（谁写的）、
     claim/lease（谁在改，超时释放）、独立审计（不能自己审自己），以及「issue 不是状态机」的教训。

@@ -406,6 +406,31 @@ check("workflows encode the gates", () => {
   return "ci + reviewed-head + release-gate + readme-pair";
 });
 
+check("release ships five platforms, checksums, and installers", () => {
+  const targets = [
+    "bun-linux-x64",
+    "bun-linux-arm64",
+    "bun-darwin-arm64",
+    "bun-darwin-x64",
+    "bun-windows-x64",
+  ];
+  const release = read(".github/workflows/release-gate.yml");
+  for (const target of targets) {
+    expect(release.includes(target), `release-gate.yml does not build ${target}`);
+  }
+  for (const token of ["SHA256SUMS", "git/tags", "gh release create", "scripts/release-body.ts"]) {
+    expect(release.includes(token), `release-gate.yml missing ${token}`);
+  }
+  const ci = read(".github/workflows/ci.yml");
+  for (const target of targets) {
+    expect(ci.includes(target), `ci.yml does not cross-build ${target}`);
+  }
+  for (const file of ["scripts/install.sh", "scripts/install.ps1", "scripts/release-body.ts"]) {
+    expect(existsSync(join(root, file)), `${file} is missing`);
+  }
+  return `${targets.length} targets + SHA256SUMS + installers`;
+});
+
 check("version is single-sourced", () => {
   const pkg = JSON.parse(read("package.json")) as { version?: string };
   const version = read("src/version.ts");

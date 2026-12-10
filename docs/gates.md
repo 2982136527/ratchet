@@ -76,16 +76,26 @@ gh workflow run release-gate.yml \
 3. `sha` 的树里存在 `.github/workflows/release-gate.yml`（防止给没有门禁的旧树打 tag）。
 4. 该精确 SHA 有 `ci` 的 `event=push`、`head_branch=main`、`status=completed`、
    `conclusion=success` run。
-5. 构建 `dist/ratchet` 并 smoke `--help`。
-6. 最后才创建 tag（`gh api .../git/refs`）。
+5. **dogfood**：在同一 SHA 上用 Ratchet 自己的 CLI 跑
+   `ratchet gate verify --sha <sha> --tag <tag> --require-ancestor`，必须 exit 0。
+6. 矩阵构建五个平台：`ratchet-linux-x64`、`ratchet-linux-arm64`、`ratchet-darwin-arm64`、
+   `ratchet-darwin-x64`、`ratchet-windows-x64.exe`。原生目标跑 `--help`，交叉目标用 `file` 检查格式。
+7. 汇总产物并生成 `SHA256SUMS`；release body 由 `scripts/release-body.ts` 从同一份校验和生成。
+8. 创建 **annotated tag**：先 `POST git/tags` 建 tag 对象，再让 `git/refs` 指向该对象；
+   然后创建 draft release、上传 6 个资产（5 个二进制 + `SHA256SUMS`）、发布并标为 latest。
+9. 最后核对 release 的资产名集合，缺一个就红。
 
 **tag push 路径（人类直接推 tag）**
 
 - 同一个 verify 脚本再跑一次；失败时删除该 tag 并让 job 红。
-- 成功时构建 artifact，不创建 release（v0.1 bootstrap 不发布产物）。
+- 成功时构建五个平台的 artifact，不创建 release（tag push 不是发版入口，只做验证）。
 
 **为什么 dispatch 先 build 再 tag：** 用 `GITHUB_TOKEN` 创建 tag 不会触发新的 workflow run
-（GitHub 防递归），所以 dispatch 必须在同一 run 里完成 build，不能指望 tag push 再跑一次。
+（GitHub 防递归），所以 dispatch 必须在同一 run 里完成 build、tag、release。
+
+**失败恢复：** 如果 tag 已创建但 release 建失败，不要重跑 dispatch（tag 已存在会被门禁拒绝）；
+用同一个 tag 手工补 `gh release create` / `gh release upload`，并把失败 run 与补做记录进
+release issue。tag 永不移除或移动。
 
 ## 6. `readme-pair`
 
