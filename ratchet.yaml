@@ -1,0 +1,43 @@
+schema_version: 1
+repo: 2982136527/ratchet
+default_branch: main
+
+gate:
+  required_workflows: [ci]
+  release_tag_pattern: '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
+  require_ancestor: true
+
+ledger:
+  dir: docs/ledger
+  budget:
+    shard_max_lines: 150
+    shard_max_entries: 40
+    shard_max_bytes: 8192
+    session_max_bytes: 24576
+    session_max_lines: 450
+    rules_max_lines: 200
+    evidence_max: 5
+  sunset_days: 180
+  promotion:
+    min_distinct_dates: 3
+    allow_s1_single_event: true
+
+tick:
+  signals: [S1, S2, S3, S4]
+  overlap_hours: {commits: 48, prs: 48, issues: 72, releases: 72, checks: 24}
+  lag_minutes: {commits: 5, prs: 5, issues: 10, releases: 10, checks: 15}
+  hotfix_window_hours: 24
+  repeat_window_days: 30
+  max_window_days: 30
+  max_api_calls: 500
+  coverage_target: 1
+  exclude:
+    paths: ["docs/**", "**/*.md"]
+    labels: ["dependencies", "skip-tick"]
+    authors: ["dependabot[bot]", "github-actions[bot]"]
+
+audit:
+  targets:
+    release_satisfaction: 1
+    tick_coverage: 1
+    guard_conversion: 0.3

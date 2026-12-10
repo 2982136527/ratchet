@@ -1,0 +1,206 @@
+name: release-gate
+
+# A tag may only be created for an exact SHA that already has a completed,
+# successful `ci` push run on main. The dispatch path verifies, builds, and only
+# then creates the tag. A tag pushed by a human is verified again; a tag that
+# fails verification is deleted.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full 40-character commit SHA on main with a completed green ci push run"
+        required: true
+        type: string
+      tag:
+        description: "Tag to create, for example v0.2.0"
+        required: true
+        type: string
+      dry_run:
+        description: "Verify only; do not build or create the tag"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+  checks: read
+
+concurrency:
+  group: release-gate-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  REQUIRED_WORKFLOW: ci
+  REQUIRED_BRANCH: main
+
+jobs:
+  verify:
+    name: verify exact SHA
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+      tag: ${{ steps.verify.outputs.tag }}
+      run_url: ${{ steps.verify.outputs.run_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.sha || github.sha }}
+
+      - name: Verify tag target and CI status
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          on_exit() {
+            status=$?
+            if [ "$status" -ne 0 ] && [ "$EVENT" = "push" ] && [ -n "${TAG:-}" ]; then
+              echo "::error::tag $TAG failed verification; deleting it"
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" || true
+            fi
+            exit "$status"
+          }
+          trap on_exit EXIT
+
+          TAG=""
+          SHA=""
+
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+            if ! printf '%s' "$INPUT_SHA" | grep -Eq '^[0-9a-fA-F]{40}$'; then
+              echo "::error::sha must be a full 40-character commit SHA (got: $INPUT_SHA)"
+              exit 1
+            fi
+            SHA="$(printf '%s' "$INPUT_SHA" | tr 'A-F' 'a-f')"
+            CHECKED_OUT="$(git rev-parse HEAD)"
+            if [ "$CHECKED_OUT" != "$SHA" ]; then
+              echo "::error::checked out $CHECKED_OUT, expected $SHA"
+              exit 1
+            fi
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              echo "::error::tag $TAG already exists; refusing to move or overwrite it"
+              exit 1
+            fi
+          else
+            TAG="$GITHUB_REF_NAME"
+            SHA="$(git rev-parse HEAD)"
+            TAG_SHA="$(git rev-parse "refs/tags/$TAG^{commit}")"
+            if [ "$TAG_SHA" != "$SHA" ]; then
+              echo "::error::tag $TAG points at $TAG_SHA, checked out $SHA"
+              exit 1
+            fi
+          fi
+
+          echo "tag=$TAG sha=$SHA"
+
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::tag must look like vX.Y.Z (got: $TAG)"
+            exit 1
+          fi
+
+          git fetch --no-tags origin "+refs/heads/$REQUIRED_BRANCH:refs/remotes/origin/$REQUIRED_BRANCH"
+          if ! git merge-base --is-ancestor "$SHA" "origin/$REQUIRED_BRANCH"; then
+            echo "::error::$SHA is not an ancestor of origin/$REQUIRED_BRANCH; refusing to release"
+            exit 1
+          fi
+
+          if ! gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/release-gate.yml?ref=$SHA" >/dev/null 2>&1; then
+            echo "::error::release-gate.yml does not exist at $SHA; refusing to tag a tree with no gate"
+            exit 1
+          fi
+
+          RUNS_JSON="$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/$REQUIRED_WORKFLOW.yml/runs?head_sha=$SHA&event=push&per_page=100")"
+
+          RUN_URL="$(printf '%s' "$RUNS_JSON" | jq -r --arg sha "$SHA" --arg branch "$REQUIRED_BRANCH" \
+            '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == $branch and .status == "completed" and .conclusion == "success")][0].html_url // empty')"
+
+          if [ -z "$RUN_URL" ]; then
+            FOUND="$(printf '%s' "$RUNS_JSON" | jq -r --arg sha "$SHA" \
+              '[.workflow_runs[] | select(.head_sha == $sha)] | if length == 0 then "no push runs for this SHA" else (map("\(.status)/\(.conclusion // "null")") | unique | join(", ")) end')"
+            echo "::error::no completed green \`$REQUIRED_WORKFLOW\` push run for $SHA on $REQUIRED_BRANCH (found: $FOUND)"
+            exit 1
+          fi
+
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "run_url=$RUN_URL" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Release gate"
+            echo ""
+            echo "- tag: \`$TAG\`"
+            echo "- SHA: \`$SHA\`"
+            echo "- green run: $RUN_URL"
+            echo "- mode: $EVENT"
+            echo "- result: verified"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: build standalone binary
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run != true)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout verified SHA
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.verify.outputs.sha }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build
+
+      - name: Smoke test
+        run: ./dist/ratchet --help
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ratchet-linux-x64
+          path: dist/ratchet
+          if-no-files-found: error
+
+  create-tag:
+    name: create tag
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
+    needs:
+      - verify
+      - build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.verify.outputs.sha }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::tag $TAG already exists"
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$TAG" \
+            -f sha="$SHA" >/dev/null
+          echo "created tag $TAG -> $SHA"
+          echo "The dispatch run built the same SHA; GitHub does not re-trigger workflows for tags created with GITHUB_TOKEN." >> "$GITHUB_STEP_SUMMARY"

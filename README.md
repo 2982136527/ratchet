@@ -1,0 +1,153 @@
+# Ratchet
+
+**Make the right thing happen without anyone remembering it.**
+**让正确的事不需要被记住。**
+
+English | [简体中文](README.zh-CN.md)
+
+[![ci](https://github.com/2982136527/ratchet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/2982136527/ratchet/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+## Why Ratchet
+
+An agent can open a pull request in minutes. The expensive part is everything after: proving that
+the exact commit was tested, remembering why a rule exists, and noticing the same class of bug
+three weeks later. At high throughput, discipline loses to throughput. CI runs get cancelled, tags
+land on commits nobody verified, and "I tested it" quietly means the happy path.
+
+Ratchet moves those checks out of memory and into the repository. Progress can ratchet up, but it
+cannot quietly slide back.
+
+## What it does
+
+### Gate — release only an exact, verified commit
+
+A release gate that accepts a full 40-character SHA, never a branch name or a short SHA. The commit
+must be on the default branch and have a completed, successful CI run for that exact commit. If the
+evidence is missing or ambiguous, the gate fails closed instead of guessing. It runs before a tag is
+created and verifies the tag again after it is pushed.
+
+```bash
+ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
+```
+
+### Ledger — lessons that live in git
+
+A lesson ledger next to the code: every entry has evidence, an owner, a review date, and a check.
+Lessons are reviewable diffs, not a wiki. A linter enforces the schema and a strict shard budget, so
+the ledger cannot grow into a second knowledge base nobody reads. Promotion from lesson to hard rule
+requires independent incidents, not a strong opinion.
+
+```bash
+ratchet init
+```
+
+### Tick — review the merged work on a clock
+
+A scheduled review that reads everything merged since a watermark and opens a pull request with
+candidate lessons. It can add evidence and propose rules; it cannot promote rules, edit workflows, or
+merge its own work. The clock lives in CI, so nobody has to remember to run it.
+
+```bash
+# planned for v0.1
+ratchet tick run --since <watermark>
+```
+
+## 30-second quickstart
+
+Prerequisites: Bun >= 1.4 and git. Ratchet is not published to npm yet, so the install is from
+source.
+
+```bash
+git clone https://github.com/2982136527/ratchet.git
+cd ratchet
+bun install
+bun link
+
+mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
+git init -q -b main
+git commit --allow-empty -q -m init
+ratchet init --repo acme/demo --owner-handle octocat
+ratchet gate verify --sha "$(git rev-parse --short HEAD)"
+```
+
+You will get a refusal, and that is the product working:
+
+```text
+[ratchet:gate.bad_sha] --sha must be a full 40-character commit SHA (got 7 characters)
+```
+
+Now give it the full SHA:
+
+```bash
+ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
+```
+
+In v0.1 this exits 5 (EXTERNAL): the local checks pass, but the GitHub evidence adapter is not wired
+up yet, so the gate refuses to claim success. That is deliberate fail-closed behavior. The full v0.1 release adds
+the adapter.
+
+If `ratchet` is not on your PATH after `bun link`, run `bun link ratchet` in the target repository
+and use `bunx ratchet` instead, or call the cloned CLI directly with
+`bun /path/to/ratchet/src/cli/index.ts`.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph M["Memory · git"]
+    L["lessons + evidence + watermark"]
+    S["rules + guard tests"]
+  end
+  subgraph C["Clock · CI"]
+    G["exact-SHA release gate<br/>required checks"]
+    T["scheduled tick<br/>watermark"]
+  end
+  subgraph J["Judgment · harness"]
+    R["read diffs, classify,<br/>propose candidates"]
+  end
+  L <-->|"evidence is inspectable"| G
+  T -->|"opens candidate PRs"| R
+  R -->|"never edits rules"| L
+  S -->|"mechanical checks"| G
+```
+
+Memory lives in git, so it is reviewable and portable. The clock lives in CI, so it fires without
+anyone remembering. Judgment lives in the harness, so the model can change without rewriting the
+rules or the gates. If any one plane stops, the other two remain auditable instead of silently
+passing.
+
+## How it compares
+
+| | Ratchet | CI required checks | Review bots | Issue tracker |
+| --- | --- | --- | --- | --- |
+| What it proves | exact commit + reviewed head + evidence | checks passed on a PR | comments and findings | work status |
+| Source of truth | git | platform config | bot service | SaaS database |
+| Blocks a release | yes, by exact SHA | merge only | no | no |
+| Learns from incidents | yes, with evidence and promotion | no | weakly | no |
+| Survives a tool swap | yes | tied to the platform | tied to the bot | tied to the vendor |
+
+Ratchet does not replace CI, review, or an issue tracker. It connects them to a rule that cannot be
+argued with at release time.
+
+## Roadmap
+
+- **v0.1 — in progress.** `init` and local `gate verify` checks, the YAML ledger schema, `ci`,
+  `reviewed-head`, `release-gate`, and branch/tag rulesets are in. The remaining v0.1 surface
+  (GitHub evidence, `ledger lint`, deterministic `tick run` S1-S4, `audit`) is defined in the PRD.
+- **v0.2 — hardening.** Guard tests with red proofs, ledger query commands, merge-queue integration,
+  and the first quarterly audit.
+- **1.0 — later.** Multi-repo ledgers, app-based tag creation, and an audit dashboard rebuilt from
+  git.
+
+## Contributing
+
+Ratchet is pre-release and the command surface is intentionally small. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. The PR template asks for the exact
+reviewed head and for what you ran, what you broke by hand, and what you did not try. If a change
+affects user-visible behavior, update both `README.md` and `README.zh-CN.md`; CI checks that the pair
+changes together.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

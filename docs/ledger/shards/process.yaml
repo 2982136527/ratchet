@@ -1,0 +1,107 @@
+schema_version: 1
+shard: process
+updated_at: "2026-12-11T04:00:00Z"
+entries:
+  - id: L-process-0001
+    statement: 只合并被审过的 head。
+    why: 审的是 A，合的是 B；approval 之后又 push 的 commit 没有人跑过，一次这样的合并就会把未验证的代码发给用户。
+    kind: seen
+    class_key: process-reviewed-head
+    severity: S2
+    evidence:
+      - {type: pr, repo: yetone/magpie, number: 974, observed_at: "2026-10-06T06:20:10Z", note: "评审期间 push 后仍然合并；上游 code-standards 记录 #974 was merged without that"}
+      - {type: commit, repo: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, observed_at: "2026-12-10T15:02:02Z", note: "合并命令要求 --match-head-commit；抽样 200 个 PR，76% 没有正式 review"}
+    dates: ["2026-10-06", "2026-12-10"]
+    since: null
+    last_verified: null
+    last_evidence_at: "2026-12-10T15:02:02Z"
+    state: candidate
+    owner: role:rules-owner
+    shard: process
+    cross_refs: []
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: {source: "yetone/magpie", sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T04:00:00Z"
+
+  - id: L-process-0002
+    statement: PR body 要写负空间：跑了什么、手工破了什么、没试什么。
+    why: “测过了”只等于 happy path；没跑的检查不写，等于隐瞒；发布后才发现的问题，通常就在 Not tried 本该写的那一行。
+    kind: seen
+    class_key: process-negative-space
+    severity: S2
+    evidence:
+      - {type: commit, repo: yetone/magpie, sha: 926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23, observed_at: "2026-10-05T17:37:44Z", note: "验收标准：A check that wasn't run is listed as not run, never left out"}
+      - {type: commit, repo: yetone/magpie, sha: 586f2bce8fd568d2451138e7f2a01fb991fcd8c2, observed_at: "2026-10-07T21:10:45Z", note: "5,133 行的变更只有标题，事后无法复审"}
+    dates: ["2026-10-05", "2026-10-07"]
+    since: null
+    last_verified: null
+    last_evidence_at: "2026-10-07T21:10:45Z"
+    state: candidate
+    owner: role:rules-owner
+    shard: process
+    cross_refs: []
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: {source: "yetone/magpie", sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T04:00:00Z"
+
+  - id: L-process-0003
+    statement: 持续不是复发：Seen 只记独立事件。
+    why: 把“一直没修”记成“反复复发”，一个挂了 90 天的 bug 会被记成 Seen 90×，比真实复发还严重；晋升门槛和注意力分配都会被伪造。
+    kind: open_since
+    class_key: process-persistence-not-recurrence
+    severity: S3
+    evidence:
+      - {type: commit, repo: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, observed_at: "2026-12-10T15:02:02Z", note: "水位线停在 2026-10-13，而同一文件内容写到 12-10；Seen 按评审看到的天数计"}
+    dates: []
+    since: "2026-10-13"
+    last_verified: "2026-12-10"
+    last_evidence_at: "2026-12-10T15:02:02Z"
+    state: candidate
+    owner: role:rules-owner
+    shard: process
+    cross_refs: []
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: {source: "yetone/magpie", sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: 1}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T04:00:00Z"
+
+  - id: L-process-0004
+    statement: 引用账本必须带版本 SHA，整理不能删掉具体后果。
+    why: 账本会被整理；不带版本的引用 14 天后就无法复核，甚至会被误判为“从未存在”；可审计的边界是维护者愿意留下的粒度。
+    kind: seen
+    class_key: process-ledger-citation
+    severity: S3
+    evidence:
+      - {type: commit, repo: yetone/magpie, sha: 881497507c0aeeb2756f61b590b76a77131cedcf, observed_at: "2026-11-15T23:31:12Z", note: "记录 11-14 下午 14 个 tag 背后没有绿色 run"}
+      - {type: commit, repo: yetone/magpie, sha: 60a02bbae879a634eb2e054f3ea9f36c22243a4c, observed_at: "2026-11-30T10:13:20Z", note: "LESSONS 112,225 → 84,650 字节；该句被删除，只留下概括"}
+      - {type: commit, repo: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, observed_at: "2026-12-10T15:02:02Z", note: "当前版本已没有该句；引用旧结论必须带 881497507"}
+    dates: ["2026-11-15", "2026-11-30", "2026-12-10"]
+    since: null
+    last_verified: null
+    last_evidence_at: "2026-12-10T15:02:02Z"
+    state: candidate
+    owner: role:rules-owner
+    shard: process
+    cross_refs: []
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: {source: "yetone/magpie", sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T04:00:00Z"
