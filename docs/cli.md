@@ -147,7 +147,7 @@ CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lin
 | `--dir <path>` | `.` | 目标仓库根 |
 | `--ledger-dir <path>` | `docs/ledger` | 账本根；`ratchet.yaml` 已存在时以 config 为准，两者不一致 exit 3 |
 | `--shards <a,b,c>` | `core`；`--github` 时为 `release,verification,process` | 初始分片名；`index.yaml` 已存在时按其中的登记保留 |
-| `--owner-handle <handle>` | `gh api user --jq .login` | 写入 `index.yaml` 的 owner handle；`index.yaml` 已存在时不需要 |
+| `--owner-handle <handle>` | `gh` → origin owner → `--repo` owner | 写入 `index.yaml` 的 owner handle；`index.yaml` 已存在时不需要 |
 | `--github` | 关 | 额外生成三个 workflow 与 PR 模板（见 2.2） |
 | `--force` | 关 | 覆盖与模板不一致的 workflow；PR 模板始终只追加缺失段；不覆盖 `ratchet.yaml`、`index.yaml`、账本数据 |
 | `--preset minimal\|standard` | `minimal` | 兼容保留；只有 `--github` 生成 workflow |
@@ -238,7 +238,7 @@ Created 0 file(s), skipped 16, overwritten 1 (.github/workflows/ratchet-gate.yml
 | --- | --- | --- |
 | 目录不是 git 仓库 | 3 | `init.not_git` |
 | 无 origin 且无 `--repo` | 3 | `init.no_repo` |
-| 无法确定 owner handle，且 `index.yaml` 尚不存在 | 3 | `init.owner_handle` |
+| 无法确定 owner handle（gh、origin、`--repo` 都给不出合法 handle），且 `index.yaml` 尚不存在 | 3 | `init.owner_handle` |
 | `--ledger-dir` 与 `ratchet.yaml` 的 `ledger.dir` 不一致 | 3 | `init.ledger_dir` |
 | 受管文件与模板不一致且未 `--force` | 6 | `init.conflict` |
 

@@ -73,8 +73,12 @@ the job (about 30–60 seconds). The pin is `RATCHET_REF` in the generated workf
 Run this from the repository root:
 
 ```bash
-ratchet init --github --owner-handle <your-github-login>
+ratchet init --github
 ```
+
+The owner handle for `index.yaml` comes from `gh api user`, then the origin remote's owner, then the
+`--repo` option's owner; pass `--owner-handle <login>` when the repository owner is an organization or
+when you want a different reviewer.
 
 `--github` writes four files that only make sense together: the release gate, the reviewed-head
 check, the tick schedule, and the pull-request template. It also writes `ratchet.yaml` and the ledger
@@ -378,6 +382,29 @@ ratchet doctor
 
 The manual route exists for review, not for maintenance: on upgrade, `ratchet init --github --dry-run`
 shows the same diff the generator would apply, and `--force` applies it.
+
+## Upgrading the pinned Ratchet build
+
+`RATCHET_REF` in `ratchet-gate.yml` and `ratchet-tick.yml` is a full 40-character SHA, never a branch:
+a release gate that changes without a commit is not a gate. To move it to a newer release:
+
+```bash
+# 1. See what this CLI would write. If you customized the workflows, edit the two
+#    RATCHET_REF lines by hand instead of overwriting them with --force.
+ratchet init --github --dry-run
+
+# 2. Apply and review: only the pin should change.
+ratchet init --github --force
+git diff -- .github/workflows/ratchet-gate.yml .github/workflows/ratchet-tick.yml
+
+# 3. Commit, push, and confirm the files still pin a full SHA.
+git commit -am "ci: bump RATCHET_REF to vX.Y.Z" && git push
+ratchet doctor
+```
+
+`doctor` verifies that both files carry a full 40-hex pin; it cannot tell whether the pin is newer than
+your binary, because that would require a network call and would make the answer depend on GitHub's
+current state. Bump the pin in its own PR.
 
 ---
 

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,6 +42,15 @@ function initGithub(repo: string, extra: string[] = []) {
 
 function template(path: string): string {
   return readFileSync(join(adoptDir, path), "utf8");
+}
+
+function fakeGh(dir: string): string {
+  const bin = join(dir, "fake-bin");
+  mkdirSync(bin, { recursive: true });
+  const gh = join(bin, "gh");
+  writeFileSync(gh, "#!/bin/sh\nexit 1\n");
+  chmodSync(gh, 0o755);
+  return bin;
 }
 
 afterAll(() => {
@@ -204,4 +213,30 @@ test("doctor fails when the ledger does not satisfy the schema", () => {
   expect(result.exitCode).toBe(4);
   expect(result.stdout.toString()).toContain("error ledger.lint");
   expect(result.stderr.toString()).toContain("[ratchet:doctor.ledger]");
+});
+
+test("init falls back to the origin owner when gh is unavailable", () => {
+  const repo = tempRepo();
+  const add = Bun.spawnSync({ cmd: ["git", "remote", "add", "origin", "https://github.com/acme/app.git"], cwd: repo });
+  expect(add.exitCode).toBe(0);
+  const bin = fakeGh(repo);
+
+  const result = run(["init", "--dir", repo], repo, offlineEnv({ PATH: `${bin}:${process.env.PATH ?? ""}` }));
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout.toString()).toContain("Ratchet init · acme/app");
+  expect(readFileSync(join(repo, "docs/ledger/index.yaml"), "utf8")).toContain('handle: "acme"');
+});
+
+test("init falls back to the --repo owner when gh and origin are unavailable", () => {
+  const repo = tempRepo();
+  const bin = fakeGh(repo);
+
+  const result = run(
+    ["init", "--dir", repo, "--repo", "acme/app"],
+    repo,
+    offlineEnv({ PATH: `${bin}:${process.env.PATH ?? ""}` }),
+  );
+  expect(result.exitCode).toBe(0);
+  expect(readFileSync(join(repo, "docs/ledger/index.yaml"), "utf8")).toContain('handle: "acme"');
+  expect(readFileSync(join(repo, "ratchet.yaml"), "utf8")).toContain("repo: acme/app");
 });

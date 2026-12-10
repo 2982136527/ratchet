@@ -121,7 +121,7 @@ Then, in any repository, two commands wire the gate and tell you what is still m
 mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
 git init -q -b main
 git commit --allow-empty -q -m init
-ratchet init --github --repo acme/demo --owner-handle octocat
+ratchet init --github --repo acme/demo
 git add -A && git commit -q -m "chore: adopt Ratchet"
 ratchet doctor --offline
 ```

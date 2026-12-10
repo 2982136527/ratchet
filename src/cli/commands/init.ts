@@ -68,7 +68,8 @@ export function runInit(
     ]);
   }
 
-  const repo = global.repo ?? detectGitHubRepo(root);
+  const originRepo = detectGitHubRepo(root);
+  const repo = global.repo ?? originRepo;
   if (repo === null || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
     return result("init", 3, "cannot determine owner/repo", { root }, [
       error(
@@ -103,15 +104,15 @@ export function runInit(
   const shards = resolveShards(root, ledger, command.shards, command.github);
   const now = new Date().toISOString();
   const indexExists = existsSync(join(root, ledger, "index.yaml"));
-  const handle = command.ownerHandle ?? (indexExists ? null : detectHandle());
-  if (!indexExists && (handle === null || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(handle))) {
+  const handle = command.ownerHandle ?? (indexExists ? null : resolveHandle(originRepo, global.repo));
+  if (!indexExists && (handle === null || !HANDLE.test(handle))) {
     return result("init", 3, "cannot determine owner handle", { root, repo }, [
       error(
         "init.owner_handle",
         "cannot determine a human GitHub handle for index.yaml",
         "Promotion needs a human reviewer who is not the author; a bot or missing handle makes that check impossible.",
-        "`gh api user --jq .login`, or the --owner-handle option.",
-        "Pass `--owner-handle <github-login>` or authenticate gh, then rerun `ratchet init`.",
+        "`gh api user --jq .login`, the origin remote, the --repo option, or --owner-handle.",
+        "Pass `--owner-handle <github-login>`, authenticate gh, or use a repository whose owner is a GitHub handle; then rerun `ratchet init`.",
         "gh api user --jq .login",
       ),
     ]);
@@ -394,6 +395,18 @@ function nextSteps(command: InitCommand, ledger: string): string[] {
     "ratchet doctor",
   ];
 }
+
+function resolveHandle(originRepo: string | null, explicitRepo: string | null): string | null {
+  const gh = detectHandle();
+  if (gh !== null) return gh;
+  for (const candidate of [originRepo, explicitRepo]) {
+    const owner = candidate?.split("/")[0];
+    if (owner !== undefined && HANDLE.test(owner)) return owner;
+  }
+  return null;
+}
+
+const HANDLE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 function detectHandle(): string | null {
   const result = Bun.spawnSync({

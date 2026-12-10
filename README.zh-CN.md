@@ -93,7 +93,7 @@ bunx --bun github:2982136527/ratchet --version
 mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
 git init -q -b main
 git commit --allow-empty -q -m init
-ratchet init --github --repo acme/demo --owner-handle octocat
+ratchet init --github --repo acme/demo
 git add -A && git commit -q -m "chore: adopt Ratchet"
 ratchet doctor --offline
 ```

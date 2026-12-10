@@ -108,7 +108,7 @@ test("init creates ratchet.yaml and the ledger skeleton, then is idempotent", ()
   writeFileSync(fakeGh, "#!/bin/sh\nexit 1\n");
   chmodSync(fakeGh, 0o755);
   const noHandle = run(
-    ["init", "--dir", noHandleRepo, "--repo", "acme/app"],
+    ["init", "--dir", noHandleRepo, "--repo", "foo.bar/app"],
     noHandleRepo,
     { ...process.env, PATH: `${fakeBin}:${process.env.PATH ?? ""}` },
   );

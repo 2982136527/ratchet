@@ -71,8 +71,11 @@ export PATH="$HOME/src/ratchet/dist:$PATH"
 在仓库根目录：
 
 ```bash
-ratchet init --github --owner-handle <你的-github-login>
+ratchet init --github
 ```
+
+`index.yaml` 的 owner handle 依次取自 `gh api user`、origin remote 的 owner、`--repo` 的 owner；
+仓库属于组织、或你想指定另一个复核人时，传 `--owner-handle <login>`。
 
 `--github` 一次写四个只有一起才成立的文件：发布门禁、reviewed-head 检查、tick 定时任务、
 PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
@@ -363,6 +366,28 @@ ratchet doctor
 
 手工路线的用途是审阅，不是长期维护：升级时 `ratchet init --github --dry-run` 会显示生成器想做的
 同一份 diff，`--force` 应用它。
+
+## 升级 `RATCHET_REF` 固定的构建
+
+`ratchet-gate.yml` 与 `ratchet-tick.yml` 里的 `RATCHET_REF` 是完整 40 位 SHA，永远不是分支：
+一个会自己变的发布门禁不是门禁。升级到新 release 的步骤：
+
+```bash
+# 1. 看当前 CLI 会写什么。改过 workflow 的话，手改两处 RATCHET_REF，
+#    不要用 --force 整体覆盖。
+ratchet init --github --dry-run
+
+# 2. 应用并审阅：正常情况下只有 pin 变化。
+ratchet init --github --force
+git diff -- .github/workflows/ratchet-gate.yml .github/workflows/ratchet-tick.yml
+
+# 3. 提交、推送，并确认两个文件仍 pin 完整 SHA。
+git commit -am "ci: bump RATCHET_REF to vX.Y.Z" && git push
+ratchet doctor
+```
+
+`doctor` 只能验证两个文件里是完整 40 位 pin；它无法判断 pin 是否比你的二进制新——那需要联网，
+而且答案会依赖 GitHub 当前状态。升级 pin 单独开 PR。
 
 ---
 
