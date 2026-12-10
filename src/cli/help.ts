@@ -40,8 +40,8 @@ EXIT CODES
   0  OK            1  INTERNAL       2  USAGE        3  DATA
   4  POLICY        5  EXTERNAL       6  CONFLICT
 
-v0.1 bootstrap: init and gate verify are skeletons. gate verify performs local
-checks and then exits 5 because the GitHub Actions evidence adapter is not wired
-up yet. That is deliberate fail-closed behavior, not a pass.
+gate verify reads GitHub Actions evidence with RATCHET_GITHUB_TOKEN, GH_TOKEN, or
+GITHUB_TOKEN. Missing or ambiguous evidence exits 5: that is deliberate fail-closed
+behavior, not a pass.
 
 Docs: README.md · docs/prd-v0.1.md · docs/cli.md · docs/data-model.md`;

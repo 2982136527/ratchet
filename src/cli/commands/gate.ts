@@ -1,16 +1,28 @@
 import { loadConfig, ConfigError } from "../../config";
-import { findGitRoot, runGit } from "../../config/git";
-import { verifyExactSha, type CiLookup, type GateDeps, type GateResult } from "../../gate";
+import { findGitRoot } from "../../config/git";
+import {
+  badShaResult,
+  createFetchTransport,
+  createGitHubEvidence,
+  exitCodeFor,
+  failureFor,
+  normalizeFullSha,
+  problemFrom,
+  resolveToken,
+  runGate,
+  type FailureContext,
+  type GateFailure,
+  type GateProblem,
+  type GateRunInput,
+  type GateRunResult,
+} from "../../gate";
 import type { CommandResult, GlobalOptions } from "../types";
 import { error, result } from "../output";
 import type { Command } from "../args";
 
 type GateCommand = Extract<Command, { kind: "gate-verify" }>;
 
-export function runGateVerify(
-  command: GateCommand,
-  global: GlobalOptions,
-): CommandResult {
+export async function runGateVerify(command: GateCommand, global: GlobalOptions): Promise<CommandResult> {
   const cwd = process.cwd();
   const root = findGitRoot(cwd) ?? cwd;
 
@@ -87,185 +99,228 @@ export function runGateVerify(
     ]);
   }
 
-  const localTag = command.tag === null
-    ? false
-    : runGit(root, ["rev-parse", "--verify", "--quiet", `refs/tags/${command.tag}`]).ok;
-  if (localTag && command.tag !== null) {
-    return result("gate verify", 6, `tag already exists: ${command.tag}`, { repo }, [
-      error(
-        "gate.tag_exists",
-        `tag ${command.tag} already exists locally`,
-        "Moving or reusing a tag makes the release record unreproducible; a published tag must never be overwritten.",
-        `refs/tags/${command.tag}`,
-        "Pick the next patch version; do not delete or move the existing tag.",
-        `git tag -l ${command.tag}`,
-      ),
-    ]);
-  }
-
-  const workflows =
-    command.workflows.length > 0 ? command.workflows : config.gate.required_workflows;
-  const branch = command.branch ?? config.default_branch;
+  const workflows = command.workflows.length > 0 ? command.workflows : config.gate.required_workflows;
+  const defaultBranch = config.default_branch;
+  const branch = command.branch ?? defaultBranch;
   const requireAncestor = command.requireAncestor ?? config.gate.require_ancestor;
-
-  const deps: GateDeps = {
-    commitExists: (sha) => runGit(root, ["cat-file", "-e", `${sha}^{commit}`]).ok,
-    isAncestorOf: (sha, ref) => {
-      for (const candidate of [ref, `origin/${ref}`]) {
-        const exists = runGit(root, ["rev-parse", "--verify", "--quiet", candidate]).ok;
-        if (!exists) continue;
-        return runGit(root, ["merge-base", "--is-ancestor", sha, candidate]).ok;
-      }
-      return null;
-    },
-    findGreenCi: (sha, workflow): CiLookup => ({
-      state: "unknown",
-      reason:
-        `GitHub Actions evidence for \`${workflow}\` is not wired up in the bootstrap ` +
-        `(looked for ${sha}; see src/cli/commands/gate.ts)`,
-    }),
-  };
-
-  const verdict = verifyExactSha(
-    {
-      sha: command.sha,
-      requireAncestor,
-      defaultBranch: branch,
-      workflows,
-    },
-    deps,
-  );
-
-  const exitCode = exitFor(verdict);
-  const data = {
+  const context: FailureContext = {
     repo,
-    sha: verdict.sha,
+    sha: command.sha,
+    workflows,
     event: command.event,
     branch,
-    verdict: verdictName(verdict),
-    workflows: workflows.map((name) => {
-      const run = verdict.runs?.find((item) => item.workflow === name);
-      if (run) {
-        return { name, green: true, status: "completed", conclusion: "success", url: run.runUrl };
+    defaultBranch,
+    tag: command.tag,
+    pr: command.pr,
+  };
+
+  const normalized = normalizeFullSha(command.sha);
+  if (normalized === null) {
+    return finish(
+      { ...badShaResult(command.sha), workflows: [], tag: { checked: false } },
+      context,
+      command,
+      repo,
+      branch,
+      requireAncestor,
+    );
+  }
+
+  let token: { token: string; source: string } | null = null;
+  let tokenProblem: GateProblem | null = null;
+  try {
+    token = resolveToken(process.env);
+  } catch (caught) {
+    tokenProblem = problemFrom(caught);
+  }
+
+  if (token === null) {
+    const problem: GateProblem = tokenProblem ?? {
+      code: "gate.token_missing",
+      message: "no GitHub token found in RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+    };
+    return finish(
+      {
+        status: "unknown",
+        code: problem.code,
+        sha: normalized,
+        message: problem.message,
+        problem,
+        workflows: [],
+        tag: command.tag === null ? { checked: false } : { checked: false, name: command.tag },
+      },
+      context,
+      command,
+      repo,
+      branch,
+      requireAncestor,
+    );
+  }
+
+  const evidence = createGitHubEvidence({
+    repo,
+    token: token.token,
+    transport: createFetchTransport(),
+  });
+
+  const input: GateRunInput = {
+    sha: normalized,
+    requireAncestor,
+    defaultBranch,
+    workflows,
+    repo,
+    event: command.event,
+    pr: command.pr,
+    branch,
+    tag: command.tag,
+  };
+
+  return finish(await runGate(input, evidence), context, command, repo, branch, requireAncestor);
+}
+
+function finish(
+  outcome: GateRunResult,
+  context: FailureContext,
+  command: GateCommand,
+  repo: string,
+  branch: string,
+  requireAncestor: boolean,
+): CommandResult {
+  const exitCode = exitCodeFor(outcome);
+  const data = buildData(outcome, command, repo, branch, requireAncestor);
+  const human = buildHuman(outcome, repo);
+
+  if (outcome.status === "green") {
+    return result("gate verify", 0, `release-green: ${repo}@${outcome.sha}`, data, [], [], human);
+  }
+
+  const failure = failureFor(outcome, context);
+  return result(
+    "gate verify",
+    exitCode,
+    `${verdictName(outcome)}: ${repo}@${outcome.sha}`,
+    data,
+    [toCliError(failure)],
+    [verifyCommand(outcome.sha, command)],
+    human,
+  );
+}
+
+function toCliError(failure: GateFailure): ReturnType<typeof error> {
+  return error(failure.code, failure.message, failure.why, failure.where, failure.what, failure.how);
+}
+
+function verdictName(outcome: GateRunResult): string {
+  if (outcome.status === "green") return "green";
+  if (outcome.status === "not_green") return "not_green";
+  if (outcome.status === "not_ancestor") return "not_ancestor";
+  if (outcome.status === "invalid") return "invalid";
+  return outcome.code.replace(/^gate\./, "");
+}
+
+function buildData(
+  outcome: GateRunResult,
+  command: GateCommand,
+  repo: string,
+  branch: string,
+  requireAncestor: boolean,
+): Record<string, unknown> {
+  const ancestorOk = outcome.ancestor ?? null;
+  const ancestorStatus =
+    ancestorOk === true ? (outcome.aheadBy === 0 ? "identical" : "ahead") : ancestorOk === false ? "not_ancestor" : "unknown";
+
+  return {
+    repo,
+    sha: outcome.sha,
+    event: command.event,
+    branch,
+    verdict: verdictName(outcome),
+    reason_code: outcome.code,
+    workflows: outcome.workflows.map((workflow) => {
+      const item: Record<string, unknown> = {
+        name: workflow.name,
+        workflow_id: workflow.workflowId === 0 ? null : workflow.workflowId,
+        path: workflow.path.length === 0 ? null : workflow.path,
+        green: workflow.green,
+      };
+      if (workflow.run) {
+        item.run_id = workflow.run.runId ?? null;
+        item.run_attempt = workflow.run.runAttempt ?? null;
+        item.status = workflow.run.status ?? null;
+        item.conclusion = workflow.run.conclusion ?? null;
+        item.event = workflow.run.event ?? null;
+        item.head_branch = workflow.run.headBranch ?? null;
+        item.head_sha = workflow.run.headSha ?? null;
+        item.completed_at = workflow.run.completedAt ?? null;
+        item.url = workflow.run.url;
+      } else {
+        item.detail = workflow.detail ?? null;
+        item.candidates = (workflow.candidates ?? []).map((candidate) => ({
+          run_id: candidate.runId,
+          run_attempt: candidate.runAttempt,
+          status: candidate.status,
+          conclusion: candidate.conclusion,
+          event: candidate.event,
+          head_branch: candidate.headBranch,
+          url: candidate.url,
+        }));
       }
-      if (verdict.workflow === name) {
-        return {
-          name,
-          green: false,
-          status: "unknown",
-          conclusion: verdict.status === "not_green" ? "not success" : "unknown",
-        };
-      }
-      return { name, green: null, status: "unknown", conclusion: "unknown" };
+      return item;
     }),
     ancestor: {
       checked: requireAncestor,
-      ok: verdict.ancestor ?? null,
-      status:
-        verdict.ancestor === null || verdict.ancestor === undefined
-          ? "unknown"
-          : verdict.ancestor
-            ? "ancestor"
-            : "not_ancestor",
+      ok: ancestorOk,
+      status: ancestorStatus,
+      ahead_by: outcome.aheadBy ?? null,
+      behind_by: outcome.behindBy ?? null,
+      detail: outcome.ancestorDetail ?? null,
     },
     tag:
       command.tag === null
         ? { checked: false }
         : {
-            checked: true,
+            checked: outcome.tag.checked,
             name: command.tag,
             valid_format: true,
-            exists: false,
-            release_exists: "unknown",
-            note: "local tag check only; the GitHub adapter is not wired up",
+            exists: outcome.tag.exists ?? null,
+            release_exists: outcome.tag.releaseExists ?? null,
           },
-    evidence_complete: verdict.status === "green" || verdict.status === "not_green",
+    evidence_complete: outcome.status !== "unknown",
   };
-
-  if (verdict.status === "green") {
-    return result(
-      "gate verify",
-      0,
-      `release-green: ${repo}@${verdict.sha}`,
-      data,
-      [],
-      [],
-    );
-  }
-
-  return result(
-    "gate verify",
-    exitCode,
-    `${verdictName(verdict)}: ${repo}@${verdict.sha}`,
-    data,
-    [toCliError(verdict, repo, workflows, command)],
-    [verifyCommand(verdict.sha)],
-  );
 }
 
-function exitFor(verdict: GateResult): 2 | 4 | 5 {
-  if (verdict.status === "invalid") return 2;
-  if (verdict.status === "not_green" || verdict.status === "not_ancestor") return 4;
-  return 5;
+function buildHuman(outcome: GateRunResult, repo: string): string[] {
+  const lines: string[] = [];
+  lines.push(`${outcome.status === "green" ? "release-green ok" : "release-green FAILED"}  ${repo}@${outcome.sha}`);
+  for (const workflow of outcome.workflows) {
+    if (workflow.run) {
+      lines.push(
+        `  ${workflow.name.padEnd(16)} ${workflow.run.status ?? "?"}/${workflow.run.conclusion ?? "?"}  ${workflow.run.event ?? "?"}/${workflow.run.headBranch ?? "-"}  ${workflow.run.url}`,
+      );
+    } else {
+      const label = workflow.green === false ? "MISSING" : "unknown";
+      lines.push(`  ${workflow.name.padEnd(16)} ${label}${workflow.detail ? `  ${workflow.detail}` : ""}`);
+    }
+  }
+  if (outcome.ancestor === true) {
+    lines.push(`  ${"ancestor".padEnd(16)} ok  ${outcome.ancestorDetail ?? ""}`.trimEnd());
+  } else if (outcome.ancestor === false) {
+    lines.push(`  ${"ancestor".padEnd(16)} NOT ANCESTOR  ${outcome.ancestorDetail ?? ""}`.trimEnd());
+  }
+  if (outcome.tag.checked) {
+    const state = outcome.tag.exists ? "EXISTS" : outcome.tag.releaseExists ? "Release EXISTS" : "absent";
+    lines.push(`  ${`tag ${outcome.tag.name ?? ""}`.padEnd(16)} ${state}`);
+  }
+  return lines;
 }
 
-function verdictName(verdict: GateResult): string {
-  if (verdict.status === "invalid") return "invalid";
-  if (verdict.status === "green") return "green";
-  if (verdict.status === "not_green") return "not_green";
-  if (verdict.status === "not_ancestor") return "not_ancestor";
-  return "unknown";
-}
-
-function verifyCommand(sha: string): string {
-  return `ratchet gate verify --sha ${sha}`;
-}
-
-function toCliError(
-  verdict: GateResult,
-  repo: string,
-  workflows: string[],
-  command: GateCommand,
-): ReturnType<typeof error> {
-  if (verdict.code === "gate.bad_sha") {
-    return error(
-      "gate.bad_sha",
-      verdict.message,
-      "Short SHAs and branch names are ambiguous; a release must name the exact tree that was tested.",
-      "gate verify --sha",
-      "Pass the full 40-character commit SHA, lowercase or uppercase hex.",
-      verifyCommand(verdict.sha),
-    );
-  }
-
-  if (verdict.code === "gate.not_ancestor") {
-    return error(
-      "gate.not_ancestor",
-      verdict.message,
-      "A release must come from the default branch history; a commit on a side branch has not passed the branch's merge checks.",
-      `${verdict.sha} vs the default branch`,
-      "Merge or cherry-pick the change onto the default branch, then verify the resulting commit.",
-      verifyCommand(verdict.sha),
-    );
-  }
-
-  if (verdict.code === "gate.not_green") {
-    return error(
-      "gate.not_green",
-      verdict.message,
-      "The exact tree was not tested; a tag on this SHA would ship unverified code, and a later green commit is not evidence for this tree.",
-      `GitHub Actions → ${verdict.workflow ?? workflows.join(", ")} → ${verdict.sha}`,
-      "Produce a completed/success push run on the default branch for the exact SHA. Cancelled, skipped, neutral, and timed-out are not green.",
-      verifyCommand(verdict.sha),
-    );
-  }
-
-  return error(
-    "gate.api_error",
-    verdict.message,
-    "The exact-SHA rule depends on a completed green run; guessing would turn the release gate into a rubber stamp.",
-    "src/cli/commands/gate.ts (findGreenCi adapter); wire the GitHub API before using this as a release gate.",
-    "Implement the GitHub evidence adapter, or attach the run URL from Actions manually. Do not tag based on local checks alone.",
-    "bun test test/bootstrap.test.ts",
-  );
+function verifyCommand(sha: string, command: GateCommand): string {
+  let value = `ratchet gate verify --sha ${sha}`;
+  if (command.event !== "push") value += ` --event ${command.event}`;
+  if (command.event === "pull_request" && command.pr !== null) value += ` --pr ${command.pr}`;
+  for (const workflow of command.workflows) value += ` --workflow ${workflow}`;
+  if (command.branch !== null) value += ` --branch ${command.branch}`;
+  if (command.tag !== null) value += ` --tag ${command.tag}`;
+  if (command.requireAncestor === false) value += " --no-require-ancestor";
+  return value;
 }

@@ -101,38 +101,21 @@ gh workflow run release-gate.yml \
 | --- | --- | --- |
 | 短 SHA | `ratchet gate verify --sha 1b1bedc` | exit 2，`gate.bad_sha` |
 | 无 PR 号 | `... --event pull_request` | exit 2，`gate.pr_missing` |
-| 非绿/无证据 | `... --sha <40hex>` | exit 5，`gate.api_error`（适配器未接） |
+| 非绿/无 run | `... --sha <40hex>` | exit 4，`gate.not_green`（读不到才 exit 5） |
 | dispatch 错 SHA | `gh workflow run release-gate.yml -f sha=<branch sha> -f tag=v0.0.0-rc.1 -f dry_run=true` | job 红，不创建 tag |
 | 直推 main | 在分支上 `git push origin HEAD:main` | 被 ruleset 拒绝 |
 | tag 移动 | `git tag -f v...` 后 push | 被 tag ruleset 拒绝 |
 
 - **直推 main**：已跑（2026-12-11）。`GH013: Changes must be made through a pull request` +
   `3 of 3 required status checks are expected`，推送被拒。
-- **短 SHA / 无 PR 号 / 非绿**：`bun test` 与本地命令覆盖，退出码 2 / 2 / 5。
+- **短 SHA / 无 PR 号 / 非绿**：`bun test` 与本地命令覆盖，退出码 2 / 2 / 4；
+  adapter/限流/网络失败才是 5。
 - **dispatch 负例**：已跑（2026-12-11，合入后）。错误 SHA `1b1bedc` 的 run
   [48632704078](https://github.com/2982136527/ratchet/actions/runs/48632704078) 红在
   “release-gate.yml does not exist at 1b1bedc...; refusing to tag a tree with no gate”，
   build/create 均 skipped，未创建 tag。注意它没走到 `gate.not_green` 分支；后者仍由单元测试覆盖。
 - **tag 移动**：已有 `v0.0.1-alpha` / `v0.0.1-beta` 两个 pre-release tag；ruleset 配置为禁止
   update。未做真实 force-push 实测（避免任何真实移动风险），等下一次发布前用 draft tag 补测。
-
-### 7.1 合入后实测（2026-12-11）
-
-PR #2 合入 `a769300a4cb80923543b7c699a0d13acc2296780` 后，release-gate 四条路径全部符合预期，`ci` 证据也通过：
-
-| 路径 | run | 结果 |
-| --- | --- | --- |
-| `ci` push（证据） | [48632599253](https://github.com/2982136527/ratchet/actions/runs/48632599253) | success |
-| 负例：未验证 SHA + dry_run | [48632704078](https://github.com/2982136527/ratchet/actions/runs/48632704078) | failure，无 tag |
-| 正例：main HEAD + dry_run | [48632814628](https://github.com/2982136527/ratchet/actions/runs/48632814628) | success，无 tag |
-| dispatch 建 tag + build | [48632936866](https://github.com/2982136527/ratchet/actions/runs/48632936866) | success，tag + artifact |
-| 人工 tag push + build | [48633137103](https://github.com/2982136527/ratchet/actions/runs/48633137103) | success，artifact |
-
-- Tag：`v0.0.1-alpha`（lightweight，commit `a769300`）、`v0.0.1-beta`（annotated，tag object
-  `7e42c7f`，commit `a769300`）。
-- Artifact：`ratchet-linux-x64`，52,487,030 bytes，未过期。
-- 没有 GitHub Release：`release-gate` 只上传 Actions artifact；发布 release 是 v0.1 后续。
-- 完整记录与限制见 [ADR-0002](decisions/0002-release-gate-verification.md)。
 
 ## 8. 残余缺口（不要假装没有）
 
@@ -144,8 +127,11 @@ PR #2 合入 `a769300a4cb80923543b7c699a0d13acc2296780` 后，release-gate 四�
    审计依赖 workflow run，不是平台锁。
 3. **没有 merge queue。** 个人仓库/当前计划不保证支持；降级为 `--match-head-commit`
    + required checks + “分支必须最新”。
-4. **GitHub 证据适配器未实现。** `ratchet gate verify` 在本地检查后 exit 5；在适配器落地前，
-   不要把 exit 5 当通过，也不要用“本地看着没问题”打 tag。
+4. **GitHub 证据适配器已实现（v0.1）。** `src/gate/github.ts` 读取精确 SHA 的 `push` run，
+   `src/gate/run.ts` 编排祖先/绿/ tag 判定。仍有的缺口：token 必需（没有就 exit 5）；用 Bun 内置
+   `fetch`（无新依赖、无外部命令）；GitHub Enterprise 不支持；请求不自动重试。
+   真实验证：`RATCHET_INTEGRATION=1 bun test test/gate.integration.test.ts`（已知绿 SHA 0，
+   未验证 SHA 非 0）；单元负例见 `test/gate.test.ts` 与 `test/gate-github.test.ts`。
 5. **CODEOWNERS 还没有强制 review。** `.github/CODEOWNERS` 已声明 owner，但 required
    approval 是 0（单人仓库）；有第二个人后把 approval 改成 1。
 6. **workflow 改动本身是高危。** 一个改 `.github/workflows/**` 的 PR 可以改掉门禁；这类 PR

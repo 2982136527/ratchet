@@ -64,9 +64,9 @@ shared-ledger semantics for multiple writers get designed (see Roadmap).
 
 ## 30-second quickstart
 
-Prerequisites: Bun >= 1.4 and git. Ratchet is not published to npm yet, so the install is from
-source. The flow below was run from a fresh clone on 2026-12-11; the short-SHA refusal is the expected
-result.
+Prerequisites: Bun >= 1.4 and git. Ratchet is not
+published to npm yet, so the install is from source. The flow below was run from a fresh clone on
+2026-12-11; the short-SHA refusal is the expected result.
 
 ```bash
 git clone https://github.com/2982136527/ratchet.git
@@ -93,9 +93,10 @@ Now give it the full SHA:
 ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 ```
 
-In v0.1 this exits 5 (EXTERNAL): the local checks pass, but the GitHub evidence adapter is not wired
-up yet, so the gate refuses to claim success. That is deliberate fail-closed behavior. The full v0.1 release adds
-the adapter.
+With a token that can read Actions (`GH_TOKEN` or `GITHUB_TOKEN`, scopes `contents:read` and
+`actions:read`), the gate queries GitHub and exits 0 only when that exact SHA has a completed,
+successful `ci` **push** run on `main` and is an ancestor of `main`. Without a token it exits 5
+(EXTERNAL) — it refuses to guess.
 
 If `ratchet` is not on your PATH after `bun link`, run `bun link ratchet` in the target repository
 and use `bunx ratchet` instead, or call the cloned CLI directly with
@@ -142,9 +143,10 @@ argued with at release time.
 
 ## Roadmap
 
-- **v0.1 — in progress.** `init` and local `gate verify` checks, the YAML ledger schema, `ci`,
-  `reviewed-head`, `release-gate`, and branch/tag rulesets are in. The remaining v0.1 surface
-  (GitHub evidence, `ledger lint`, deterministic `tick run` S1-S4, `audit`) is defined in the PRD.
+- **v0.1 — in progress.** `init`, GitHub-backed `gate verify` (exact-SHA push evidence, ancestry,
+  tag/release absence), the YAML ledger schema, `ci`, `reviewed-head`, `release-gate`, and
+  branch/tag rulesets are in. The remaining v0.1 surface (`ledger lint`, deterministic `tick run`
+  S1-S4, `audit`) is defined in the PRD.
 - **v0.2 — hardening.** Guard tests with red proofs, ledger query commands, merge-queue integration,
   and the first quarterly audit.
   - **Crew mode (not released).** Several agents sharing one ledger and one gate set: actor
