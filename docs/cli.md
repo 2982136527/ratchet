@@ -781,10 +781,22 @@ docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
 1. 读配置、`index.yaml`、水位线、`seen-events`；检查工作树。任何启用的源没有水位线且未给 `--since` → exit 3（`tick.watermark_missing`），消息给出首次回填命令。
 2. 对每个源：手动 `--since` 时 `from = since - overlap`（可重复回放同一窗口），否则 `from = watermark.at - overlap`；`to = min(until, now - lag)`；超过 `max_window_days`（30）时分片，每片一次事务。
 3. 拉事件 → 按 `(at, id)` 排序 → `seen-events` 去重 → 跑 S1/S2/S3/S4 扫描器。
-4. 生成 finding 与 proposal；应用到内存中的账本副本。
-5. 运行离线 lint；任何 error → 整体回滚，exit 4，不写文件。
+4. 生成 finding 与 proposal；逐条应用到内存中的账本副本（见 §6.2.1）。
+5. 逐条运行离线 lint；单条失败只跳过该条，全部失败才整体回滚（exit 4）。
 6. 原子写入：分片、`ticks/<id>.json`、`<report-dir>/<id>.md`、`state/watermarks.yaml`、`state/seen-events.jsonl`、`state/audit.jsonl`；`rules.yaml` **不允许变**，写入前比对哈希，变了就 exit 4（`tick.rules_changed`）。
 7. 打印摘要；水位线只在对应源成功后推进；`partial` 时成功源推进、失败源保持。
+
+### 6.2.1 候选隔离
+
+tick 不能因为一条候选写不进去就丢掉整轮发现。应用 proposal 时逐条验证：
+
+1. 在内存账本副本上加入这一条，跑一次离线 lint。
+2. 只把**这一条引入的新 error**（与加入这批候选之前的 lint 结果比较）算作失败；账本原有的错误不算到候选头上。
+3. 失败就跳过这一条：在 `--json` 的 `data.skipped`、Markdown 报告的 `Skipped candidates`、人类输出的 `SKIPPED CANDIDATES` 里点名（class_key、signal、本来会分配的 entry id、错误码和消息），不混进 `FINDINGS` 清单。
+4. 其余候选照写；被跳过的候选不占 entry id，也不写 audit 事件。水位线照常推进，因为窗口已经处理，报告里留有记录。
+5. 退出码：部分候选被跳过 = `0`（完成，带 warning）；**所有**候选都被跳过 = `4`（`tick.lint_failed`，不写任何文件）；源读不到、覆盖率不足、`--strict` 的既有规则不变。
+
+隔离只针对候选级 lint 错误。如果账本自身在 tick 前就不合法，最终校验仍会失败，不会被静默吞掉。
 
 ### 6.3 信号（v0.1 全部确定性，不调用模型）
 
@@ -811,10 +823,14 @@ SOURCES
   checks    before 1849001   after 1849402   210 events  ok
 
 COVERAGE 100% (12/12 merged PRs classified)
-FINDINGS 3 (1 new candidate, 1 observation, 1 promotion proposal)
+FINDINGS 3 (1 new candidate, 1 observation, 1 promotion proposal, 1 skipped)
   S1 revert      L-runtime-0042  add_evidence     pr:acme/app#1245
   S3 red-on-main (new)           new_candidate    ci/windows-race  12h
   S4 hotfix      L-release-0002  add_evidence     v1.4.3 ← v1.4.2
+
+SKIPPED CANDIDATES
+  S4 hotfix      L-release-0003  hotfix-v0-1-0-v0-1-1
+    schema.invalid: L-release-0003: invalid class_key …
 
 WROTE
   docs/ledger/shards/runtime-queue.yaml
@@ -844,7 +860,8 @@ Next:
 | 源失败但其他源成功 | 0（报告 `partial`，文件已写）；`--strict` → 4 | `tick.source_failed` |
 | 全部源失败 | 4 | `tick.failed` |
 | 覆盖率 < 目标 | 4 | `tick.coverage_low` |
-| 生成结果 lint 失败 | 4 | `tick.lint_failed` |
+| 全部候选被跳过，或账本既有错误 | 4 | `tick.lint_failed` |
+| 部分候选被跳过 | 0（报告 `skipped`，文件已写） | — |
 | 认证/网络/限流 | 5 | `tick.api_error` |
 
 `tick.source_failed` 的人类消息必须列出失败源、已推进源、未推进源，并给补跑命令：
@@ -874,12 +891,16 @@ How to verify: ratchet tick run --source issues --dry-run --json
     "watermarks": {"commits": {"before": "9f2c1ab…", "after": "3d4e5f6…"}},
     "stats": {"merged_prs": 12, "classified_prs": 12, "excluded_prs": 0,
               "findings": 3, "new_candidates": 1, "updated_entries": 1,
-              "promotions_proposed": 1, "api_calls": 143},
+              "promotions_proposed": 1, "skipped_candidates": 1, "api_calls": 143},
     "coverage": 1.0,
     "findings": [{"signal": "S1", "class_key": "row-source-key-rotation",
                   "entry_id": "L-runtime-0042", "severity": "S2",
                   "proposal": "add_evidence",
                   "evidence": [{"type": "pr", "repo": "acme/app", "number": 1245}]}],
+    "skipped": [{"signal": "S4", "class_key": "hotfix-v0-1-0-v0-1-1",
+                 "entry_id": "L-release-0003", "proposal": "new_candidate",
+                 "violations": [{"code": "schema.invalid",
+                                 "message": "L-release-0003: invalid class_key …"}]}],
     "errors": [],
     "paths": ["docs/ledger/ticks/T-owner_repo-20261211T0200Z.json"]
   },

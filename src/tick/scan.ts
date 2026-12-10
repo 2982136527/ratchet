@@ -188,6 +188,11 @@ export function scanReverts(input: ScannerInput): Finding[] {
     const target = group.sha ? `commit ${group.sha.slice(0, 12)}` : `PR #${group.pulls[0]?.number ?? "?"}`;
     const severity: Severity = group.release === null ? "S2" : "S1";
     const count = group.pulls.length + group.commits.length;
+    const refs = [
+      ...group.pulls.map((pull) => `#${pull.number}`),
+      ...(group.sha ? [group.sha.slice(0, 12)] : []),
+      ...group.commits.map((commit) => commit.sha.slice(0, 12)),
+    ].slice(0, 3);
     findings.push(
       finish(
         input.repo,
@@ -197,7 +202,7 @@ export function scanReverts(input: ScannerInput): Finding[] {
         `Revert of ${target} landed in ${count} event${count === 1 ? "" : "s"}; the original change passed review without exposing this failure.`,
         group.release
           ? `The reverted commit was released as ${group.release.tag}; a revert after release forces a new release and leaves users on the broken build until it ships.`
-          : `A revert means the original review missed the failure; without a ledger entry the same class can be re-approved next week.`,
+          : `A revert means the original review missed the failure; the same class appears in ${count} event${count === 1 ? "" : "s"} (${refs.join(", ")}), so it can be re-approved and shipped again.`,
         evidence,
         {
           dedup_key: group.sha
@@ -289,7 +294,8 @@ function redSignature(run: RunEvent | CheckEvent): string {
 function slug(value: string): string {
   return value
     .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
 }

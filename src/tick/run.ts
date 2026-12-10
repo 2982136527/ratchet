@@ -6,11 +6,12 @@ import { parseArchive, parseShard, serializeShard, type Report } from "../ledger
 import { analyzeLedger, type Analysis, type LedgerSettings, type LedgerSnapshot, type SnapshotFile } from "../ledger/lint";
 import { isWatermarkRegression } from "../ledger";
 import type { Entry, ShardDoc, WatermarksDoc } from "../ledger/model";
+import type { Violation } from "../ledger/messages";
 import { parseYamlText } from "../ledger/yaml";
 import { outcome as result, problem as error, type Outcome } from "../result";
 import { createTickReader, TickApiError, type TickReader } from "./github";
 import type { Finding, ScannerInput, TickReport } from "./model";
-import { applyProposals, planProposals, type ActiveEntry, type Proposal } from "./plan";
+import { applyProposalsIsolated, planProposals, type ActiveEntry, type Proposal } from "./plan";
 import { renderTickJson, renderTickMarkdown, tickIdFor } from "./report";
 import { scanAll, classifyPulls } from "./scan";
 import {
@@ -592,9 +593,6 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     return failure("tick run", 3, "tick.ledger", "docs/ledger/index.yaml has no shards", "tick has nowhere to write a candidate.", `${config.ledger.dir}/index.yaml`, "add at least one shard to index.yaml.", "ratchet ledger lint");
   }
 
-  const applied = applyProposals(proposals, loaded.shardDocs, shardInfos, loaded.allIds, tickId, iso(reportWindow.to), config.ledger.budget);
-  const appliedById = new Map(applied.applied.map((item) => [item.proposal, item.entry_id]));
-
   const watermarksAfter: WatermarksDoc = {
     schema_version: 1,
     repo: config.repo,
@@ -628,6 +626,81 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     };
   }
 
+  const settings: LedgerSettings = {
+    repo: config.repo,
+    budget: config.ledger.budget,
+    sunset_days: config.ledger.sunset_days,
+    promotion: config.ledger.promotion,
+    pathExists: (relativePath: string) => existsSync(join(options.root, relativePath)),
+  };
+  const newWatermarksText = serializeWatermarks(watermarksAfter);
+  const snapshotFor = (shardDocs: Map<string, ShardDoc>, auditText: string): LedgerSnapshot => ({
+    ...loaded.snapshot,
+    shardFiles: loaded.snapshot.shardFiles.map((file) => {
+      const name = file.path.split("/").pop()?.replace(/\.yaml$/, "") ?? "";
+      const doc = shardDocs.get(name);
+      return doc === undefined ? file : { ...file, text: serializeShard(doc) };
+    }),
+    watermarksText: newWatermarksText,
+    auditText,
+  });
+  const violationKey = (item: Violation): string =>
+    `${item.code}|${item.entry_id ?? ""}|${item.path}|${item.line ?? ""}|${item.message}`;
+  const baseline = analyzeLedger({ ...loaded.snapshot, watermarksText: newWatermarksText }, settings, options.now);
+  const baselineErrorKeys = new Set(
+    baseline.violations.filter((item) => item.severity === "error").map(violationKey),
+  );
+  const isolated = applyProposalsIsolated(
+    proposals,
+    loaded.shardDocs,
+    shardInfos,
+    loaded.allIds,
+    tickId,
+    iso(reportWindow.to),
+    config.ledger.budget,
+    (candidate) => {
+      const auditText = serializeAuditEvents([...loaded.auditEvents, ...candidate.events]);
+      return analyzeLedger(snapshotFor(candidate.shardDocs, auditText), settings, options.now).violations.filter(
+        (item) => item.severity === "error" && !baselineErrorKeys.has(violationKey(item)),
+      );
+    },
+  );
+  const applied = isolated.result;
+  const appliedById = new Map(applied.applied.map((item) => [item.proposal, item.entry_id]));
+
+  if (proposals.length > 0 && isolated.skipped.length === proposals.length) {
+    return {
+      ...result(
+        "tick run",
+        4,
+        `all ${proposals.length} candidate${proposals.length === 1 ? "" : "s"} failed validation; nothing was written`,
+        {
+          tick_id: tickId,
+          skipped: isolated.skipped.map((item) => ({
+            signal: item.proposal.finding.signal,
+            class_key: item.proposal.finding.class_key,
+            entry_id: item.entry_id,
+            violations: item.violations.map((violation) => ({ code: violation.code, message: violation.message })),
+          })),
+        },
+        isolated.skipped.flatMap((item) =>
+          item.violations.slice(0, 5).map((violation) =>
+            error(
+              violation.code,
+              `${item.proposal.finding.class_key}: ${violation.message}`,
+              violation.why,
+              violation.where,
+              violation.what,
+              violation.how,
+            ),
+          ),
+        ),
+        ["ratchet ledger lint"],
+        [],
+      ),
+    };
+  }
+
   const seenKeys = new Set(loaded.seenEvents.map((event) => `${event.source}:${event.id}`));
   const newSeen: SeenEvent[] = [];
   const addSeen = (source: string, id: string, at: string): void => {
@@ -644,28 +717,7 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
 
   const newAuditText = serializeAuditEvents([...loaded.auditEvents, ...applied.events]);
   const newSeenText = serializeSeenEvents([...loaded.seenEvents, ...newSeen], input.window.to);
-  const newWatermarksText = serializeWatermarks(watermarksAfter);
-  const changedShardTexts = new Map<string, string>();
-  for (const [name, doc] of applied.shardDocs) changedShardTexts.set(name, serializeShard(doc));
-
-  const snapshotAfter: LedgerSnapshot = {
-    ...loaded.snapshot,
-    shardFiles: loaded.snapshot.shardFiles.map((file) => {
-      const name = file.path.split("/").pop()?.replace(/\.yaml$/, "") ?? "";
-      const doc = applied.shardDocs.get(name);
-      return doc === undefined ? file : { ...file, text: changedShardTexts.get(name) ?? file.text };
-    }),
-    watermarksText: newWatermarksText,
-    auditText: newAuditText,
-  };
-  const settings: LedgerSettings = {
-    repo: config.repo,
-    budget: config.ledger.budget,
-    sunset_days: config.ledger.sunset_days,
-    promotion: config.ledger.promotion,
-    pathExists: (relativePath: string) => existsSync(join(options.root, relativePath)),
-  };
-  const after = analyzeLedger(snapshotAfter, settings, options.now);
+  const after = analyzeLedger(snapshotFor(applied.shardDocs, newAuditText), settings, options.now);
   const lintErrors = after.violations.filter((item) => item.severity === "error");
   if (lintErrors.length > 0) {
     return {
@@ -707,6 +759,7 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
       new_candidates: proposals.filter((item) => item.action === "new_candidate").length,
       updated_entries: proposals.filter((item) => item.action === "add_evidence" || item.action === "verify_open").length,
       promotions_proposed: proposals.filter((item) => item.action === "propose_promotion").length,
+      skipped_candidates: isolated.skipped.length,
       api_calls: reader.calls(),
     },
     coverage,
@@ -719,6 +772,13 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
       proposal: proposal.action,
       evidence: proposal.finding.evidence,
       proposed_promotion: proposal.proposed_promotion,
+    })),
+    skipped: isolated.skipped.map((item) => ({
+      signal: item.proposal.finding.signal,
+      class_key: item.proposal.finding.class_key,
+      entry_id: item.entry_id,
+      proposal: item.proposal.action,
+      violations: item.violations.map((violation) => ({ code: violation.code, message: violation.message })),
     })),
     errors: sourceErrors,
     cost: { model: null, tokens_in: 0, tokens_out: 0, usd: 0, api_calls: reader.calls() },
@@ -776,10 +836,20 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
   }
   human.push("");
   human.push(`COVERAGE ${(coverage * 100).toFixed(1)}% (${classified + excluded}/${mergedPrs} merged PRs classified)`);
-  human.push(`FINDINGS ${findings.length} (${proposals.filter((item) => item.action === "new_candidate").length} new candidate, ${proposals.filter((item) => item.action === "add_evidence").length} evidence, ${proposals.filter((item) => item.action === "propose_promotion").length} promotion proposals)`);
+  human.push(`FINDINGS ${findings.length} (${proposals.filter((item) => item.action === "new_candidate").length} new candidate, ${proposals.filter((item) => item.action === "add_evidence").length} evidence, ${proposals.filter((item) => item.action === "propose_promotion").length} promotion proposals${isolated.skipped.length > 0 ? `, ${isolated.skipped.length} skipped` : ""})`);
+  const skippedProposals = new Set(isolated.skipped.map((item) => item.proposal));
   for (const proposal of proposals) {
+    if (skippedProposals.has(proposal)) continue;
     const entry = appliedById.get(proposal) ?? "(no entry)";
     human.push(`  ${proposal.finding.signal} ${proposal.action.padEnd(16)} ${entry.padEnd(16)} ${proposal.finding.class_key}`);
+  }
+  if (isolated.skipped.length > 0) {
+    human.push("");
+    human.push("SKIPPED CANDIDATES");
+    for (const item of isolated.skipped) {
+      human.push(`  ${item.proposal.finding.signal} ${item.proposal.action.padEnd(16)} ${(item.entry_id ?? "(no entry)").padEnd(16)} ${item.proposal.finding.class_key}`);
+      for (const violation of item.violations) human.push(`    ${violation.code}: ${violation.message}`);
+    }
   }
   if (sourceErrors.length > 0) {
     human.push("");
@@ -808,11 +878,12 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
   }
 
   const exitCode: number = allFailed ? (sourceErrors.every((item) => item.code === "tick.api_error") ? 5 : 4) : failedSources.length > 0 && options.strict ? 4 : coverage < config.tick.coverage_target ? 4 : 0;
+  const skippedLabel = isolated.skipped.length > 0 ? `, ${isolated.skipped.length} candidate${isolated.skipped.length === 1 ? "" : "s"} skipped` : "";
   const summary = allFailed
     ? `failed: ${sourceErrors.length} sources could not be read`
     : failedSources.length > 0
-      ? `${options.strict ? "partial (strict)" : "partial"}: ${okSources.length}/${states.size} sources advanced, ${findings.length} findings`
-      : `complete: ${classified + excluded}/${mergedPrs} PRs classified, ${findings.length} findings`;
+      ? `${options.strict ? "partial (strict)" : "partial"}: ${okSources.length}/${states.size} sources advanced, ${findings.length} findings${skippedLabel}`
+      : `complete: ${classified + excluded}/${mergedPrs} PRs classified, ${findings.length} findings${skippedLabel}`;
 
   return result(
     "tick run",
@@ -828,6 +899,7 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
       coverage,
       classifications,
       findings: report.findings,
+      skipped: report.skipped,
       errors: report.errors,
       paths: options.dryRun ? [] : paths,
       cost: report.cost,
