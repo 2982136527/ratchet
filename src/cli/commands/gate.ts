@@ -1,5 +1,5 @@
 import { loadConfig, ConfigError } from "../../config";
-import { findGitRoot } from "../../config/git";
+import { locateGitRoot } from "../../config/git";
 import {
   badShaResult,
   createFetchTransport,
@@ -24,20 +24,24 @@ type GateCommand = Extract<Command, { kind: "gate-verify" }>;
 
 export async function runGateVerify(command: GateCommand, global: GlobalOptions): Promise<CommandResult> {
   const cwd = process.cwd();
-  const root = findGitRoot(cwd) ?? cwd;
+  const located = locateGitRoot(cwd);
+  const root = located.root ?? cwd;
 
   let config;
   try {
     config = loadConfig(root, global.config ?? undefined);
   } catch (caught) {
     if (caught instanceof ConfigError) {
+      const what = located.missing
+        ? "Install git and put it on PATH (the gate uses it to find the repository root), or pass --no-require-ancestor; then run `ratchet init` or fix the reported field."
+        : "Run `ratchet init` or fix the reported field; unknown keys are rejected on purpose.";
       return result("gate verify", 3, caught.message, { root }, [
         error(
           "gate.config",
           caught.message,
           "The gate cannot know which repository, workflows, or default branch to check; guessing would make the verdict meaningless.",
           `${root}/ratchet.yaml`,
-          "Run `ratchet init` or fix the reported field; unknown keys are rejected on purpose.",
+          what,
           "ratchet init --dry-run",
         ),
       ]);
@@ -118,6 +122,29 @@ export async function runGateVerify(command: GateCommand, global: GlobalOptions)
   if (normalized === null) {
     return finish(
       { ...badShaResult(command.sha), workflows: [], tag: { checked: false } },
+      context,
+      command,
+      repo,
+      branch,
+      requireAncestor,
+    );
+  }
+
+  if (located.missing && requireAncestor) {
+    const problem: GateProblem = {
+      code: "gate.git_missing",
+      message: "git is required to locate the repository; install git or pass --no-require-ancestor",
+    };
+    return finish(
+      {
+        status: "unknown",
+        code: problem.code,
+        sha: normalized,
+        message: problem.message,
+        problem,
+        workflows: [],
+        tag: command.tag === null ? { checked: false } : { checked: false, name: command.tag },
+      },
       context,
       command,
       repo,

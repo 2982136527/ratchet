@@ -320,14 +320,27 @@ gh run watch
 
 ---
 
-## 已知 v0.1 问题
+## 已知问题
 
-- **S4 在 semver tag 上会退出。** 如果 24 小时内发了两个 release，fix-release 扫描器会用 tag 名拼
-  class key，例如 `hotfix-v0.1.0-v0.1.1`。账本 schema 只允许 `[a-z0-9-]`，于是 tick 以 exit 4
-  `schema.invalid` 结束并且**什么都不写**，同一轮里合法的 S1/S2 也一起丢掉。在扫描器修好之前，
-  要么关掉 S4（`tick.signals: [S1, S2, S3]`），要么像[示例仓库](https://github.com/2982136527/ratchet-example)
-  那样手写一条 class key 不含点的 hotfix 条目。修复是 `src/tick/scan.ts` 里的一行（把 tag slug 里的
-  点替换掉）。
+- **v0.1.0 的 S4 在 semver tag 上会退出；v0.1.1 已修复。** 如果 24 小时内发了两个 release，
+  v0.1.0 的 fix-release 扫描器会用 tag 名拼 class key，例如 `hotfix-v0.1.0-v0.1.1`。账本 schema
+  只允许 `[a-z0-9-]`，于是 tick 以 exit 4 `schema.invalid` 结束并且**什么都不写**，同一轮里合法的
+  S1/S2 也一起丢掉。v0.1.1 修好了 `src/tick/scan.ts`（把 tag slug 里的点去掉）。先升级二进制，再
+  重跑 tick：
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh -s -- --version v0.1.1
+  ```
+
+  Windows：
+
+  ```powershell
+  $env:RATCHET_VERSION = "v0.1.1"; irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
+  ```
+
+  如果必须留在 v0.1.0，要么关掉 S4（`tick.signals: [S1, S2, S3]`），要么像
+  [示例仓库](https://github.com/2982136527/ratchet-example)那样手写一条 class key 不含点的 hotfix
+  条目。这段历史保留在这里：这个缺陷确实随 v0.1.0 发布过。
 - **`init` 还不生成 workflow。** 从第二步复制三个模板。
 - **用 `GITHUB_TOKEN` 创建的 tick PR 不触发 CI。** 写入模式需要 `RATCHET_BOT_TOKEN`。
 - **没有 npm 包。** 从源码构建，并在 workflow 里 pin 完整 SHA。

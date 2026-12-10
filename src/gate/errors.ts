@@ -8,6 +8,7 @@ export type GateReasonCode =
   | "gate.pr_missing"
   | "gate.tag_exists"
   | "gate.release_exists"
+  | "gate.git_missing"
   | "gate.token_missing"
   | "gate.token_invalid"
   | "gate.unauthorized"

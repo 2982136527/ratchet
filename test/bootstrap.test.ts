@@ -64,7 +64,7 @@ test("cli prints help and version", () => {
 
   const version = run(["--version"], process.cwd());
   expect(version.exitCode).toBe(0);
-  expect(version.stdout.toString().trim()).toBe("0.1.0");
+  expect(version.stdout.toString().trim()).toBe("0.1.1");
 });
 
 test("init creates ratchet.yaml and the ledger skeleton, then is idempotent", () => {
@@ -114,6 +114,26 @@ test("init creates ratchet.yaml and the ledger skeleton, then is idempotent", ()
   );
   expect(noHandle.exitCode).toBe(3);
   expect(noHandle.stderr.toString()).toContain("[ratchet:init.owner_handle]");
+});
+
+test("gate verify treats a missing git executable as gate.git_missing, not internal", () => {
+  const repo = tempRepo();
+  expect(initRepo(repo).exitCode).toBe(0);
+
+  const emptyBin = mkdtempSync(join(tmpdir(), "ratchet-nogit-"));
+  tempDirs.push(emptyBin);
+  const env = offlineEnv({ PATH: emptyBin });
+
+  const noGit = run(["gate", "verify", "--sha", "a".repeat(40)], repo, env);
+  expect(noGit.exitCode).toBe(5);
+  const stderr = noGit.stderr.toString();
+  expect(stderr).toContain("[ratchet:gate.git_missing]");
+  expect(stderr).toContain("--no-require-ancestor");
+  expect(stderr).toContain("How to verify: git --version");
+
+  const skipAncestor = run(["gate", "verify", "--sha", "a".repeat(40), "--no-require-ancestor"], repo, env);
+  expect(skipAncestor.exitCode).toBe(5);
+  expect(skipAncestor.stderr.toString()).toContain("[ratchet:gate.token_missing]");
 });
 
 test("gate verify uses the documented exit codes and fail-closed JSON", () => {

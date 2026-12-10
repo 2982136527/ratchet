@@ -113,6 +113,16 @@ export function failureFor(result: GateRunResult, context: FailureContext): Gate
         how: `gh release view ${context.tag ?? "tag"} --repo ${context.repo} --json tagName --jq .tagName`,
       };
 
+    case "gate.git_missing":
+      return {
+        code: result.code,
+        message: clip(result.message, 120),
+        why: "Without git, gate verify cannot locate the repository root; 1 wrong root reads the wrong ratchet.yaml, checks the wrong repository, and turns an unsafe SHA into a green verdict.",
+        where: "PATH (the git executable) and ratchet.yaml at the repository root",
+        what: "Install git and put it on PATH, then rerun; if this environment cannot have git, pass --no-require-ancestor to skip the ancestor precondition.",
+        how: "git --version",
+      };
+
     case "gate.token_missing":
       return {
         code: result.code,

@@ -47,6 +47,10 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
 - 步骤：`bun install --frozen-lockfile` → `bun run lint` → `bun run build` → `bun test`。
 - `concurrency.cancel-in-progress` 只对非 main 生效；main 的 run 不被下一次 push 取消。
   **cancelled 不是绿**，这是 10-05 的直接教训（见 [L-release-0002](ledger/shards/release.yaml)）。
+- 另有 `cross-build`（五个目标）与 `windows-smoke`。`windows-smoke` 在 `windows-latest` 上构建
+  `ratchet-windows-x64.exe`、跑 `--version`、在临时仓库 `ratchet init`，并对已知绿 SHA
+  `0390ef5…` 跑 `gate verify` 断言 exit 0。它是**观察项，不在 required checks 里**：先收集真机
+  证据，等它稳定后再讨论是否提升为 required。
 
 ## 4. `reviewed-head`
 
@@ -139,7 +143,9 @@ release issue。tag 永不移除或移动。
    + required checks + “分支必须最新”。
 4. **GitHub 证据适配器已实现（v0.1）。** `src/gate/github.ts` 读取精确 SHA 的 `push` run，
    `src/gate/run.ts` 编排祖先/绿/ tag 判定。仍有的缺口：token 必需（没有就 exit 5）；用 Bun 内置
-   `fetch`（无新依赖、无外部命令）；GitHub Enterprise 不支持；请求不自动重试。
+   `fetch`（无新依赖、无外部命令）；GitHub Enterprise 不支持；请求不自动重试。`gate verify` 还需要
+   `PATH` 上有 git 来定位仓库根：缺失且祖先检查开启时 exit 5（`gate.git_missing`），
+   `--no-require-ancestor` 可显式跳过；祖先证据本身来自 GitHub compare API，不读本地历史。
    真实验证：`RATCHET_INTEGRATION=1 bun test test/gate.integration.test.ts`（已知绿 SHA 0，
    未验证 SHA 非 0）；单元负例见 `test/gate.test.ts` 与 `test/gate-github.test.ts`。
 5. **CODEOWNERS 还没有强制 review。** `.github/CODEOWNERS` 已声明 owner，但 required
