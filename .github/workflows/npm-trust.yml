@@ -1,0 +1,99 @@
+name: npm-trust
+
+# Configure the GitHub Actions trusted publisher for @ratchet-dev/cli from CI,
+# without the npm website password prompt. Uses the NPM_TOKEN secret; never
+# publishes, never deletes the secret, never touches a tag.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trust:
+    name: configure trusted publisher for @ratchet-dev/cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PACKAGE: "@ratchet-dev/cli"
+      REPO: "2982136527/ratchet"
+      WORKFLOW_FILE: "publish-npm.yml"
+      REGISTRY: "https://registry.npmjs.org"
+    steps:
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Ensure npm >= 11.15 (npm trust prerequisite)
+        run: |
+          set -euo pipefail
+          echo "npm before: $(npm --version)"
+          npm install -g 'npm@^11.15.0'
+          echo "npm after: $(npm --version)"
+
+      - name: Show npm trust help
+        run: |
+          set -uo pipefail
+          echo "== npm --version"
+          npm --version
+
+          echo ""
+          echo "== npm trust --help (head -40)"
+          HELP="$(npm trust --help 2>&1)"
+          HELP_EXIT=$?
+          printf '%s\n' "$HELP" | head -40
+          echo "exit=$HELP_EXIT"
+          if [ "$HELP_EXIT" -ne 0 ]; then
+            echo "::error::npm trust is unavailable; the npm CLI is too old or the subcommand was removed"
+            exit 1
+          fi
+
+          echo ""
+          echo "== npm trust github --help (head -40)"
+          npm trust github --help 2>&1 | head -40
+
+      - name: Configure trusted publisher
+        id: configure
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -uo pipefail
+
+          echo "== npm trust github $PACKAGE --repo $REPO --file $WORKFLOW_FILE --allow-publish -y"
+          npm trust github "$PACKAGE" \
+            --repo "$REPO" \
+            --file "$WORKFLOW_FILE" \
+            --allow-publish \
+            -y \
+            --registry "$REGISTRY" 2>&1
+          TRUST_EXIT=$?
+          echo "exit=$TRUST_EXIT"
+          echo "trust_exit=$TRUST_EXIT" >> "$GITHUB_OUTPUT"
+
+      - name: List the trusted publisher
+        run: |
+          set -uo pipefail
+
+          echo "== npm trust list $PACKAGE"
+          LIST="$(npm trust list "$PACKAGE" --registry "$REGISTRY" 2>&1)"
+          LIST_EXIT=$?
+          printf '%s\n' "$LIST"
+          echo "exit=$LIST_EXIT"
+
+          if [ "$LIST_EXIT" -ne 0 ]; then
+            if printf '%s' "$LIST" | grep -qiE 'unknown command|not a npm command|did you mean'; then
+              echo "npm trust list is unavailable in this npm; skipping the confirmation"
+              exit 0
+            fi
+            echo "::error::npm trust list failed; see the output above"
+            exit 1
+          fi
+
+      - name: Fail if the trusted publisher was not created
+        if: steps.configure.outputs.trust_exit != '0'
+        run: |
+          echo "::error::npm trust github exited ${{ steps.configure.outputs.trust_exit }}; see the step output above for the raw npm error"
+          exit 1
