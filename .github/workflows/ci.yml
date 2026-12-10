@@ -40,3 +40,46 @@ jobs:
 
       - name: Test
         run: bun test
+
+  cross-build:
+    name: cross-build ${{ matrix.asset }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: bun-linux-x64
+            asset: ratchet-linux-x64
+            native: true
+          - target: bun-linux-arm64
+            asset: ratchet-linux-arm64
+          - target: bun-darwin-arm64
+            asset: ratchet-darwin-arm64
+          - target: bun-darwin-x64
+            asset: ratchet-darwin-x64
+          - target: bun-windows-x64
+            asset: ratchet-windows-x64.exe
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun build --compile --minify --target=${{ matrix.target }} src/cli/index.ts --outfile dist/${{ matrix.asset }}
+
+      - name: Smoke test
+        if: matrix.native
+        run: ./dist/${{ matrix.asset }} --help
+
+      - name: Inspect cross-compiled binary
+        if: ${{ !matrix.native }}
+        run: |
+          file dist/${{ matrix.asset }}
+          test -s dist/${{ matrix.asset }}

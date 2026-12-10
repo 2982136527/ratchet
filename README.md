@@ -88,16 +88,36 @@ shared-ledger semantics for multiple writers get designed (see Roadmap).
 
 ## 30-second quickstart
 
-Prerequisites: Bun >= 1.4 and git. Ratchet is not
-published to npm yet, so the install is from source. The flow below was run from a fresh clone on
-2026-12-11; the short-SHA refusal is the expected result.
+Three ways in; none of them need sudo.
+
+**Install script — macOS and Linux.** Downloads the release binary for your platform, verifies
+`SHA256SUMS`, and installs to `~/.local/bin`:
 
 ```bash
-git clone https://github.com/2982136527/ratchet.git
-cd ratchet
-bun install
-bun link
+curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh
+```
 
+**Windows — PowerShell.** Installs under `%LOCALAPPDATA%\Programs\ratchet\bin` and adds it to your
+user `PATH`:
+
+```powershell
+irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
+```
+
+**Bun, no download.** With Bun >= 1.4, run the CLI straight from the repository:
+
+```bash
+bunx --bun github:2982136527/ratchet --version
+```
+
+**Or download a binary.** Every release ships `ratchet-darwin-arm64`, `ratchet-darwin-x64`,
+`ratchet-linux-arm64`, `ratchet-linux-x64`, `ratchet-windows-x64.exe`, and `SHA256SUMS` on the
+[releases page](https://github.com/2982136527/ratchet/releases). Verify before running:
+`sha256sum -c SHA256SUMS` (Linux) or `shasum -a 256 -c SHA256SUMS` (macOS).
+
+Then, in any repository:
+
+```bash
 mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
 git init -q -b main
 git commit --allow-empty -q -m init
@@ -123,9 +143,9 @@ With a token that can read Actions (`GH_TOKEN` or `GITHUB_TOKEN`, scopes `conten
 successful `ci` **push** run on `main` and is an ancestor of `main`. Without a token it exits 5
 (EXTERNAL) — it refuses to guess.
 
-If `ratchet` is not on your PATH after `bun link`, run `bun link ratchet` in the target repository
-and use `bunx ratchet` instead, or call the cloned CLI directly with
-`bun /path/to/ratchet/src/cli/index.ts`.
+If `~/.local/bin` is not on your `PATH`, add it (`export PATH="$HOME/.local/bin:$PATH"`). With the
+`bunx` route, prefix every command with `bunx --bun github:2982136527/ratchet`, for example
+`bunx --bun github:2982136527/ratchet gate verify --sha <40-hex>`.
 
 ## How it works
 
@@ -168,10 +188,12 @@ argued with at release time.
 
 ## Roadmap
 
-- **v0.1 — in progress.** `init`, GitHub-backed `gate verify` (exact-SHA push evidence, ancestry,
+- **v0.1 — v0.1.0.** `init`, GitHub-backed `gate verify` (exact-SHA push evidence, ancestry,
   tag/release absence), the YAML ledger schema, `ci`, `reviewed-head`, `release-gate`, and
-  branch/tag rulesets are in. The v0.1 command surface (gate, ledger, deterministic `tick run`
-  S1-S4, `audit`) is implemented; generated workflows and presets come next.
+  branch/tag rulesets are in. Every release ships five platform binaries plus `SHA256SUMS`, with
+  `scripts/install.sh` and `scripts/install.ps1` as the no-sudo installers. The v0.1 command
+  surface (gate, ledger, deterministic `tick run` S1-S4, `audit`) is implemented; generated
+  workflows and presets come next.
 - **v0.2 — hardening.** Guard tests with red proofs, ledger query commands, merge-queue integration,
   and the first quarterly audit.
   - **Crew mode (not released).** Several agents sharing one ledger and one gate set: actor
