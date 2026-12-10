@@ -108,6 +108,11 @@ gh workflow run release-gate.yml \
 用同一个 tag 手工补 `gh release create` / `gh release upload`，并把失败 run 与补做记录进
 release issue。tag 永不移除或移动。
 
+**npm 发布：** release 发布后由 release-gate dispatch `publish-npm.yml`（`GITHUB_TOKEN` 建的
+release 不会触发 `release: published`）。它只接受已存在的 tag，先过同一套
+`gate verify --sha <sha> --require-ancestor`，再 `npm publish`；认证先 token、后 OIDC 的切换、
+守卫与失败恢复见 [npm-publish.md](npm-publish.md)。
+
 ## 6. `readme-pair`
 
 `.github/workflows/readme-pair.yml`，名称 `readme-pair`：PR 改了 `README.md` 但没改

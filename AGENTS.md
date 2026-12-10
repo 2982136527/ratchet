@@ -72,7 +72,7 @@ bunx ratchet gate verify --sha <40hex>
 | `docs/ledger/` | YAML 账本：index、shards、rules、guards、state |
 | `docs/code-standards.md` | 15 条 founding rules；每条带防的事故与检查方式 |
 | `docs/gates.md` | ruleset、workflow、负例、残余缺口 |
-| `.github/workflows/` | `ci`、`reviewed-head`、`release-gate`、`readme-pair` |
+| `.github/workflows/` | `ci`、`reviewed-head`、`release-gate`、`publish-npm`、`readme-pair` |
 | `scripts/` | `link-self.ts`、`lint-repo.ts`、`build-npm.ts`、`check-npm-tarball.ts` |
 
 依赖方向：`cli → {config, gate, ledger, tick}`；`tick → ledger`；其余模块不互相导入。
@@ -139,6 +139,7 @@ bunx ratchet gate verify --sha <40hex>
 | 门禁到底拦什么？ | `docs/gates.md` |
 | 命令/退出码/JSON 契约？ | `docs/cli.md` |
 | 账本字段怎么填？ | `docs/data-model.md` + `docs/ledger/README.md` |
+| npm 怎么发？ | `docs/npm-publish.md` |
 | 这个取舍谁定的？ | `docs/decisions/` |
 | 安全怎么报？ | `SECURITY.md` |
 
