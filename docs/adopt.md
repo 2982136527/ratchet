@@ -1,8 +1,9 @@
 # Adopting Ratchet in an existing repository
 
-> Written against `ratchet 0.1.0` (commit `63712f28693ea801214f85ec631ffdec9c806e25`).
+> Written against `ratchet 0.1.1` (commit `4e05d6120497fb5db4e429de184634289c591e19`).
 > Scope: one GitHub repository that already uses GitHub Actions. Private repositories work with a token.
-> Time: 20–30 minutes for the first pass. You can stop after any step; nothing is destructive.
+> Time: about five minutes for the two-command path. Nothing here is destructive; you can stop after
+> any step and inspect what changed.
 
 **What you get when you finish**
 
@@ -11,6 +12,7 @@
 - `docs/ledger/` holds candidate lessons with evidence and a hard budget; `ratchet ledger lint`
   makes an over-budget ledger a red check, not a warning.
 - `ratchet tick run` reviews merged work by watermark, writes candidates, and never promotes them.
+- `ratchet doctor` tells you, in one screen, which of the above is wired and which is still missing.
 
 **Prerequisites**
 
@@ -28,94 +30,187 @@ the tick report, and a real gate run that exits 4 on an untested SHA.
 
 ## Step 1 — Install the CLI
 
-v0.1 is not published to npm. Build the binary from source and keep it on your `PATH`.
+The fastest route downloads the release binary and verifies its checksum:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+ratchet version
+```
+
+Expected output:
+
+```text
+0.1.1
+```
+
+Windows:
+
+```powershell
+irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
+```
+
+**From source**, if you want the exact commit this guide was written against:
 
 ```bash
 git clone https://github.com/2982136527/ratchet.git "$HOME/src/ratchet"
 cd "$HOME/src/ratchet"
+git checkout 4e05d6120497fb5db4e429de184634289c591e19
 bun install
 bun run build
 export PATH="$HOME/src/ratchet/dist:$PATH"
 ```
 
-Expected output:
-
-```text
-$ ratchet version
-0.1.0
-$ ratchet --help | head -3
-ratchet 0.1.0 — process-native guardrails for agent-written code
-```
-
-If you prefer not to modify `PATH`, call the binary by absolute path in every command below:
-`"$HOME/src/ratchet/dist/ratchet"`.
-
-**In CI**, do not copy a `node_modules` folder. Each Ratchet workflow builds the same pinned commit
-inside the job (about 30–60 seconds). See Step 2.
+**In CI**, do not copy a `node_modules` folder. Each Ratchet workflow builds a pinned commit inside
+the job (about 30–60 seconds). The pin is `RATCHET_REF` in the generated workflow files.
 
 ---
 
-## Step 2 — Add three workflows and the PR template
+## Step 2 — Two commands
 
-Ratchet 0.1 has three moving parts in CI:
+### 1. Generate the wiring
 
-| File | Trigger | What it does |
+Run this from the repository root:
+
+```bash
+ratchet init --github
+```
+
+The owner handle for `index.yaml` comes from `gh api user`, then the origin remote's owner, then the
+`--repo` option's owner; pass `--owner-handle <login>` when the repository owner is an organization or
+when you want a different reviewer.
+
+`--github` writes four files that only make sense together: the release gate, the reviewed-head
+check, the tick schedule, and the pull-request template. It also writes `ratchet.yaml` and the ledger
+skeleton if they do not exist yet.
+
+| Path | Trigger | What it does |
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`, `workflow_dispatch` | Verifies the exact SHA, then creates the tag (dispatch) or deletes a bad tag (human push). |
 | `.github/workflows/ratchet-reviewed-head.yml` | `pull_request` | Fails unless the PR body's `Reviewed-head:` equals the current head SHA and the negative-space sections are non-empty. |
 | `.github/workflows/ratchet-tick.yml` | `schedule`, `workflow_dispatch` | Runs `ratchet tick run` on a clock. Report-only until you add a bot token. |
+| `.github/pull_request_template.md` | — | The `Reviewed-head:` slot and the `Ran` / `Broke manually` / `Not tried` sections. |
+| `ratchet.yaml` | — | Repository, default branch, ledger budget, tick windows. |
+| `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |
 
-Copy the templates and the PR template from the Ratchet checkout:
-
-```bash
-cd /path/to/your/repo
-mkdir -p .github/workflows
-cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-gate.yml" .github/workflows/
-cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-reviewed-head.yml" .github/workflows/
-cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-tick.yml" .github/workflows/
-cp "$HOME/src/ratchet/docs/adopt/pull_request_template.md" .github/
-```
-
-Expected output:
+Expected output (the file list is stable in v0.1.1):
 
 ```text
-$ ls .github/workflows
-ci.yml  ratchet-gate.yml  ratchet-reviewed-head.yml  ratchet-tick.yml
+Ratchet init · you/repo · github
+
+PLAN
+  create    ratchet.yaml
+  create    docs/ledger/index.yaml
+  create    docs/ledger/shards/release.yaml
+  create    docs/ledger/shards/verification.yaml
+  create    docs/ledger/shards/process.yaml
+  create    docs/ledger/rules.yaml
+  create    docs/ledger/guards.yaml
+  create    docs/ledger/state/watermarks.yaml
+  create    docs/ledger/state/seen-events.jsonl
+  create    docs/ledger/state/audit.jsonl
+  create    docs/ledger/state/rule-hits.jsonl
+  create    docs/ledger/state/break-glass.yaml
+  create    docs/ledger/README.md
+  create    .github/workflows/ratchet-gate.yml
+  create    .github/workflows/ratchet-reviewed-head.yml
+  create    .github/workflows/ratchet-tick.yml
+  create    .github/pull_request_template.md
+
+Next 3 steps:
+  1. git add .github ratchet.yaml docs/ledger && git commit -m "chore: adopt Ratchet"
+  2. git push
+  3. ratchet doctor
+Created 17 file(s), skipped 0.
 ```
 
-**Pin the implementation.** Each copied workflow contains:
+How the generator behaves:
 
-```yaml
-env:
-  RATCHET_REF: 63712f28693ea801214f85ec631ffdec9c806e25
-```
+- **Idempotent.** Run it again and it skips everything:
+  `Everything is up to date (17 file(s) unchanged).`
+- **`--dry-run`** prints the same plan and writes nothing.
+- **An existing `ratchet.yaml` is reused.** The ledger directory, shards, and repository come from
+  the config, not from the flags. Run `ratchet init --github` on a repository that only had the ledger
+  and it adds the CI files without touching the ledger.
+- **Existing workflow files are never overwritten silently.** Identical content is skipped; different
+  content is a conflict: the command writes nothing and exits 6. Review the diff against
+  `docs/adopt/` and rerun with `--force`; the output lists every overwritten file.
+- **An existing PR template is appended to, not replaced.** Only the missing `Reviewed-head` and
+  negative-space sections are added below a `ratchet:begin` marker; the rest of your template stays.
+- **`--force`** rewrites the three workflows. The PR template is never replaced: init only appends
+  missing sections. Neither flag ever rewrites `ratchet.yaml`, the index, or ledger data.
 
-Replace it with the full 40-character SHA you built and tested in Step 1. Do not use `main` here:
-a release gate that changes without a commit is not a gate. Bump the pin in its own PR.
+Review the diff before you push. Three things are worth a look:
 
-Change the `ci` references if your test workflow has a different name. The name is the workflow's
-`name:`, not the filename:
-
-```yaml
-# ratchet.yaml
-gate:
-  required_workflows: [ci]
-```
+- `RATCHET_REF` in `ratchet-gate.yml` and `ratchet-tick.yml` is a full 40-character SHA, not a branch.
+  A release gate that changes without a commit is not a gate. Bump it in its own PR.
+- `gate.required_workflows` in `ratchet.yaml` defaults to `[ci]`. If your test workflow is named
+  something else (the workflow's `name:`, not the filename), change it there and use the same name
+  in the ruleset below.
+- The tick cron in `ratchet-tick.yml` is `17 3 * * *`. Change the hour if that collides with backups
+  or another scheduled job; the comment in the file says so.
 
 Commit and push:
 
 ```bash
-git add .github
-git commit -m "ci: add Ratchet gate, reviewed-head, and tick"
+git add .github ratchet.yaml docs/ledger
+git commit -m "chore: adopt Ratchet"
 git push
 ```
 
-### Make the checks required (recommended)
+### 2. Diagnose
 
-The gate refuses at release time even without branch protection. Required checks stop the bad merge
-earlier. `ratchet-reviewed-head` and your test workflow are the two checks to require; the gate
-workflow runs on tags, not on PRs.
+```bash
+ratchet doctor
+```
 
+```text
+Ratchet doctor · you/repo · ratchet 0.1.1
+
+  ok    git.present              git version 2.39.5
+  ok    config.parse             ratchet.yaml
+  ok    ledger.lint              0 entries · 3 shards · 0 errors
+  ok    workflow.gate            .github/workflows/ratchet-gate.yml · pinned
+  ok    workflow.reviewed_head   .github/workflows/ratchet-reviewed-head.yml
+  ok    workflow.tick            .github/workflows/ratchet-tick.yml · pinned
+  ok    template.reviewed_head   .github/pull_request_template.md · Reviewed-head + Ran / Broke manually / Not tried
+  ok    token.present            gh auth token
+  ok    token.scopes             repository + actions visible · you/repo
+  warn  branch.required_checks   no required status checks on main
+        Why it is expensive: Without required checks 1 non-green PR can still merge; the gate only refuses at tag time, after the work is already on main.
+        Where to fix: branch protection or a ruleset for main
+        What to write: Settings -> Branches -> Add ruleset, or copy the `gh api .../rulesets` command from docs/adopt.md (needs admin).
+        How to verify: gh api repos/you/repo/rules/branches/main
+
+0 errors · 1 warning · 0 skipped
+```
+
+`doctor` is read-only. It checks:
+
+| Check | What it answers |
+| --- | --- |
+| `git.present` | Is git on `PATH`? |
+| `config.parse` | Does `ratchet.yaml` parse, and are its keys known? |
+| `ledger.lint` | Does the ledger satisfy the schema and the byte/line budget? |
+| `workflow.gate` / `workflow.reviewed_head` / `workflow.tick` | Are all three workflows present, and is `RATCHET_REF` a full SHA? |
+| `template.reviewed_head` | Does the PR template have the `Reviewed-head` slot and the three negative-space sections? |
+| `token.present` | Is a token visible to this shell? (warning, not an error: local diagnosis works offline) |
+| `token.scopes` | Can the token read the repository and its Actions runs? |
+| `branch.required_checks` | Does the current branch — or the default branch it inherits from — require the reviewed-head workflow's check? (Its `name:`, `ratchet-reviewed-head` unless you renamed it.) |
+
+Exit codes:
+
+- `0` — usable. Warnings are allowed; they describe work that needs admin rights or a token.
+- `4` — an error, or any warning under `--strict`.
+- `3` — `ratchet.yaml` or the ledger is unreadable; fix that first.
+- `5` — the token was rejected or the network is unreachable. Run `--offline` to separate the two.
+- `2` — usage error.
+
+Useful flags: `--offline` (local checks only, no token probe, no API calls), `--strict` (warnings fail,
+good for a CI job of your own), `--json` (one document with `data.checks[]`).
+
+**The first run is expected to warn about `branch.required_checks`.** The remediation needs admin
+permission and is worth doing: required checks stop a bad merge earlier than the tag-time refusal.
 Settings → Branches → Add branch protection rule, or with admin permission:
 
 ```bash
@@ -145,80 +240,16 @@ JSON
 ```
 
 Expected output: HTTP 201 and a JSON body with an `id` and `"enforcement": "active"`. If your
-organization manages rulesets centrally, copy the two check names into that system instead.
+organization manages rulesets centrally, copy the two check names into that system instead. When the
+ruleset is in place, `ratchet doctor --strict` exits 0 — that is the state worth putting in your own
+CI.
 
 The PR template asks for `Reviewed-head:`. After the last push, the reviewer fills the full 40-hex
 head SHA. A new push invalidates it; re-review or re-fill. That is the point.
 
 ---
 
-## Step 3 — Initialize the ledger
-
-From the repository root:
-
-```bash
-ratchet init --owner-handle <your-github-login> --shards release,verification,process
-```
-
-Expected output (the exact file list is stable in 0.1):
-
-```text
-Ratchet init · you/repo · preset=minimal
-
-PLAN
-  create ratchet.yaml
-  create docs/ledger/index.yaml
-  create docs/ledger/shards/release.yaml
-  create docs/ledger/shards/verification.yaml
-  create docs/ledger/shards/process.yaml
-  create docs/ledger/rules.yaml
-  create docs/ledger/guards.yaml
-  create docs/ledger/state/watermarks.yaml
-  create docs/ledger/state/seen-events.jsonl
-  create docs/ledger/state/audit.jsonl
-  create docs/ledger/state/rule-hits.jsonl
-  create docs/ledger/state/break-glass.yaml
-  create docs/ledger/README.md
-
-Created 13 file(s), skipped 0.
-```
-
-Run it again and it skips everything (idempotent):
-
-```text
-$ ratchet init --owner-handle you --shards release,verification,process --dry-run
-Would create 0 file(s), skip 13.
-```
-
-Validate the schema and the budget:
-
-```bash
-ratchet ledger lint
-```
-
-Expected output:
-
-```text
-docs/ledger · 0 entries · 3 shards · 0 rules · 0 guards
-
-0 errors · 0 warnings · exit 0
-```
-
-Commit it:
-
-```bash
-git add ratchet.yaml docs/ledger
-git commit -m "chore: initialize the Ratchet ledger"
-git push
-```
-
-**v0.1 note:** `ratchet init` creates the ledger, not the workflows. The three files in Step 2 are
-the current way to wire CI. The CLI help says `--preset minimal|standard`; both presets currently
-produce the ledger skeleton.
-
----
-
-## Step 4 — Run the first tick
+## Optional — run the first tick
 
 The tick needs a GitHub token. It reads commits, merged PRs, issues, check runs, and releases; the
 first run also needs a starting point because there is no watermark yet.
@@ -282,7 +313,7 @@ The tick never promotes a rule or merges its own PR.
 
 ---
 
-## Step 5 — Verify the gate once, in both directions
+## Optional — verify the gate once, in both directions
 
 A gate you have not seen fail is not a gate. Pick a commit that is on the default branch but has no
 completed green `ci` push run. The root commit is a good first try because CI often arrives later:
@@ -330,6 +361,53 @@ Only use `dry_run=false` from the default branch when you actually intend to cre
 
 ---
 
+## Appendix A — the manual route
+
+For people who want to read every byte before the generator writes it. The CLI embeds exactly the
+files in `docs/adopt/`, so both routes produce the same content.
+
+```bash
+cd /path/to/your/repo
+mkdir -p .github/workflows
+cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-gate.yml" .github/workflows/
+cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-reviewed-head.yml" .github/workflows/
+cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-tick.yml" .github/workflows/
+cp "$HOME/src/ratchet/docs/adopt/pull_request_template.md" .github/
+ratchet init --owner-handle <your-github-login> --shards release,verification,process
+git add .github ratchet.yaml docs/ledger
+git commit -m "chore: adopt Ratchet"
+git push
+ratchet doctor
+```
+
+The manual route exists for review, not for maintenance: on upgrade, `ratchet init --github --dry-run`
+shows the same diff the generator would apply, and `--force` applies it.
+
+## Upgrading the pinned Ratchet build
+
+`RATCHET_REF` in `ratchet-gate.yml` and `ratchet-tick.yml` is a full 40-character SHA, never a branch:
+a release gate that changes without a commit is not a gate. To move it to a newer release:
+
+```bash
+# 1. See what this CLI would write. If you customized the workflows, edit the two
+#    RATCHET_REF lines by hand instead of overwriting them with --force.
+ratchet init --github --dry-run
+
+# 2. Apply and review: only the pin should change.
+ratchet init --github --force
+git diff -- .github/workflows/ratchet-gate.yml .github/workflows/ratchet-tick.yml
+
+# 3. Commit, push, and confirm the files still pin a full SHA.
+git commit -am "ci: bump RATCHET_REF to vX.Y.Z" && git push
+ratchet doctor
+```
+
+`doctor` verifies that both files carry a full 40-hex pin; it cannot tell whether the pin is newer than
+your binary, because that would require a network call and would make the answer depend on GitHub's
+current state. Bump the pin in its own PR.
+
+---
+
 ## Known issues
 
 - **S4 aborted on semver tags in v0.1.0; fixed in v0.1.1.** If two releases landed within 24 hours,
@@ -353,9 +431,12 @@ Only use `dry_run=false` from the default branch when you actually intend to cre
   entry by hand with a dot-free class key, as the
   [example repository](https://github.com/2982136527/ratchet-example) did. This history is kept on
   purpose: v0.1.0 shipped with this defect.
-- **`init` does not generate workflows yet.** Copy the three templates from Step 2.
+- **`RATCHET_REF` is pinned to the release that generated the workflow.** That is deliberate; it
+  means a newer binary does not silently change the gate. When you upgrade, run
+  `ratchet init --github --dry-run`, review the diff, then `--force` (or edit the two `RATCHET_REF`
+  lines) in its own PR.
 - **Tick PRs created with `GITHUB_TOKEN` do not trigger CI.** Add `RATCHET_BOT_TOKEN` for write mode.
-- **No npm package.** Build from source and pin the full SHA in your workflows.
+- **No npm package.** Use the release binary or build from source, and keep the full SHA pin.
 
 ## Troubleshooting
 
@@ -364,12 +445,15 @@ Only use `dry_run=false` from the default branch when you actually intend to cre
 | `[ratchet:gate.bad_sha]` exit 2 | Short SHA, branch name, or `HEAD` | Pass `$(git rev-parse HEAD)`; the gate accepts exactly 40 hex characters. |
 | `[ratchet:gate.not_green]` exit 4, but CI looks green | The green belongs to a PR run or a different SHA | The gate needs a `completed/success` **push** run on the default branch for that exact SHA. A merge commit has a different SHA from the PR head. |
 | exit 5 `gate.token_missing` / API error | No token, wrong scopes, network | Export `RATCHET_GITHUB_TOKEN` or `GH_TOKEN` with Actions/Checks read. Exit 5 is fail-closed, not a pass. |
+| `[ratchet:init.conflict]` exit 6 | A generated workflow differs from the template | Diff it against `docs/adopt/`, then rerun with `--force`; the output lists what it overwrote. |
+| `ratchet doctor` warns `token.present` | No token in this shell | `export RATCHET_GITHUB_TOKEN="$(gh auth token)"`, or use `--offline` if you only want local checks. |
+| `ratchet doctor` exits 4 `workflow.*` | A generated workflow is missing | `ratchet init --github` and commit the file. |
+| `ratchet doctor` exits 4 `template.reviewed_head` | The PR template lost a section | `ratchet init --github` appends only the missing sections. |
 | `[ratchet:tick.watermark_missing]` exit 3 | First tick without `--since` | Run once with `--since <ISO8601>` to establish the watermark. |
 | `[ratchet:tick.dirty_ledger]` exit 6 | The ledger has uncommitted changes | Commit them, or pass `--allow-dirty` for a deliberate rerun. |
 | `tick.window_too_wide` exit 4 | The window plus the per-source overlap is more than 30 days | Split the backfill into windows of 20 days or less. Do not raise `max_window_days`. |
 | Tick finds 0 right after merging | The events are inside the per-source lag window | Wait 5–15 minutes and rerun; the watermark makes this safe. |
 | The tick PR has no CI | It was created with `GITHUB_TOKEN` | Add `RATCHET_BOT_TOKEN` (fine-grained PAT) and rerun the tick. |
-| `ratchet init` did not create workflows | v0.1 creates the ledger only | Copy the three templates from Step 2. |
 
 Exit codes are the contract: `0` OK, `2` usage, `3` data/config, `4` policy not met, `5` external
 evidence unavailable, `6` conflict. Scripts should branch on the code, not on the English text.
@@ -378,6 +462,7 @@ evidence unavailable, `6` conflict. Scripts should branch on the code, not on th
 
 ## What "done" looks like
 
+- `ratchet doctor` exits 0 (warnings allowed; `--strict` exits 0 once the ruleset requires the check).
 - `ratchet ledger lint` exits 0 on `main`.
 - `ratchet gate verify --sha <bad>` exits 4; `--sha <green-head>` exits 0.
 - `docs/ticks/` contains a report whose coverage is 100% and whose findings have evidence links.

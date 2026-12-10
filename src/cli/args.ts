@@ -17,11 +17,18 @@ export type Command =
   | {
       kind: "init";
       dir: string;
-      ledgerDir: string;
-      shards: string[];
+      ledgerDir: string | null;
+      shards: string[] | null;
       ownerHandle: string | null;
       preset: "minimal" | "standard";
+      github: boolean;
+      force: boolean;
       dryRun: boolean;
+    }
+  | {
+      kind: "doctor";
+      offline: boolean;
+      strict: boolean;
     }
   | {
       kind: "gate-verify";
@@ -184,6 +191,9 @@ export function parseArgs(argv: string[]): ParsedArgs {
   if (first === "init") {
     return { global, command: parseInit(rest.slice(1)) };
   }
+  if (first === "doctor") {
+    return { global, command: parseDoctor(rest.slice(1)) };
+  }
   if (first === "gate") {
     return { global, command: parseGate(rest.slice(1)) };
   }
@@ -202,10 +212,12 @@ export function parseArgs(argv: string[]): ParsedArgs {
 
 function parseInit(argv: string[]): Command {
   let dir = ".";
-  let ledgerDir = "docs/ledger";
-  let shards = ["core"];
+  let ledgerDir: string | null = null;
+  let shards: string[] | null = null;
   let ownerHandle: string | null = null;
   let preset: "minimal" | "standard" = "minimal";
+  let github = false;
+  let force = false;
   let dryRun = false;
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -250,31 +262,62 @@ function parseInit(argv: string[]): Command {
       if (option.consumedNext) index += 1;
       continue;
     }
+    if (arg === "--github") {
+      github = true;
+      continue;
+    }
+    if (arg === "--force") {
+      force = true;
+      continue;
+    }
     if (
       arg === "--with-workflows" ||
       arg === "--with-rulesets" ||
       arg === "--apply" ||
-      arg === "--upgrade" ||
-      arg === "--force"
+      arg === "--upgrade"
     ) {
-      throw new UsageError(`${arg} is not implemented in the bootstrap; see docs/prd-v0.1.md`);
+      throw new UsageError(`${arg} is not implemented in the bootstrap; use --github for the workflows`);
     }
     throw new UsageError(`unknown option for init: ${arg}`);
   }
 
-  for (const shard of shards) {
-    if (!/^[a-z][a-z0-9-]*$/.test(shard)) {
-      throw new UsageError(`invalid shard name: ${shard} (expected ^[a-z][a-z0-9-]*$)`);
+  if (shards !== null) {
+    for (const shard of shards) {
+      if (!/^[a-z][a-z0-9-]*$/.test(shard)) {
+        throw new UsageError(`invalid shard name: ${shard} (expected ^[a-z][a-z0-9-]*$)`);
+      }
+    }
+    if (new Set(shards).size !== shards.length) {
+      throw new UsageError("--shards contains duplicate names");
     }
   }
-  if (new Set(shards).size !== shards.length) {
-    throw new UsageError("--shards contains duplicate names");
-  }
-  if (ledgerDir.startsWith("/") || ledgerDir.split("/").includes("..")) {
+  if (ledgerDir !== null && (ledgerDir.startsWith("/") || ledgerDir.split("/").includes(".."))) {
     throw new UsageError("--ledger-dir must be a repository-relative path without ..");
   }
 
-  return { kind: "init", dir, ledgerDir, shards, ownerHandle, preset, dryRun };
+  return { kind: "init", dir, ledgerDir, shards, ownerHandle, preset, github, force, dryRun };
+}
+
+function parseDoctor(argv: string[]): Command {
+  let offline = false;
+  let strict = false;
+  for (const arg of argv) {
+    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--offline") {
+      offline = true;
+      continue;
+    }
+    if (arg === "--online") {
+      offline = false;
+      continue;
+    }
+    if (arg === "--strict") {
+      strict = true;
+      continue;
+    }
+    throw new UsageError(`unknown option for doctor: ${arg}`);
+  }
+  return { kind: "doctor", offline, strict };
 }
 
 function parseGate(argv: string[]): Command {

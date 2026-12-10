@@ -41,6 +41,37 @@ jobs:
       - name: Test
         run: bun test
 
+  # Observation only: this job is NOT a required check. This repository predates
+  # `ratchet init --github` (it runs release-gate.yml and reviewed-head.yml, and has
+  # no scheduled tick), so `doctor --offline` exits 4 on the three generated files
+  # that do not exist here. The wrapper turns that known policy gap into a warning;
+  # any other failure (config 3, internal 1) still fails visibly.
+  doctor:
+    name: doctor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Diagnose (informational)
+        run: |
+          set +e
+          bun src/cli/index.ts doctor --offline
+          code=$?
+          if [ "$code" -eq 4 ]; then
+            echo "::warning::doctor reports policy gaps (generated workflow files absent in this repo); not blocking."
+            exit 0
+          fi
+          exit "$code"
+
   cross-build:
     name: cross-build ${{ matrix.asset }}
     runs-on: ubuntu-latest

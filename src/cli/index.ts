@@ -4,6 +4,7 @@ import { HELP } from "./help";
 import { VERSION } from "../version";
 import { ConfigError } from "../config";
 import { runInit } from "./commands/init";
+import { runDoctor } from "./commands/doctor";
 import { runGateVerify } from "./commands/gate";
 import { runLedger } from "./commands/ledger";
 import { runTickCommand } from "./commands/tick";
@@ -57,6 +58,11 @@ async function main(): Promise<number> {
       return 0;
     case "init": {
       const value = runInit(command, global);
+      printResult(value, global);
+      return value.exitCode;
+    }
+    case "doctor": {
+      const value = await runDoctor(command, global);
       printResult(value, global);
       return value.exitCode;
     }

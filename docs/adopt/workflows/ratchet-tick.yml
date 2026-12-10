@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RATCHET_REF: 63712f28693ea801214f85ec631ffdec9c806e25
+  RATCHET_REF: 4e05d6120497fb5db4e429de184634289c591e19
 
 jobs:
   ratchet-tick:

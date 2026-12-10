@@ -1,8 +1,8 @@
 # 在现有仓库里接入 Ratchet
 
-> 针对 `ratchet 0.1.0`（commit `63712f28693ea801214f85ec631ffdec9c806e25`）编写。
+> 针对 `ratchet 0.1.1`（commit `4e05d6120497fb5db4e429de184634289c591e19`）编写。
 > 范围：一个已经在用 GitHub Actions 的 GitHub 仓库；私有仓库配合 token 可用。
-> 时间：第一遍 20–30 分钟。每一步都可以停下，没有任何破坏性操作。
+> 时间：两条命令大约 5 分钟。每一步都可以停下，没有任何破坏性操作。
 
 **做完之后你会得到**
 
@@ -10,6 +10,7 @@
 - `docs/ledger/` 里是带证据、带硬预算的候选经验；`ratchet ledger lint` 让超预算变成红色检查，
   而不是 warning。
 - `ratchet tick run` 按水位线评审已合并的工作、写候选，但从不自动晋升。
+- `ratchet doctor` 用一屏告诉你：上面这些哪些已经接好，哪些还缺。
 
 **前置条件**
 
@@ -27,91 +28,181 @@ tick 报告，以及一次真实的对未测试 SHA 以 exit 4 结束的 gate ru
 
 ## 第一步 — 安装 CLI
 
-v0.1 没有发布到 npm。从源码构建二进制，并放进 `PATH`。
+最快的路线是下载 release 二进制并校验 checksum：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+ratchet version
+```
+
+预期输出：
+
+```text
+0.1.1
+```
+
+Windows：
+
+```powershell
+irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
+```
+
+**从源码构建**，如果你想用这篇文档对应的精确 commit：
 
 ```bash
 git clone https://github.com/2982136527/ratchet.git "$HOME/src/ratchet"
 cd "$HOME/src/ratchet"
+git checkout 4e05d6120497fb5db4e429de184634289c591e19
 bun install
 bun run build
 export PATH="$HOME/src/ratchet/dist:$PATH"
 ```
 
-预期输出：
-
-```text
-$ ratchet version
-0.1.0
-$ ratchet --help | head -3
-ratchet 0.1.0 — process-native guardrails for agent-written code
-```
-
-不想改 `PATH` 的话，后面每条命令都用绝对路径：`"$HOME/src/ratchet/dist/ratchet"`。
-
-**CI 里**不要复制 `node_modules`。每个 Ratchet workflow 会在 job 内构建同一个 pin 住的
-commit（大约 30–60 秒）。见第二步。
+**CI 里**不要复制 `node_modules`。每个 Ratchet workflow 会在 job 内构建 pin 住的 commit
+（大约 30–60 秒）。pin 就是生成文件里的 `RATCHET_REF`。
 
 ---
 
-## 第二步 — 加三个 workflow 和 PR 模板
+## 第二步 — 两条命令
 
-Ratchet 0.1 在 CI 里有三个部件：
+### 1. 生成接入文件
 
-| 文件 | 触发 | 做什么 |
+在仓库根目录：
+
+```bash
+ratchet init --github
+```
+
+`index.yaml` 的 owner handle 依次取自 `gh api user`、origin remote 的 owner、`--repo` 的 owner；
+仓库属于组织、或你想指定另一个复核人时，传 `--owner-handle <login>`。
+
+`--github` 一次写四个只有一起才成立的文件：发布门禁、reviewed-head 检查、tick 定时任务、
+PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
+
+| 路径 | 触发 | 做什么 |
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`、`workflow_dispatch` | 验证精确 SHA；dispatch 通过后建 tag，人类直推坏 tag 时删掉它。 |
 | `.github/workflows/ratchet-reviewed-head.yml` | `pull_request` | PR body 的 `Reviewed-head:` 必须等于当前 head SHA，负空间三段必须非空，否则红。 |
 | `.github/workflows/ratchet-tick.yml` | `schedule`、`workflow_dispatch` | 按计划跑 `ratchet tick run`。没有 bot token 时只出报告。 |
+| `.github/pull_request_template.md` | — | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` 三段。 |
+| `ratchet.yaml` | — | 仓库、默认分支、账本预算、tick 窗口。 |
+| `docs/ledger/` | — | 三个分片（`release`、`verification`、`process`）、index、rules、guards、水位线。 |
 
-从 Ratchet checkout 复制模板和 PR 模板：
-
-```bash
-cd /path/to/your/repo
-mkdir -p .github/workflows
-cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-gate.yml" .github/workflows/
-cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-reviewed-head.yml" .github/workflows/
-cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-tick.yml" .github/workflows/
-cp "$HOME/src/ratchet/docs/adopt/pull_request_template.md" .github/
-```
-
-预期输出：
+预期输出（0.1.1 的文件清单是稳定的）：
 
 ```text
-$ ls .github/workflows
-ci.yml  ratchet-gate.yml  ratchet-reviewed-head.yml  ratchet-tick.yml
+Ratchet init · you/repo · github
+
+PLAN
+  create    ratchet.yaml
+  create    docs/ledger/index.yaml
+  create    docs/ledger/shards/release.yaml
+  create    docs/ledger/shards/verification.yaml
+  create    docs/ledger/shards/process.yaml
+  create    docs/ledger/rules.yaml
+  create    docs/ledger/guards.yaml
+  create    docs/ledger/state/watermarks.yaml
+  create    docs/ledger/state/seen-events.jsonl
+  create    docs/ledger/state/audit.jsonl
+  create    docs/ledger/state/rule-hits.jsonl
+  create    docs/ledger/state/break-glass.yaml
+  create    docs/ledger/README.md
+  create    .github/workflows/ratchet-gate.yml
+  create    .github/workflows/ratchet-reviewed-head.yml
+  create    .github/workflows/ratchet-tick.yml
+  create    .github/pull_request_template.md
+
+Next 3 steps:
+  1. git add .github ratchet.yaml docs/ledger && git commit -m "chore: adopt Ratchet"
+  2. git push
+  3. ratchet doctor
+Created 17 file(s), skipped 0.
 ```
 
-**Pin 住实现。** 每个模板里都有：
+生成器的行为：
 
-```yaml
-env:
-  RATCHET_REF: 63712f28693ea801214f85ec631ffdec9c806e25
-```
+- **幂等。** 再跑一次会跳过所有文件：`Everything is up to date (17 file(s) unchanged).`
+- **`--dry-run`** 打印同样的计划，不写文件。
+- **已有的 `ratchet.yaml` 会被复用。** 账本目录、分片、仓库都来自 config，不来自参数；只跑过
+  `ratchet init`（只有账本）的仓库再跑 `--github` 只会补 CI 文件，不碰账本。
+- **已存在的 workflow 不会被静默覆盖。** 内容相同就跳过；内容不同算冲突：整次运行不写任何文件，
+  exit 6。先和 `docs/adopt/` 里的模板 diff，再决定是否 `--force`；覆盖时输出会列出每一个被覆盖的文件。
+- **已存在的 PR 模板是追加，不是覆盖。** 只补缺失的 `Reviewed-head` 与负空间三段，放在
+  `ratchet:begin` 标记之后；模板其余内容不动。
+- **`--force`** 只重写三个 workflow；PR 模板始终只追加缺失段，绝不整体替换。两个参数都不会改写
+  `ratchet.yaml`、index 或账本数据。
 
-把它换成你在第一步构建并测试过的完整 40 位 SHA。不要写 `main`：一个会自己变的发布门禁不是门禁。
-升级 pin 单独开 PR。
+push 之前值得看的三个地方：
 
-如果你的测试 workflow 不叫 `ci`，改两处：模板里的 workflow 名，以及 `ratchet.yaml` 里的
-
-```yaml
-gate:
-  required_workflows: [ci]
-```
+- `ratchet-gate.yml` 与 `ratchet-tick.yml` 里的 `RATCHET_REF` 是完整 40 位 SHA，不是分支。
+  一个会自己变的发布门禁不是门禁；升级 pin 单独开 PR。
+- `ratchet.yaml` 里的 `gate.required_workflows` 默认 `[ci]`。如果你的测试 workflow 名字不同
+  （是 workflow 的 `name:`，不是文件名），改这里，并让下面的 ruleset 用同一个名字。
+- `ratchet-tick.yml` 的 cron 是 `17 3 * * *`。和备份或其他定时任务撞车就改小时；文件里的注释写了。
 
 提交并推送：
 
 ```bash
-git add .github
-git commit -m "ci: add Ratchet gate, reviewed-head, and tick"
+git add .github ratchet.yaml docs/ledger
+git commit -m "chore: adopt Ratchet"
 git push
 ```
 
-### 把检查设成 required（推荐）
+### 2. 体检
 
-不设分支保护，gate 仍然会在发布时拒绝。required checks 只是把坏合并挡得更早。
-需要 required 的是你的测试 workflow 和 `ratchet-reviewed-head`；gate 在 tag 上跑，不在 PR 上跑。
+```bash
+ratchet doctor
+```
 
-Settings → Branches → Add branch protection rule，或者用 admin 权限：
+```text
+Ratchet doctor · you/repo · ratchet 0.1.1
+
+  ok    git.present              git version 2.39.5
+  ok    config.parse             ratchet.yaml
+  ok    ledger.lint              0 entries · 3 shards · 0 errors
+  ok    workflow.gate            .github/workflows/ratchet-gate.yml · pinned
+  ok    workflow.reviewed_head   .github/workflows/ratchet-reviewed-head.yml
+  ok    workflow.tick            .github/workflows/ratchet-tick.yml · pinned
+  ok    template.reviewed_head   .github/pull_request_template.md · Reviewed-head + Ran / Broke manually / Not tried
+  ok    token.present            gh auth token
+  ok    token.scopes             repository + actions visible · you/repo
+  warn  branch.required_checks   no required status checks on main
+        Why it is expensive: Without required checks 1 non-green PR can still merge; the gate only refuses at tag time, after the work is already on main.
+        Where to fix: branch protection or a ruleset for main
+        What to write: Settings -> Branches -> Add ruleset, or copy the `gh api .../rulesets` command from docs/adopt.md (needs admin).
+        How to verify: gh api repos/you/repo/rules/branches/main
+
+0 errors · 1 warning · 0 skipped
+```
+
+`doctor` 只读，检查这些：
+
+| 检查 | 回答的问题 |
+| --- | --- |
+| `git.present` | `PATH` 里有没有 git？ |
+| `config.parse` | `ratchet.yaml` 能否解析、键是否已知？ |
+| `ledger.lint` | 账本是否满足 schema 与字节/行数预算？ |
+| `workflow.gate` / `workflow.reviewed_head` / `workflow.tick` | 三个 workflow 是否齐全，`RATCHET_REF` 是否是完整 SHA？ |
+| `template.reviewed_head` | PR 模板是否有 `Reviewed-head` 槽位与负空间三段？ |
+| `token.present` | 这个 shell 能看到 token 吗？（warning 而不是 error：本地离线仍可诊断） |
+| `token.scopes` | token 能否读仓库和 Actions run？ |
+| `branch.required_checks` | 当前分支（或它继承的默认分支）是否把 reviewed-head workflow 的 check（它的 `name:`，默认 `ratchet-reviewed-head`）设成 required？ |
+
+退出码：
+
+- `0` — 可用。允许 warning；warning 描述的是需要 admin 权限或 token 才能补的活。
+- `4` — 有 error，或 `--strict` 下有 warning。
+- `3` — `ratchet.yaml` 或账本不可读；先修这个。
+- `5` — token 被拒或网络不可达。用 `--offline` 区分两者。
+- `2` — 用法错误。
+
+常用参数：`--offline`（只做本地检查，不探测 token、不调 API）、`--strict`（warning 也算失败，
+适合放进你自己的 CI）、`--json`（一个文档，`data.checks[]`）。
+
+**第一次跑时 `branch.required_checks` 的 warning 是预期内的。** 修复需要 admin 权限，值得做：
+required checks 比 tag 时的拒绝更早挡住坏合并。Settings → Branches → Add branch protection rule，
+或者用 admin 权限：
 
 ```bash
 OWNER=your-org REPO=your-repo
@@ -140,80 +231,15 @@ JSON
 ```
 
 预期：HTTP 201，返回的 JSON 里有 `id` 和 `"enforcement": "active"`。如果组织统一管理 ruleset，
-把两个 check 名字填进那套系统。命令因套餐/权限失败时，用上面的 UI 路径，不要为了绕过它去改
-workflow。
+把两个 check 名字填进那套系统。配好之后 `ratchet doctor --strict` exit 0——这才是值得放进你自己
+CI 的状态。
 
 PR 模板要求 `Reviewed-head:`。最后一次 push 之后，评审人填入完整 40 位 head SHA；再 push 就失效，
 要重新评审或重新填。这就是它的作用。
 
 ---
 
-## 第三步 — 初始化账本
-
-在仓库根目录：
-
-```bash
-ratchet init --owner-handle <你的-github-login> --shards release,verification,process
-```
-
-预期输出（0.1 的文件清单是稳定的）：
-
-```text
-Ratchet init · you/repo · preset=minimal
-
-PLAN
-  create ratchet.yaml
-  create docs/ledger/index.yaml
-  create docs/ledger/shards/release.yaml
-  create docs/ledger/shards/verification.yaml
-  create docs/ledger/shards/process.yaml
-  create docs/ledger/rules.yaml
-  create docs/ledger/guards.yaml
-  create docs/ledger/state/watermarks.yaml
-  create docs/ledger/state/seen-events.jsonl
-  create docs/ledger/state/audit.jsonl
-  create docs/ledger/state/rule-hits.jsonl
-  create docs/ledger/state/break-glass.yaml
-  create docs/ledger/README.md
-
-Created 13 file(s), skipped 0.
-```
-
-再跑一次会跳过所有文件（幂等）：
-
-```text
-$ ratchet init --owner-handle you --shards release,verification,process --dry-run
-Would create 0 file(s), skip 13.
-```
-
-校验 schema 和预算：
-
-```bash
-ratchet ledger lint
-```
-
-预期输出：
-
-```text
-docs/ledger · 0 entries · 3 shards · 0 rules · 0 guards
-
-0 errors · 0 warnings · exit 0
-```
-
-提交：
-
-```bash
-git add ratchet.yaml docs/ledger
-git commit -m "chore: initialize the Ratchet ledger"
-git push
-```
-
-**v0.1 说明：** `ratchet init` 只建账本，不生成 workflow；第二步的三个文件才是当前接 CI 的方式。
-CLI help 里的 `--preset minimal|standard` 目前都只产出账本骨架。
-
----
-
-## 第四步 — 跑第一次 tick
+## 可选 — 跑第一次 tick
 
 tick 需要 GitHub token。它读 commits、已合并 PR、issues、check runs、releases；第一次还没有水位线，
 所以必须给起点。
@@ -273,7 +299,7 @@ artifact。要让它开候选 PR，在仓库 secret 里加 `RATCHET_BOT_TOKEN`�
 
 ---
 
-## 第五步 — 双向验证一次门禁
+## 可选 — 双向验证一次门禁
 
 没见过它失败的 gate 不算 gate。找一个在默认分支上、但没有 completed green `ci` push run 的
 commit。root commit 通常是好选择，因为 CI 往往更晚才加：
@@ -320,6 +346,51 @@ gh run watch
 
 ---
 
+## 附录 A — 手工路线
+
+给想先逐字读一遍再让生成器写文件的人。CLI 内嵌的正是 `docs/adopt/` 里这几个文件，两条路线产物一样。
+
+```bash
+cd /path/to/your/repo
+mkdir -p .github/workflows
+cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-gate.yml" .github/workflows/
+cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-reviewed-head.yml" .github/workflows/
+cp "$HOME/src/ratchet/docs/adopt/workflows/ratchet-tick.yml" .github/workflows/
+cp "$HOME/src/ratchet/docs/adopt/pull_request_template.md" .github/
+ratchet init --owner-handle <你的-github-login> --shards release,verification,process
+git add .github ratchet.yaml docs/ledger
+git commit -m "chore: adopt Ratchet"
+git push
+ratchet doctor
+```
+
+手工路线的用途是审阅，不是长期维护：升级时 `ratchet init --github --dry-run` 会显示生成器想做的
+同一份 diff，`--force` 应用它。
+
+## 升级 `RATCHET_REF` 固定的构建
+
+`ratchet-gate.yml` 与 `ratchet-tick.yml` 里的 `RATCHET_REF` 是完整 40 位 SHA，永远不是分支：
+一个会自己变的发布门禁不是门禁。升级到新 release 的步骤：
+
+```bash
+# 1. 看当前 CLI 会写什么。改过 workflow 的话，手改两处 RATCHET_REF，
+#    不要用 --force 整体覆盖。
+ratchet init --github --dry-run
+
+# 2. 应用并审阅：正常情况下只有 pin 变化。
+ratchet init --github --force
+git diff -- .github/workflows/ratchet-gate.yml .github/workflows/ratchet-tick.yml
+
+# 3. 提交、推送，并确认两个文件仍 pin 完整 SHA。
+git commit -am "ci: bump RATCHET_REF to vX.Y.Z" && git push
+ratchet doctor
+```
+
+`doctor` 只能验证两个文件里是完整 40 位 pin；它无法判断 pin 是否比你的二进制新——那需要联网，
+而且答案会依赖 GitHub 当前状态。升级 pin 单独开 PR。
+
+---
+
 ## 已知问题
 
 - **v0.1.0 的 S4 在 semver tag 上会退出；v0.1.1 已修复。** 如果 24 小时内发了两个 release，
@@ -341,9 +412,11 @@ gh run watch
   如果必须留在 v0.1.0，要么关掉 S4（`tick.signals: [S1, S2, S3]`），要么像
   [示例仓库](https://github.com/2982136527/ratchet-example)那样手写一条 class key 不含点的 hotfix
   条目。这段历史保留在这里：这个缺陷确实随 v0.1.0 发布过。
-- **`init` 还不生成 workflow。** 从第二步复制三个模板。
+- **`RATCHET_REF` pin 在生成 workflow 的那个 release 上。** 这是故意的：升级二进制不会静默改变
+  门禁。升级时先跑 `ratchet init --github --dry-run` 看 diff，再决定 `--force`（或手改两处
+  `RATCHET_REF`），单独开 PR。
 - **用 `GITHUB_TOKEN` 创建的 tick PR 不触发 CI。** 写入模式需要 `RATCHET_BOT_TOKEN`。
-- **没有 npm 包。** 从源码构建，并在 workflow 里 pin 完整 SHA。
+- **没有 npm 包。** 用 release 二进制或从源码构建，并保留完整 SHA pin。
 
 ## 排错
 
@@ -352,12 +425,15 @@ gh run watch
 | `[ratchet:gate.bad_sha]` exit 2 | 短 SHA、分支名或 `HEAD` | 传 `$(git rev-parse HEAD)`；只接受 40 位十六进制。 |
 | `[ratchet:gate.not_green]` exit 4，但 CI 看起来是绿的 | 绿 run 属于 PR 或别的 SHA | 门禁要的是默认分支上该精确 SHA 的 `completed/success` **push** run；merge commit 和 PR head 不是同一个 SHA。 |
 | exit 5 `gate.token_missing` / API error | 没 token、scope 不够、网络 | 导出 `RATCHET_GITHUB_TOKEN` 或 `GH_TOKEN`，需要 Actions/Checks 读权限。exit 5 是 fail closed，不是通过。 |
+| `[ratchet:init.conflict]` exit 6 | 生成的 workflow 与模板不一致 | 和 `docs/adopt/` diff，然后加 `--force` 重跑；输出会列出被覆盖的文件。 |
+| `ratchet doctor` 报 `token.present` warning | 这个 shell 没有 token | `export RATCHET_GITHUB_TOKEN="$(gh auth token)"`；只想本地检查就加 `--offline`。 |
+| `ratchet doctor` exit 4 `workflow.*` | 少了一个生成的 workflow | `ratchet init --github` 后提交该文件。 |
+| `ratchet doctor` exit 4 `template.reviewed_head` | PR 模板缺段 | `ratchet init --github` 只追加缺失的段。 |
 | `[ratchet:tick.watermark_missing]` exit 3 | 第一次 tick 没给 `--since` | 用 `--since <ISO8601>` 跑一次建立水位线。 |
 | `[ratchet:tick.dirty_ledger]` exit 6 | 账本有未提交改动 | 先提交，或故意重跑时加 `--allow-dirty`。 |
 | `tick.window_too_wide` exit 4 | 窗口加 per-source overlap 超过 30 天 | 拆成 20 天以内的窗口；不要提高 `max_window_days`。 |
 | 刚合并完 tick 找到 0 条 | 事件还在 per-source lag 窗口里 | 等 5–15 分钟重跑；水位线保证安全。 |
 | tick 开的 PR 没有 CI | PR 是 `GITHUB_TOKEN` 创建的 | 加 `RATCHET_BOT_TOKEN`（fine-grained PAT）后重跑。 |
-| `ratchet init` 没生成 workflow | v0.1 只建账本 | 第二步复制三个模板。 |
 
 退出码是契约：`0` OK、`2` 用法、`3` 数据/配置、`4` 策略不满足、`5` 外部证据拿不到、`6` 冲突。
 脚本按退出码分支，不要解析英文文本。
@@ -366,6 +442,7 @@ gh run watch
 
 ## 做完的样子
 
+- `ratchet doctor` exit 0（允许 warning；配好 ruleset 后 `--strict` 也 exit 0）。
 - `main` 上 `ratchet ledger lint` exit 0。
 - `ratchet gate verify --sha <坏 SHA>` exit 4；`--sha <绿的 head>` exit 0。
 - `docs/ticks/` 里有一份覆盖率 100%、findings 带证据链接的报告。

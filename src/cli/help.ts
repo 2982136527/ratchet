@@ -6,7 +6,8 @@ USAGE
   ratchet [global options] <command> [options]
 
 COMMANDS
-  init                 Create ratchet.yaml and the ledger skeleton
+  init                 Create ratchet.yaml and the ledger skeleton (--github adds CI)
+  doctor               Diagnose git, token, workflows, template, ledger, required checks
   gate verify          Check whether an exact SHA is release-green
   ledger lint          Validate schema, evidence, and the 24KB budget (exit 4 on failure)
   ledger add           Create a candidate entry; evidence is mandatory
@@ -30,10 +31,18 @@ GLOBAL OPTIONS
 INIT OPTIONS
   --dir <path>         Repository to initialize (default: .)
   --ledger-dir <path>  Ledger root (default: docs/ledger)
-  --shards <a,b,c>     Initial shard names (default: core)
+  --shards <a,b,c>     Initial shard names (default: core; --github: release,verification,process)
   --owner-handle <h>   Human GitHub handle for index.yaml (default: gh api user)
-  --preset minimal|standard  Ledger-only skeleton; workflows are not generated yet
+  --github             Also write the gate/reviewed-head/tick workflows and the PR template
+  --force              Overwrite generated workflows or the PR template when they differ
+  --preset minimal|standard  Accepted for compatibility; only --github generates workflows
   --dry-run            Print the plan without writing
+
+DOCTOR OPTIONS
+  --offline            Local checks only; no token probe and no GitHub API calls
+  --online             Force API checks (default when a token is available)
+  --strict             Treat warnings as failures (exit 4)
+  --json               JSON envelope with data.checks[]
 
 GATE VERIFY OPTIONS
   --sha <40 hex>       Required. Full commit SHA; short SHAs exit 2.

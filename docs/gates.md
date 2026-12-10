@@ -51,6 +51,10 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
   `ratchet-windows-x64.exe`、跑 `--version`、在临时仓库 `ratchet init`，并对已知绿 SHA
   `0390ef5…` 跑 `gate verify` 断言 exit 0。它是**观察项，不在 required checks 里**：先收集真机
   证据，等它稳定后再讨论是否提升为 required。
+- 另有 `doctor`（**观察项，不在 required checks 里**）：跑 `bun src/cli/index.ts doctor --offline`。
+  本仓库早于 `init --github`（用 `release-gate.yml` / `reviewed-head.yml`，没有定时 tick），
+  doctor 会对三个生成文件报 policy error（exit 4）；job 把这个已知缺口转成 warning，其余退出码
+  （配置 3、内部 1）照常失败。等仓库改用生成物命名后，这段 wrapper 应当删掉，让 doctor 成为硬检查。
 
 ## 4. `reviewed-head`
 
