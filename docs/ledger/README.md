@@ -32,9 +32,16 @@ docs/ledger/
 | `release` | 发布、tag、CI 绿、回滚 | `role:release-owner` | 3 |
 | `verification` | 测试、复现、flake、手工验证 | `role:verification-owner` | 3 |
 | `process` | 评审、合并、head、报告负空间、计数 | `role:rules-owner` | 4 |
+| `merge` | 本仓库自己的合并时机、head 机制、PR 规模 | `role:rules-owner` | 2 |
+| `artifact` | 发布产物本身可不可用：npm 可安装、默认下载能跑 | `role:release-owner` | 2 |
 
 一个分片一个 YAML 文件，只放 active 条目；退役条目移到 `archive/`，不要留在分片里。
 分片预算：`<=150` 行、`<=40` 条、`<=8KB`；超限先合并同类项或退役，不提高预算。
+
+`merge` 和 `artifact` 是 2026-12-11 按作用域拆出来的：`process`、`release` 再加两条就撞 150 行
+上限，而撞上限的后果不是报错，是 **tick 静默跳过候选**（`SKIPPED CANDIDATES` + `shard.over_budget`）。
+`process` 的 `0001`（只合并被审过的 head）语义上属于 `merge`，但 ID 永不复用、不搬条目，所以它留在原地。
+新条目先看作用域，再看文件名；拆 shard 比抬高预算便宜。
 
 ## 命令（v0.1）
 
@@ -115,7 +122,8 @@ ratchet ledger list --shard release --state candidate --json
 
 10 条初始条目来自 `yetone/magpie` 的审计，快照为 main `1cc1b40a`（2026-12-11）：
 
-- 条目状态是 `candidate`，不是 `promoted`；没有第二人复核，规则尚未写入 `rules.yaml`。
+- 回填的 10 条状态是 `candidate`，不是 `promoted`；`rules.yaml` 里现在的 3 条规则用的是
+  本仓库自己的事件（`L-merge-0101`、`L-release-0101`、`L-release-0102`），见下一节。
 - 聚合数字（tag 数、绿跑比例、取消数）按 tag commit 上的 check-runs 统计，不按 release notes。
 - 上游账本在 2026-11-30 被整理过（`60a02bbae`）；引用时保留版本 SHA。
 - 本仓库自己的事件从 `-0101` 开始编号，回填条目占用 `0001-0099`。
@@ -124,5 +132,20 @@ ratchet ledger list --shard release --state candidate --json
 
 `docs/code-standards.md` 是 15 条 founding rules 的人读版本，通过
 [ADR-0001](../decisions/0001-bootstrap.md) 在 bootstrap 时直接采纳，不等 3 个本地事件。
-`rules.yaml` 在 v0.1 bootstrap 为空；等账本条目达到晋升条件、且有第二人复核后，再把它们写进去。
 之后新增/修改规则必须走账本晋升，不再走 bootstrap 例外。
+
+## 本仓库自己的规则（2026-12-11）
+
+`rules.yaml` 不再为空：3 条规则都来自 2026-12-10 这一天本仓库自己的事故，各自 1 个事件，
+所以只能是 S1（`allow_s1_single_event`）——不到 3 个日期、又不够 S1 的类只能停在 candidate。
+
+| 规则 | 事件 | 为什么能晋升 |
+| --- | --- | --- |
+| `R-merge-0101` | PR #16 的 update-branch 把 Reviewed-head 作废 | S1 + 1 条证据 |
+| `R-artifact-0101` | v0.1.3 发布成功但匿名 packument 404 | S1 + 1 条证据 |
+| `R-artifact-0102` | v0.1.0 默认下载带 S4 dot-tag abort | S1 + 1 条证据 |
+
+**复核人不是人。** `index.yaml` 里 `owners[].backup` 登记的是 `capy-ai`，所以
+`promoted.reviewed_by` / `promotion.reviewed_by` 是 agent 的独立复核（逐条回读 sha、run、PR），
+不是第二个人的签字。`L-merge-0102`（6,603 行的 PR #6）因此仍是 candidate：它只有 1 个日期，
+而 S3 不能走单事件晋升。这是当前流程的真实缺口，不要用抬高 severity 来绕过。

@@ -72,7 +72,7 @@ bunx ratchet gate verify --sha <40hex>
 | `docs/ledger/` | YAML 账本：index、shards、rules、guards、state |
 | `docs/code-standards.md` | 15 条 founding rules；每条带防的事故与检查方式 |
 | `docs/gates.md` | ruleset、workflow、负例、残余缺口 |
-| `.github/workflows/` | `ci`、`reviewed-head`、`release-gate`、`publish-npm`、`readme-pair` |
+| `.github/workflows/` | `ci`、`reviewed-head`、`release-gate`、`publish-npm`、`readme-pair`、`ratchet-tick` |
 | `scripts/` | `link-self.ts`、`lint-repo.ts`、`build-npm.ts`、`check-npm-tarball.ts` |
 
 依赖方向：`cli → {config, gate, ledger, tick}`；`tick → ledger`；其余模块不互相导入。

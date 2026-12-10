@@ -1,0 +1,156 @@
+name: ratchet-tick
+
+# The clock plane for this repository: one scheduled scan per week, one
+# candidate PR, never an auto-merge.
+#
+# Weekly, not daily, on purpose. A ledger entry is promoted after 3 distinct
+# dates or one S1 event; a weekly window is the shortest cadence that can ever
+# satisfy the first half of that rule. A daily tick would add 7 reports a week
+# and still promote nothing.
+#
+# The window is a fixed 7 days, not "whatever the watermark says". A scheduled
+# scan that silently widens after a missed week hides the gap; re-reading the
+# same 7 days is idempotent because docs/ledger/state/seen-events.jsonl
+# remembers what was already classified.
+#
+# This file builds the CLI from the checkout instead of a pinned RATCHET_REF.
+# That is deliberate here and only here: this repository *is* the CLI source, so
+# a pinned clone would keep ticking with a version we already replaced. Adopters
+# copy docs/adopt/workflows/ratchet-tick.yml, which does pin.
+#
+# RATCHET_BOT_TOKEN is optional. With it the tick PR gets checks. Without it the
+# PR is opened with GITHUB_TOKEN, GitHub starts no workflows on it, and the
+# required checks stay "Expected" until a human pushes — which is why a tick PR
+# is never mergeable on its own.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Window start (ISO-8601). Leave empty for 7 days before this run."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: ratchet-tick
+  cancel-in-progress: false
+
+jobs:
+  ratchet-tick:
+    name: ratchet-tick
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TICK_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN || github.token }}
+      BOT_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN }}
+      WINDOW_DAYS: "7"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ env.TICK_TOKEN }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Build Ratchet from this checkout
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun run build
+          echo "$GITHUB_WORKSPACE/dist" >> "$GITHUB_PATH"
+
+      - name: Run tick
+        env:
+          RATCHET_GITHUB_TOKEN: ${{ env.TICK_TOKEN }}
+          INPUT_SINCE: ${{ inputs.since }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tick"
+          if [ -n "${INPUT_SINCE:-}" ]; then
+            SINCE="$INPUT_SINCE"
+          else
+            SINCE="$(date -u -d "${WINDOW_DAYS} days ago" +%Y-%m-%dT%H:%M:%SZ)"
+          fi
+          UNTIL="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "window: $SINCE -> $UNTIL"
+          ratchet tick run --since "$SINCE" --until "$UNTIL" --json | tee "$RUNNER_TEMP/tick/report.json"
+
+      - name: Open the candidate PR
+        env:
+          GH_TOKEN: ${{ env.TICK_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- docs/ticks docs/ledger)" ]; then
+            echo "No tick products in this window; nothing to open."
+            exit 0
+          fi
+
+          BRANCH="ratchet/tick-$(date -u +%Y-%m-%d)"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            BRANCH="${BRANCH}-$GITHUB_RUN_ID"
+          fi
+
+          git config user.name "ratchet-tick[bot]"
+          git config user.email "ratchet-tick[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add docs/ticks docs/ledger
+          git commit -m "tick: weekly candidates $(date -u +%Y-%m-%d)"
+          git push origin "$BRANCH"
+
+          {
+            echo "Candidates produced by \`ratchet tick run\` over $(printf '%s' "$WINDOW_DAYS") days."
+            echo
+            echo "This PR was opened by the tick. It does not promote a rule, edit a workflow, or merge itself."
+            echo "A human reviews the diff, fills \`Reviewed-head:\` with the full head SHA, and fills the"
+            echo "negative-space sections below."
+            echo
+            echo "## Ran"
+            echo
+            echo "## Broke manually"
+            echo
+            echo "## Not tried"
+          } > "$RUNNER_TEMP/tick/pr-body.md"
+
+          # A GITHUB_TOKEN PR does not trigger CI, so write mode prefers a bot
+          # token. Without one, a repository that forbids Actions from creating
+          # PRs makes `gh pr create` fail with a GraphQL error; that is a
+          # setting, not a bug, so the run keeps the branch and the artifact and
+          # ends with an instruction instead of a stack trace. Any other failure
+          # still exits non-zero.
+          set +e
+          OUT="$(gh pr create \
+            --base "${GITHUB_REF_NAME}" \
+            --head "$BRANCH" \
+            --title "tick: weekly candidates $(date -u +%Y-%m-%d)" \
+            --body-file "$RUNNER_TEMP/tick/pr-body.md" 2>&1)"
+          CODE=$?
+          set -e
+          printf '%s\n' "$OUT"
+          if [ "$CODE" -ne 0 ]; then
+            if printf '%s' "$OUT" | grep -q "not permitted to create or approve pull requests"; then
+              echo "::warning::tick products are on $BRANCH and in the tick-report artifact, but no PR was opened: this repository does not let GITHUB_TOKEN create pull requests. Fix one of: (1) Settings -> Actions -> General -> Workflow permissions -> allow GitHub Actions to create and approve pull requests; (2) add a RATCHET_BOT_TOKEN secret with contents + pull requests: write."
+              exit 0
+            fi
+            exit "$CODE"
+          fi
+
+      - name: Upload the tick report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tick-report
+          path: ${{ runner.temp }}/tick
+          if-no-files-found: ignore

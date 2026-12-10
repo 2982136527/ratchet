@@ -1127,7 +1127,8 @@ JSON：`{"version","commit","built_at","schema_version","supported_schema_versio
 ### 10.1 PR 门禁（`ratchet-gate.yml` 的核心步骤）
 
 > **bootstrap 过渡：** 当前仓库实际 workflow 是 `.github/workflows/ci.yml`、`reviewed-head.yml`、
-> `readme-pair.yml`，required checks 也是这三个名字；本节是 `ratchet init` 的目标生成物契约。
+> `readme-pair.yml`，外加自维护的 `release-gate.yml`、`publish-npm.yml`、`ratchet-tick.yml`；
+> required checks 仍是前三个名字；本节是 `ratchet init` 的目标生成物契约。
 > 为什么不现在改名见 [ADR-0003](decisions/0003-check-names.md)。
 
 ```yaml
