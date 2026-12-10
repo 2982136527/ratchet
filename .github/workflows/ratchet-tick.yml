@@ -51,6 +51,7 @@ jobs:
     timeout-minutes: 20
     env:
       TICK_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN || github.token }}
+      BOT_TOKEN: ${{ secrets.RATCHET_BOT_TOKEN }}
       WINDOW_DAYS: "7"
     steps:
       - name: Checkout
@@ -123,11 +124,28 @@ jobs:
             echo "## Not tried"
           } > "$RUNNER_TEMP/tick/pr-body.md"
 
-          gh pr create \
+          # A GITHUB_TOKEN PR does not trigger CI, so write mode prefers a bot
+          # token. Without one, a repository that forbids Actions from creating
+          # PRs makes `gh pr create` fail with a GraphQL error; that is a
+          # setting, not a bug, so the run keeps the branch and the artifact and
+          # ends with an instruction instead of a stack trace. Any other failure
+          # still exits non-zero.
+          set +e
+          OUT="$(gh pr create \
             --base "${GITHUB_REF_NAME}" \
             --head "$BRANCH" \
             --title "tick: weekly candidates $(date -u +%Y-%m-%d)" \
-            --body-file "$RUNNER_TEMP/tick/pr-body.md"
+            --body-file "$RUNNER_TEMP/tick/pr-body.md" 2>&1)"
+          CODE=$?
+          set -e
+          printf '%s\n' "$OUT"
+          if [ "$CODE" -ne 0 ]; then
+            if printf '%s' "$OUT" | grep -q "not permitted to create or approve pull requests"; then
+              echo "::warning::tick products are on $BRANCH and in the tick-report artifact, but no PR was opened: this repository does not let GITHUB_TOKEN create pull requests. Fix one of: (1) Settings -> Actions -> General -> Workflow permissions -> allow GitHub Actions to create and approve pull requests; (2) add a RATCHET_BOT_TOKEN secret with contents + pull requests: write."
+              exit 0
+            fi
+            exit "$CODE"
+          fi
 
       - name: Upload the tick report
         if: always()
