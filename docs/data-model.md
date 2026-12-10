@@ -332,7 +332,7 @@ promoted:
   at: 2026-10-21T02:00:00Z     # UTC；晋升命令执行时间
   by: alice                    # 执行人 handle
   reviewed_by: bob             # 第二人；≠ created_by、≠ by
-  pr: acme/app#1201            # 可空；空且 >7 天 → warning promoted.no_pr
+  pr: acme/app#1201            # schema 可空（读旧数据）；2026-12-11 起 CLI promote 必填；空且 >7 天 → warning promoted.no_pr
 
 retired:
   reason: sunset               # sunset|merged|superseded|rejected|duplicate
