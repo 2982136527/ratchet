@@ -39,7 +39,7 @@ bun src/cli/index.ts studio serve --port 4173
 | **Entries** | 每条 entry 的 statement、状态、分片、class key、严重度、复核来源和签署人是什么？证据链到哪里？退役日期是什么？有没有守卫覆盖？ |
 | **Candidates** | 哪些还是候选，已有几个不同日期，离晋升还缺什么（`3 dates` 或 S1），最近哪次 tick 看到过它？ |
 | **Ticks** | 最近六次 tick 报告实际扫了哪个窗口，产出多少发现和候选，跳过了什么、为什么，覆盖率多少，连续窗口漂移多少？ |
-| **Audit** | 六个审计指标的值、分子/分母、数据源分别是什么？用哪条命令重算？哪些指标是 gap？ |
+| **Audit** | 七个审计指标的值、分子/分母、数据源分别是什么？用哪条命令重算？哪些指标是 gap？ |
 
 State 区同时渲染 lint findings；红色 finding 不会被藏到审计表后面。
 

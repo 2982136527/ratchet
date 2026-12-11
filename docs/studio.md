@@ -42,7 +42,7 @@ and no writes.
 | **Entries** | For every entry: what is the statement, state, shard, class key, severity, review basis, and who signed it? What evidence links out? What is the sunset date, and does a guard cover it? |
 | **Candidates** | Which entries are still candidates, how many distinct dates do they have, what is missing to promote (`3 dates` or an S1 event), and which tick last saw them? |
 | **Ticks** | What did the last six tick reports actually scan, how many findings and candidates did they produce, what was skipped and why, what coverage did they reach, and how far did consecutive windows drift? |
-| **Audit** | What are the six audit metrics, with numerator/denominator and sources, and what exact command recomputes each one? Which metrics are gaps? |
+| **Audit** | What are the seven audit metrics, with numerator/denominator and sources, and what exact command recomputes each one? Which metrics are gaps? |
 
 The State section also renders lint findings; a red finding is not hidden behind the audit table.
 
