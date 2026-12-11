@@ -94,7 +94,7 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`、`workflow_dispatch` | 验证精确 SHA；dispatch 通过后建 tag，人类直推坏 tag 时删掉它。 |
 | `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`、`pull_request_review`、`issue_comment` | `approval` 要求非作者 APPROVED review 且 review body / PR 评论带当前 head；`self-signed` 接受 PR body 签名并打 warning；`agent-pair` 要求 head + 与作者不同的 `Reviewed-by` 线程号，并打“不是第二个人”的 warning。三种模式都要求负空间三段非空。 |
-| `.github/workflows/ratchet-tick.yml` | `schedule`、`workflow_dispatch` | 配置 bot token 时按计划跑 `ratchet tick run --issues`；没有 token 时只出报告。 |
+| `.github/workflows/ratchet-tick.yml` | `schedule`、`workflow_dispatch` | 配置 bot token 时按计划跑 `ratchet tick run --issues`，并在候选 PR 里重建 Studio；没有 token 时只出报告。 |
 | `.github/pull_request_template.md` | — | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` 三段。 |
 | `ratchet.yaml` | — | 仓库、默认分支、`review.mode`、账本预算、tick 窗口。 |
 | `docs/ledger/` | — | 三个分片（`release`、`verification`、`process`）、index、rules、guards、水位线。 |

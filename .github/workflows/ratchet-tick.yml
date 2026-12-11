@@ -88,6 +88,9 @@ jobs:
           echo "window: $SINCE -> $UNTIL"
           ratchet tick run --since "$SINCE" --until "$UNTIL" --issues --json | tee "$RUNNER_TEMP/tick/report.json"
 
+      - name: Rebuild Studio
+        run: ratchet studio build --out docs/studio
+
       - name: Open the candidate PR
         env:
           GH_TOKEN: ${{ env.TICK_TOKEN }}
@@ -106,7 +109,7 @@ jobs:
           git config user.name "ratchet-tick[bot]"
           git config user.email "ratchet-tick[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          git add docs/ticks docs/ledger
+          git add docs/ticks docs/ledger docs/studio
           git commit -m "tick: weekly candidates $(date -u +%Y-%m-%d)"
           git push origin "$BRANCH"
 
