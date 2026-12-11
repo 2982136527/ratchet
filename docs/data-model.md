@@ -393,6 +393,10 @@ error），升级路径是写明 `review_basis: self` 或用已证明的复核�
 
 ### 5.1 `rules.yaml`
 
+规则 ID 与条目 ID 同一套语法：`R-<shard 首段>-<4 位>`（v0.1 旧形式）或 `R-<shard 首段>-<12 位小写 hex>`，
+可再加可读 slug。`ledger promote` 不给 `--rule-id` 时按 entry id 派生（把前缀 `L-` 换成 `R-`），所以
+内容寻址条目天然得到唯一且合法的规则 ID；guard 槽位同理（`G-` 前缀）。
+
 ```yaml
 schema_version: 1
 updated_at: 2026-12-11T02:00:00Z

@@ -556,7 +556,7 @@ ratchet ledger add (--from <file|-> | --statement S --why W --kind seen|open_sin
 | `--shard` | 必须存在于 `index.yaml`；缺省 `core` |
 | `--owner` | 角色 ID（`role:...`）；缺省取分片 owner |
 | `--id` | 缺省按 `class_key` + 第一条证据生成内容寻址 ID（`L-<shard首段>-<12 位 hex>`，同一事件在任何机器上一致）；也接受旧的 `L-<shard首段>-<4 位>` 与带 slug 的新形式；不接受已存在/已归档 ID |
-| `--rule-id` | 晋升时缺省 `R-<entry 后缀>`（如 `L-runtime-0042` → `R-runtime-0042`） |
+| `--rule-id` | 缺省由 entry id 派生（`L-release-861e989ce6ca` → `R-release-861e989ce6ca`）；接受旧 `R-<shard>-<4 位>`、新 `R-<shard>-<12 位 hex>` 与带 slug 的形式 |
 | `--date` | 仅 `seen`；可重复；每个日期必须等于某条 evidence 的 `observed_at` 日期 |
 | `--since` | 仅 `open_since`；缺省取最早 evidence 日期 |
 | `--by` | 记录 `created_by`（GitHub handle）；缺省顺序：`RATCHET_USER` > `gh api user --jq .login` > `git config user.name`（必须匹配 handle 形态，否则 exit 3） |

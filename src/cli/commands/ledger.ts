@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { ConfigError, loadConfig, type RatchetConfig } from "../../config";
 import { findGitRoot, runGit } from "../../config/git";
 import { resolveGitHubToken } from "../../gate/github";
-import { contentEntryId, entryIdForm, evidenceIdentity } from "../../ledger/ids";
+import { contentEntryId, entryIdForm, evidenceIdentity, promotedId, ruleIdForm } from "../../ledger/ids";
 import {
   analyzeLedger,
   derivedSunsetAt,
@@ -1161,13 +1161,13 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     }
   }
 
-  const ruleId = command.ruleId ?? `R-${entry.id.replace(/^L-/, "")}`;
-  if (!/^R-[a-z][a-z0-9-]*-[0-9]{4}$/.test(ruleId)) {
+  const ruleId = command.ruleId ?? promotedId(entry.id, "R");
+  if (ruleIdForm(ruleId) === null) {
     return failureResult(commandName, 3, [
       ledgerFailure("id.invalid", `invalid rule id: ${ruleId}`, {
         path: `${context.ledgerDir}/rules.yaml`,
         where: "--rule-id",
-        what: "Use R-<shard first segment>-<4 digits>, for example R-runtime-0042.",
+        what: "Omit --rule-id to derive R-<shard>-<12 hex> from the entry id, or pass R-<shard>-<4 digits> (legacy) or R-<shard>-<12 hex>[-slug].",
         how: "ratchet ledger lint",
       }),
     ]);
@@ -1302,7 +1302,7 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
   }
 
   const waiverText = rule.guard_waiver === null ? "manual_check recorded" : `guard waiver until ${rule.guard_waiver.expires_at} (register the guard before it expires)`;
-  const reservedGuard = `G-${rule.id.replace(/^R-/, "")}`;
+  const reservedGuard = promotedId(rule.id.replace(/^R-/, "L-"), "G");
   const human = [
     `${command.dryRun ? "would promote" : "promoted"} ${entry.id} → ${rule.id}  [${entry.severity}] active`,
     `  scope: ${rule.scope.join(", ")}`,

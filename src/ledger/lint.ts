@@ -10,7 +10,7 @@ import type {
   WatermarksDoc,
 } from "./model";
 import { RETIRE_REASONS, SEVERITIES } from "./model";
-import { entryIdForm, isLegacyEntryId, shardPrefix } from "./ids";
+import { entryIdForm, guardIdForm, isLegacyEntryId, ruleIdForm, shardPrefix } from "./ids";
 import {
   parseArchive,
   parseBreakGlass,
@@ -342,7 +342,7 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
     if (entry.promoted === null) {
       push("promotion.incomplete", `${id}: promoted state has no promoted block`);
     } else {
-      if (!/^R-[a-z][a-z0-9-]*-[0-9]{4}$/.test(entry.promoted.rule_id)) {
+      if (ruleIdForm(entry.promoted.rule_id) === null) {
         push("promotion.incomplete", `${id}: promoted.rule_id ${entry.promoted.rule_id} is malformed`);
       }
       if (!isTimestamp(entry.promoted.at)) push("promotion.incomplete", `${id}: promoted.at is not a timestamp`);
@@ -469,7 +469,7 @@ export function validateRule(rule: Rule, ctx: ValidateContext): Violation[] {
   const push = (code: string, message: string, extra: { severity?: "error" | "warning" } = {}): void => {
     out.push(violation(code, message, { path, entryId: rule.id, ...extra }));
   };
-  if (!/^R-[a-z][a-z0-9-]*-[0-9]{4}$/.test(rule.id)) push("id.invalid", `invalid rule id: ${rule.id}`);
+  if (ruleIdForm(rule.id) === null) push("id.invalid", `invalid rule id: ${rule.id}`);
   if (rule.statement.length === 0) push("schema.invalid", `${rule.id}: statement is empty`);
   if (rule.statement.length > 200) push("schema.invalid", `${rule.id}: statement is ${rule.statement.length} chars (max 200)`);
   if (rule.scope.length === 0) {
@@ -592,7 +592,7 @@ function validateGuard(guard: Guard, ctx: ValidateContext): Violation[] {
   const push = (code: string, message: string, extra: { severity?: "error" | "warning" } = {}): void => {
     out.push(violation(code, message, { path, entryId: guard.id, ...extra }));
   };
-  if (!/^G-[a-z][a-z0-9-]*-[0-9]{4}$/.test(guard.id)) push("id.invalid", `invalid guard id: ${guard.id}`);
+  if (guardIdForm(guard.id) === null) push("id.invalid", `invalid guard id: ${guard.id}`);
   if (guard.rule_ids.length === 0) push("rule.orphan_guard", `${guard.id}: rule_ids is empty`);
   for (const ruleId of guard.rule_ids) {
     const rule = ctx.rules.find((candidate) => candidate.id === ruleId);
