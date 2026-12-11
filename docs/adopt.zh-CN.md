@@ -1,6 +1,6 @@
 # 在现有仓库里接入 Ratchet
 
-> 针对 `ratchet 0.1.3`（tag `v0.1.3`）编写。
+> 针对 `ratchet 0.1.4`（tag `v0.1.4`）编写。
 > 范围：一个已经在用 GitHub Actions 的 GitHub 仓库；私有仓库配合 token 可用。
 > 时间：两条命令大约 5 分钟。每一步都可以停下，没有任何破坏性操作。
 
@@ -40,7 +40,7 @@ ratchet version
 预期输出：
 
 ```text
-0.1.3
+0.1.4
 ```
 
 Windows：
@@ -63,7 +63,7 @@ ratchet version
 ```bash
 git clone https://github.com/2982136527/ratchet.git "$HOME/src/ratchet"
 cd "$HOME/src/ratchet"
-git checkout 4e05d6120497fb5db4e429de184634289c591e19
+git checkout 0c6a3674d43d144bc2ae81d1c749f878d3540318
 bun install
 bun run build
 export PATH="$HOME/src/ratchet/dist:$PATH"
@@ -99,7 +99,7 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 | `ratchet.yaml` | — | 仓库、默认分支、账本预算、tick 窗口。 |
 | `docs/ledger/` | — | 三个分片（`release`、`verification`、`process`）、index、rules、guards、水位线。 |
 
-预期输出（0.1.3 的文件清单是稳定的）：
+预期输出（0.1.4 的文件清单是稳定的）：
 
 ```text
 Ratchet init · you/repo · github
@@ -167,7 +167,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.1.3
+Ratchet doctor · you/repo · ratchet 0.1.4
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
