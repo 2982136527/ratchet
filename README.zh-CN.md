@@ -41,7 +41,7 @@ ratchet ledger list --shard release --json
 
 ### Tick：按钟点评审已经合并的工作
 
-定时评审从水位线开始，读窗口内所有已合并的改动，写出候选教训和 `docs/ticks/<tick_id>.md`。四个确定性扫描器（revert、同一问题反复修、main 变红、发布后修复）不调用任何模型。每个源有自己的 `(at, id)` 水位线；同一窗口重跑字节级一致；源读不到时 fail closed，不假装窗口是空的。tick 可以补证据、提规则建议；不能晋升规则、不能改 workflow、不能合并自己的产物。时钟在 CI 里，不需要谁记得去跑。
+定时评审从水位线开始，读窗口内所有已合并的改动，写出候选教训和 `docs/ticks/<tick_id>.md`。四个确定性扫描器（revert、同一问题反复修、main 变红、发布后修复）不调用任何模型。每个源有自己的 `(at, id)` 水位线；同一窗口重跑字节级一致；源读不到时 fail closed，不假装窗口是空的。报告里的 `window` 行和 `tick_id` 是真正扫描的区间——每个源都会从水位线再往前退 `overlap_hours`——所以回填时 `--since` 只是事件下界，不是扫描起点。tick 可以补证据、提规则建议；不能晋升规则、不能改 workflow、不能合并自己的产物。时钟在 CI 里，不需要谁记得去跑。
 
 ```bash
 ratchet tick run --since 2026-12-01T00:00:00Z

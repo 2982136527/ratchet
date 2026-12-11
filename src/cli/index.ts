@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { parseArgs, UsageError } from "./args";
-import { HELP } from "./help";
+import { helpFor } from "./help";
 import { VERSION } from "../version";
 import { ConfigError } from "../config";
 import { runInit } from "./commands/init";
@@ -51,7 +51,7 @@ async function main(): Promise<number> {
 
   switch (command.kind) {
     case "help":
-      console.log(HELP);
+      console.log(helpFor(command.topic));
       return 0;
     case "version":
       console.log(VERSION);

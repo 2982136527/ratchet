@@ -1,11 +1,13 @@
 import { VERSION } from "../version";
 
-export const HELP = `ratchet ${VERSION} — process-native guardrails for agent-written code
+export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit";
 
-USAGE
-  ratchet [global options] <command> [options]
+const HEADER = `ratchet ${VERSION} — process-native guardrails for agent-written code`;
 
-COMMANDS
+const USAGE = `USAGE
+  ratchet [global options] <command> [options]`;
+
+const COMMANDS = `COMMANDS
   init                 Create ratchet.yaml and the ledger skeleton (--github adds CI)
   doctor               Diagnose git, token, workflows, template, ledger, required checks
   gate verify          Check whether an exact SHA is release-green
@@ -17,18 +19,18 @@ COMMANDS
   tick run             Scan merged work by watermark; write candidates, never promote
   audit                Recompute release, red-on-main, tick, ledger, and guard metrics
   version              Print the version
-  help                 Show this help
+  help                 Show this help`;
 
-GLOBAL OPTIONS
+const GLOBAL_OPTIONS = `GLOBAL OPTIONS
   --config <path>      Config file (default: ./ratchet.yaml; env: RATCHET_CONFIG)
   --repo <owner/name>  Override the repository in config
   --json               Print exactly one JSON document on stdout
   --quiet              Only print errors
   --no-color           Disable color (color is not used in this bootstrap)
   -h, --help           Show help
-  -V, --version        Print the version
+  -V, --version        Print the version`;
 
-INIT OPTIONS
+const INIT_OPTIONS = `INIT OPTIONS
   --dir <path>         Repository to initialize (default: .)
   --ledger-dir <path>  Ledger root (default: docs/ledger)
   --shards <a,b,c>     Initial shard names (default: core; --github: release,verification,process)
@@ -36,15 +38,15 @@ INIT OPTIONS
   --github             Also write the gate/reviewed-head/tick workflows and the PR template
   --force              Overwrite generated workflows or the PR template when they differ
   --preset minimal|standard  Accepted for compatibility; only --github generates workflows
-  --dry-run            Print the plan without writing
+  --dry-run            Print the plan without writing`;
 
-DOCTOR OPTIONS
+const DOCTOR_OPTIONS = `DOCTOR OPTIONS
   --offline            Local checks only; no token probe and no GitHub API calls
   --online             Force API checks (default when a token is available)
   --strict             Treat warnings as failures (exit 4)
-  --json               JSON envelope with data.checks[]
+  --json               JSON envelope with data.checks[]`;
 
-GATE VERIFY OPTIONS
+const GATE_OPTIONS = `GATE VERIFY OPTIONS
   --sha <40 hex>       Required. Full commit SHA; short SHAs exit 2.
   --workflow <name>    Required workflow name; repeatable (default: gate.required_workflows)
   --event <event>      push (default), pull_request, or merge_group
@@ -52,9 +54,9 @@ GATE VERIFY OPTIONS
   --branch <name>      Branch to match for event=push (default: default_branch)
   --tag <tag>          Also check tag format and whether the tag already exists
   --require-ancestor / --no-require-ancestor
-  --json               JSON envelope (also available globally)
+  --json               JSON envelope (also available globally)`;
 
-LEDGER OPTIONS
+const LEDGER_OPTIONS = `LEDGER OPTIONS
   lint:    --path <dir>  --strict  --online (not wired in v0.1; exits 5)
   add:     --from <file|-> | --statement --why --kind seen|open_since --class-key
            --evidence <spec> --observed-at <ISO8601>  --severity S1|S2|S3
@@ -69,9 +71,9 @@ LEDGER OPTIONS
            [--replaced-by R-...] [--reviewed-by <backup-handle>] [--note <text>]
            [--date YYYY-MM-DD] --by <handle>
   list:    --shard --state --kind --owner --class-key --sha --ref
-           --since --until --sort severity|age|last-evidence --limit --short
+           --since --until --sort severity|age|last-evidence --limit --short`;
 
-TICK RUN OPTIONS
+const TICK_OPTIONS = `TICK RUN OPTIONS
   --since <ISO8601|T-id|sha>  Backfill start; omit to resume from the watermark
   --until <ISO8601>    Window upper bound (default: now - lag)
   --source <name>      commits|prs|issues|releases|checks; repeatable
@@ -80,24 +82,85 @@ TICK RUN OPTIONS
   --strict             Partial source failure or low coverage exits 4
   --max-api-calls <n>  Budget for this run (default: tick.max_api_calls)
   --allow-dirty        Allow an uncommitted ledger (deliberate rerun)
-  --json               Full tick report as one JSON document
+  --json               Full tick report as one JSON document`;
 
-AUDIT OPTIONS
+const AUDIT_OPTIONS = `AUDIT OPTIONS
   --period <YYYY-Qn>   Quarter (default: current quarter to today)
   --since/--until      Custom window; must be paired
   --offline            File metrics only; API metrics are unknown, not 0
   --strict             Any warn/unknown metric or expired break-glass exits 4
   --out <path.md|json> Write the report
   --releases <n>       Recent releases to check (default: 10)
-  --json               JSON envelope
+  --json               JSON envelope`;
 
-EXIT CODES
+const EXIT_CODES = `EXIT CODES
   0  OK            1  INTERNAL       2  USAGE        3  DATA
-  4  POLICY        5  EXTERNAL       6  CONFLICT
+  4  POLICY        5  EXTERNAL       6  CONFLICT`;
 
-gate verify reads GitHub Actions evidence with RATCHET_GITHUB_TOKEN, GH_TOKEN, or
+const GATE_NOTE = `gate verify reads GitHub Actions evidence with RATCHET_GITHUB_TOKEN, GH_TOKEN, or
 GITHUB_TOKEN; when none is set it falls back to "gh auth token" (RATCHET_NO_KEYRING=1
 disables that fallback, for CI). Missing or ambiguous evidence exits 5: that is
-deliberate fail-closed behavior, not a pass.
+deliberate fail-closed behavior, not a pass.`;
 
-Docs: README.md · docs/prd-v0.1.md · docs/cli.md · docs/data-model.md`;
+const DOCS = "Docs: README.md · docs/prd-v0.1.md · docs/cli.md · docs/data-model.md";
+
+export const HELP = [
+  HEADER,
+  USAGE,
+  COMMANDS,
+  GLOBAL_OPTIONS,
+  INIT_OPTIONS,
+  DOCTOR_OPTIONS,
+  GATE_OPTIONS,
+  LEDGER_OPTIONS,
+  TICK_OPTIONS,
+  AUDIT_OPTIONS,
+  EXIT_CODES,
+  GATE_NOTE,
+  DOCS,
+].join("\n\n");
+
+interface TopicHelp {
+  summary: string;
+  usage: string;
+  options: string;
+}
+
+const TOPICS: Record<HelpTopic, TopicHelp> = {
+  init: {
+    summary: "Create ratchet.yaml and the ledger skeleton (--github adds CI)",
+    usage: "ratchet init [options]",
+    options: INIT_OPTIONS,
+  },
+  doctor: {
+    summary: "Diagnose git, token, workflows, template, ledger, required checks",
+    usage: "ratchet doctor [options]",
+    options: DOCTOR_OPTIONS,
+  },
+  "gate verify": {
+    summary: "Check whether an exact SHA is release-green",
+    usage: "ratchet gate verify [options]",
+    options: GATE_OPTIONS,
+  },
+  ledger: {
+    summary: "Validate, add, promote, retire, or list ledger entries",
+    usage: "ratchet ledger <lint|add|promote|retire|list> [options]",
+    options: LEDGER_OPTIONS,
+  },
+  "tick run": {
+    summary: "Scan merged work by watermark; write candidates, never promote",
+    usage: "ratchet tick run [options]",
+    options: TICK_OPTIONS,
+  },
+  audit: {
+    summary: "Recompute release, red-on-main, tick, ledger, and guard metrics",
+    usage: "ratchet audit [options]",
+    options: AUDIT_OPTIONS,
+  },
+};
+
+export function helpFor(topic: HelpTopic | null): string {
+  if (topic === null) return HELP;
+  const entry = TOPICS[topic];
+  return [`ratchet ${topic} — ${entry.summary}`, `USAGE\n  ${entry.usage}`, GLOBAL_OPTIONS, entry.options, EXIT_CODES].join("\n\n");
+}

@@ -1,4 +1,5 @@
 import type { GlobalOptions } from "./types";
+import type { HelpTopic } from "./help";
 
 export class UsageError extends Error {
   constructor(
@@ -12,7 +13,7 @@ export class UsageError extends Error {
 export type GateEvent = "push" | "pull_request" | "merge_group";
 
 export type Command =
-  | { kind: "help" }
+  | { kind: "help"; topic: HelpTopic | null }
   | { kind: "version" }
   | {
       kind: "init";
@@ -138,6 +139,15 @@ export interface ParsedArgs {
   command: Command;
 }
 
+const HELP_COMMAND_TOPICS: Record<string, HelpTopic> = {
+  init: "init",
+  doctor: "doctor",
+  gate: "gate verify",
+  ledger: "ledger",
+  tick: "tick run",
+  audit: "audit",
+};
+
 export function parseArgs(argv: string[]): ParsedArgs {
   const global: GlobalOptions = {
     json: false,
@@ -181,9 +191,12 @@ export function parseArgs(argv: string[]): ParsedArgs {
   }
 
   const first = rest[0];
-  if (first === undefined) return { global, command: { kind: "help" } };
-  if (first === "--help" || first === "-h" || first === "help") {
-    return { global, command: { kind: "help" } };
+  if (first === undefined) return { global, command: { kind: "help", topic: null } };
+  if (first === "--help" || first === "-h") {
+    return { global, command: { kind: "help", topic: null } };
+  }
+  if (first === "help") {
+    return { global, command: { kind: "help", topic: HELP_COMMAND_TOPICS[rest[1] ?? ""] ?? null } };
   }
   if (first === "--version" || first === "-V" || first === "version") {
     return { global, command: { kind: "version" } };
@@ -223,7 +236,7 @@ function parseInit(argv: string[]): Command {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "init" };
     if (arg === "--dry-run") {
       dryRun = true;
       continue;
@@ -302,7 +315,7 @@ function parseDoctor(argv: string[]): Command {
   let offline = false;
   let strict = false;
   for (const arg of argv) {
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "doctor" };
     if (arg === "--offline") {
       offline = true;
       continue;
@@ -322,7 +335,7 @@ function parseDoctor(argv: string[]): Command {
 
 function parseGate(argv: string[]): Command {
   const subcommand = argv[0];
-  if (subcommand === "--help" || subcommand === "-h") return { kind: "help" };
+  if (subcommand === "--help" || subcommand === "-h") return { kind: "help", topic: "gate verify" };
   if (subcommand !== "verify") {
     throw new UsageError(
       subcommand === undefined
@@ -342,7 +355,7 @@ function parseGate(argv: string[]): Command {
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "gate verify" };
     if (arg === "--require-ancestor") {
       requireAncestor = true;
       continue;
@@ -404,7 +417,7 @@ function parseGate(argv: string[]): Command {
 
 function parseLedger(argv: string[]): Command {
   const subcommand = argv[0];
-  if (subcommand === "--help" || subcommand === "-h") return { kind: "help" };
+  if (subcommand === "--help" || subcommand === "-h") return { kind: "help", topic: "ledger" };
   if (subcommand === undefined) {
     throw new UsageError("ledger requires a subcommand: lint, add, promote, retire, or list");
   }
@@ -424,7 +437,7 @@ function parseLedgerLint(argv: string[]): Command {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "ledger" };
     if (arg === "--strict") {
       strict = true;
       continue;
@@ -465,7 +478,7 @@ function parseLedgerAdd(argv: string[]): Command {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "ledger" };
     if (arg === "--allow-dirty") {
       allowDirty = true;
       continue;
@@ -612,7 +625,7 @@ function parseLedgerPromote(argv: string[]): Command {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "ledger" };
     if (arg === "--online") {
       online = true;
       continue;
@@ -749,7 +762,7 @@ function parseLedgerRetire(argv: string[]): Command {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "ledger" };
     if (arg === "--allow-dirty") {
       allowDirty = true;
       continue;
@@ -828,7 +841,7 @@ function parseLedgerList(argv: string[]): Command {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "ledger" };
     if (arg === "--short") {
       short = true;
       continue;
@@ -934,7 +947,7 @@ function readValue(
 
 function parseTick(argv: string[]): Command {
   const subcommand = argv[0];
-  if (subcommand === "--help" || subcommand === "-h") return { kind: "help" };
+  if (subcommand === "--help" || subcommand === "-h") return { kind: "help", topic: "tick run" };
   if (subcommand !== "run") {
     throw new UsageError(subcommand === undefined ? "tick requires a subcommand: run" : `unknown tick subcommand: ${subcommand}`);
   }
@@ -950,7 +963,7 @@ function parseTick(argv: string[]): Command {
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "tick run" };
     if (arg === "--dry-run") {
       dryRun = true;
       continue;
@@ -1019,7 +1032,7 @@ function parseAudit(argv: string[]): Command {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "audit" };
     if (arg === "--offline") {
       offline = true;
       continue;

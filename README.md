@@ -60,8 +60,10 @@ A scheduled review that reads everything merged since a watermark and writes can
 `docs/ticks/<tick_id>.md`. Four deterministic scanners (revert, repeat fix, red on main, fix release)
 run with zero model calls. Each source has its own `(at, id)` watermark, rerunning the same window is
 byte-identical, and an unreadable source fails closed instead of pretending the window was empty. The
-tick can add evidence and propose rules; it cannot promote rules, edit workflows, or merge its own
-work. The clock lives in CI, so nobody has to remember to run it.
+`window` line and `tick_id` in the report name the interval actually scanned — each source starts its
+`overlap_hours` before the watermark — so a backfill's `--since` is an event lower bound, not the
+scan's first instant. The tick can add evidence and propose rules; it cannot promote rules, edit
+workflows, or merge its own work. The clock lives in CI, so nobody has to remember to run it.
 
 ```bash
 ratchet tick run --since 2026-12-01T00:00:00Z
