@@ -11,6 +11,7 @@ import { runTickCommand } from "./commands/tick";
 import { runAuditCommand } from "./commands/audit";
 import { runStudioCommand } from "./commands/studio";
 import { runCodeCommand } from "./commands/code";
+import { runMerge, runReviewSign } from "./commands/review";
 import { error, printResult, result } from "./output";
 import type { CommandResult, GlobalOptions } from "./types";
 
@@ -102,6 +103,16 @@ async function main(): Promise<number> {
     }
     case "code":
       return runCodeCommand(command, global);
+    case "review-sign": {
+      const value = await runReviewSign(command, global);
+      printResult(value, global);
+      return value.exitCode;
+    }
+    case "merge": {
+      const value = await runMerge(command, global);
+      printResult(value, global);
+      return value.exitCode;
+    }
   }
 }
 

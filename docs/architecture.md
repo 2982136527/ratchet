@@ -70,8 +70,9 @@ flowchart LR
 - `ledger.dir` 默认 `docs/ledger`；账本根不再使用 `docs/lessons`。
 - `gate.required_workflows` 是 workflow 的 `name`，不是文件名。
 - `review.mode` 决定 reviewed-head 的可证明性：`approval`（init 默认）要求非作者 APPROVED
-  review + 当前 head 签名；`self-signed` 只校验 body 签名并打 warning；旧配置缺省
-  `self-signed`（ADR-0004）。
+  review + 当前 head 签名；`self-signed` 只校验 body 签名并打 warning；`agent-pair` 要求
+  head 匹配、`Reviewed-by` 是与作者不同的线程号，并打“不是第二个人”的 warning；旧配置缺省
+  `self-signed`（ADR-0004、ADR-0007）。
 
 ## 4. Gate 的判定与接缝
 

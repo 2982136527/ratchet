@@ -601,6 +601,22 @@ async function checkReviewWriters(
   if (writers.length > 1) {
     return ok("review.writers", `${plural(writers.length, "collaborator")} with write access · review.mode ${config.review.mode}`);
   }
+  if (config.review.mode === "agent-pair") {
+    return {
+      id: "review.writers",
+      status: "warn",
+      detail: `${plural(writers.length, "collaborator")} with write access · review.mode agent-pair uses a second agent thread, not a second human`,
+      issue: error(
+        "doctor.agent_pair",
+        "agent-pair proves a different thread reviewed the head; it does not prove a second person did",
+        "The Reviewed-by line lives in the PR body, which the author can edit. A second thread is a real second review only while its code differs and the audit trail is kept in the ledger.",
+        "ratchet.yaml review.mode and the pull request's Reviewed-by line",
+        "Keep review.mode: agent-pair only if a second agent thread actually reviews; otherwise use self-signed and say so. Add a human collaborator and switch to approval for human independence.",
+        "ratchet doctor",
+      ),
+      exitHint: null,
+    };
+  }
   return {
     id: "review.writers",
     status: "warn",

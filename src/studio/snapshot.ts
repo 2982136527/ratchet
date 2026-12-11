@@ -119,7 +119,7 @@ export interface StudioSnapshot {
   repo: string;
   generated_by: string;
   config: {
-    review_mode: "approval" | "self-signed";
+    review_mode: "approval" | "self-signed" | "agent-pair";
     default_branch: string;
     ledger_dir: string;
     budget: Record<string, number>;

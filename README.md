@@ -97,6 +97,16 @@ The release gate accepts a full 40-character SHA, never a branch name or a short
 ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 ```
 
+### Agent-pair review
+
+In `ratchet.yaml`, `review.mode: agent-pair` allows another agent thread to review the exact head. The PR body must include an `Agent: ... thread CODE` line.
+
+The reviewing thread runs `ratchet review sign --pr <n> --head <sha> --by <thread> --ran "<commands>"`, which writes `Reviewed-head`, `Reviewed-by`, and `## Ran`.
+
+`ratchet merge <pr>` squash-merges only when the PR is open with the default branch as base, all checks on the current head are green, `Reviewed-head` equals the current head, `Reviewed-by` is a thread code not equal to the author thread, and `## Ran` is non-empty.
+
+It proves a second thread participated, not a second human; Studio displays this review as amber.
+
 ### Ledger
 
 The ledger keeps lessons in YAML files right next to your code, so changes show up in pull request diffs. Each entry carries evidence, an owner, a review date, and a check.
@@ -262,7 +272,8 @@ Ratchet does not replace CI, code review, or an issue tracker. It connects them 
 - **v0.1.0 (released).** Includes `init` and GitHub-backed `gate verify` (exact-SHA push evidence, ancestry, tag/release absence). It also ships the YAML ledger schema, `ci`, `reviewed-head`, `release-gate`, and branch and tag rulesets. Releases include five platform binaries plus `SHA256SUMS`, `scripts/install.sh`, `scripts/install.ps1`, and the CLI surface (`gate`, `ledger`, deterministic `tick run` S1-S4, `audit`).
 - **v0.2.0 — Crew mode (released).** Several writers share one ledger and one gate set, with content-addressed entry ids and post-merge budget enforcement. It adds the `docs/ledger/agents.yaml` registry, `author_agent` on agent-written entries, and `ledger verify` for evidence and attestation. Git is the only shared state; there is no scheduler or lease.
 - **v0.3.0 — Studio (released).** Builds one offline HTML page with `ratchet studio build` and previews it locally with `ratchet studio serve`. It shows ledger state, entries, candidates, ticks, and audit numbers using the same functions as `ledger lint` and `audit --offline`.
-- **v0.4 — Code kernel (in progress, not released).** Interactive and `--print` sessions for OpenAI-compatible and Anthropic endpoints, plus a scripted `fake` provider for CI: eight tools including `note`, per-tool permissions, session save and resume under `.ratchet/local/sessions/`, deterministic compaction, a 2 KB process brief, and gated release commands. The command and its configuration are in [docs/code.md](docs/code.md).
+- **v0.4.0 — Code kernel (released).** Interactive and `--print` sessions for OpenAI-compatible and Anthropic endpoints plus a fake provider, eight tools including `note`, per-tool permissions, session save/resume, deterministic compaction, a 2 KB process brief, and gated release commands. The npm package `@ratchet-dev/cli` `0.4.0` is published. The command and its configuration are in [docs/code.md](docs/code.md).
+- **Agent-pair review (in progress, not released).** `review.mode: agent-pair`, `ratchet review sign`, and `ratchet merge <pr>`, proving that a second agent thread reviewed the head, not a second human.
 - **1.0 — later.** Multi-repo ledgers, app-based tag creation, and an audit dashboard rebuilt from git.
 
 ## Contributing

@@ -55,7 +55,7 @@ export interface LedgerSettings {
   repo: string;
   budget: LedgerBudgetSettings;
   sunset_days: number;
-  review: { mode: "approval" | "self-signed" };
+  review: { mode: "approval" | "self-signed" | "agent-pair" };
   promotion: {
     min_distinct_dates: number;
     allow_s1_single_event: boolean;

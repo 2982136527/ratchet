@@ -74,12 +74,16 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
   里自签不满足，失败消息直接说“你在给自己的 PR 签字”。
 - `self-signed`：读取 PR body 最后一个 `Reviewed-head: <40hex>`，必须等于当前 `head.sha`；
   同时打印 `::warning::`，说明它不能证明人类独立性。用于只有一个写权限账号的仓库。
-- 两种模式都要求 `## Ran`、`## Broke manually`、`## Not tried` 三段非空；空段直接红。
+- `agent-pair`：要求 body 的 `Reviewed-head` 等于当前 head，`Reviewed-by` 是线程号，且与 body
+  中 `Agent:` / `Thread:` 行的作者线程不同；同时打印 warning，说明它证明的是第二个 agent 线程，
+  不是第二个人。签名字段由 `ratchet review sign` 写入，`ratchet merge` 再复核一遍。
+- 三种模式都要求 `## Ran`、`## Broke manually`、`## Not tried` 三段非空；空段直接红。
 - 它只证明“审过的树 = 要合的树”（`approval` 还证明 review 不是作者本人），不证明审得好；
   不要把它宣传成 review 的替代品。
 
-本仓库自己的 `reviewed-head.yml` 配置为 `self-signed` 并打印 warning：当前只有一个维护账号，
-这是真实状态。`doctor` 会数有写权限的协作者，只有 1 个时提示这一点并给出切换位置。
+本仓库自己的 `reviewed-head.yml` 配置为 `agent-pair`：当前只有一个维护账号，但有并行的 agent
+线程；这是“第二个线程复核”，不是“第二个人复核”。`doctor` 会数有写权限的协作者，只有 1 个时
+仍然给出 warning，并说明 agent-pair 的边界。
 
 ## 5. `release-gate`
 

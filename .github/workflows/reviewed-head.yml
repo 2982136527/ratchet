@@ -3,7 +3,9 @@ name: reviewed-head
 # review.mode approval: an APPROVED review from a different GitHub account,
 # whose body (or a PR comment by that reviewer) carries the current
 # Reviewed-head. review.mode self-signed: the PR body signature plus a warning,
-# for repositories with only one writer.
+# for repositories with only one writer. review.mode agent-pair: the body must
+# name the reviewed head and a different thread code, and ## Ran must be filled;
+# this proves a second agent thread reviewed, not a second human.
 
 on:
   pull_request:
@@ -71,6 +73,35 @@ jobs:
             printf '%s\n' "$BODY" | sed -nE 's/^Reviewed-head:[[:space:]]*([0-9a-f]{40}).*/\1/p' | tail -n 1
           }
 
+          agent_pair() {
+            local reviewed reviewer author_thread
+            reviewed="$(body_signature)"
+            if [ -z "$reviewed" ]; then
+              echo "::error::PR body must contain 'Reviewed-head: <40-char sha>' after the current head has been reviewed."
+              exit 1
+            fi
+            if [ "$reviewed" != "$HEAD" ]; then
+              echo "::error::Reviewed-head ($reviewed) does not match current head ($HEAD). A push voids the review; run 'ratchet review sign --pr $PR --head $HEAD --by <thread> --ran <commands>' again."
+              exit 1
+            fi
+            reviewer="$(printf '%s\n' "$BODY" | sed -nE 's/^Reviewed-by:[[:space:]]*([A-Z][A-Z0-9]*-[0-9]{1,6}).*/\1/p' | tail -n 1)"
+            if [ -z "$reviewer" ]; then
+              echo "::error::PR body must contain 'Reviewed-by: <thread-code>' from the reviewing thread (agent-pair mode)."
+              exit 1
+            fi
+            author_thread="$(printf '%s\n' "$BODY" | awk '/^(Agent|Thread):/ { if (match($0, /[A-Z][A-Z0-9]*-[0-9]{1,6}/)) { print substr($0, RSTART, RLENGTH); exit } }')"
+            if [ -z "$author_thread" ]; then
+              echo "::error::PR body has no 'Agent: ... thread <CODE>' line naming the author thread; the reviewer cannot be proven different."
+              exit 1
+            fi
+            if [ "$reviewer" = "$author_thread" ]; then
+              echo "::error::Reviewed-by ($reviewer) is the author's own thread; agent-pair requires a different thread."
+              exit 1
+            fi
+            echo "::warning title=review.mode agent-pair::Reviewed-by $reviewer is a different agent thread, not a second person. This proves a second review happened, not human independence."
+            echo "Reviewed-head $HEAD signed by $reviewer (author thread $author_thread)."
+          }
+
           self_signed() {
             local reviewed
             reviewed="$(body_signature)"
@@ -120,6 +151,9 @@ jobs:
               ;;
             self-signed)
               self_signed
+              ;;
+            agent-pair)
+              agent_pair
               ;;
             *)
               echo "::warning title=review.mode::Unknown review.mode '$MODE' in ratchet.yaml; treating it as self-signed."

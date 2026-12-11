@@ -24,7 +24,7 @@ function runBlock(path: string): string {
 }
 
 function fixture(options: {
-  mode: "approval" | "self-signed";
+  mode: "approval" | "self-signed" | "agent-pair";
   body: string;
   reviews?: unknown[];
   comments?: unknown[];
@@ -114,6 +114,10 @@ function body(signature: string | null): string {
   return `## Goal\n\nDo the thing.\n\n## Ran\n\nbun test\n\n## Broke manually\n\nnothing\n\n## Not tried\n\nnone\n\n## Reviewed-head:\n\n${signature ?? ""}\n`;
 }
 
+function pairBody(options: { by?: string; agent?: string; head?: string } = {}): string {
+  return `## Goal\n\nDo the thing.\n\n## Ran\n\nbun test\n\n## Broke manually\n\nnone\n\n## Not tried\n\nnone\n\n${options.agent ?? "Agent: capy / deepseek / thread MAGP-22"}\n\nReviewed-head: ${options.head ?? HEAD}\nReviewed-by: ${options.by ?? "SCO-9"}\n`;
+}
+
 test("the repository workflow runs the same check as the adopt template", () => {
   expect(runBlock(repoWorkflow)).toBe(runBlock(template));
 });
@@ -173,4 +177,35 @@ test("both modes still require the negative-space sections", () => {
   const { result, output } = fixture({ mode: "self-signed", body: missing });
   expect(result.exitCode).toBe(1);
   expect(output).toContain("section '## Ran' is empty");
+});
+
+test("agent-pair mode accepts a different thread and warns it is not a second human", () => {
+  const { result, output } = fixture({ mode: "agent-pair", body: pairBody() });
+  expect(result.exitCode).toBe(0);
+  expect(output).toContain("::warning title=review.mode agent-pair");
+  expect(output).toContain("not a second person");
+  expect(output).toContain("author thread MAGP-22");
+});
+
+test("agent-pair mode rejects the author's own thread", () => {
+  const { result, output } = fixture({ mode: "agent-pair", body: pairBody({ by: "MAGP-22" }) });
+  expect(result.exitCode).toBe(1);
+  expect(output).toContain("author's own thread");
+});
+
+test("agent-pair mode rejects a missing Reviewed-by or Agent line", () => {
+  const noReviewer = pairBody().replace("Reviewed-by: SCO-9", "Reviewed-by:");
+  const missingReviewer = fixture({ mode: "agent-pair", body: noReviewer });
+  expect(missingReviewer.result.exitCode).toBe(1);
+  expect(missingReviewer.output).toContain("must contain 'Reviewed-by:");
+
+  const noAuthor = fixture({ mode: "agent-pair", body: pairBody({ agent: "Agent: capy / deepseek" }) });
+  expect(noAuthor.result.exitCode).toBe(1);
+  expect(noAuthor.output).toContain("no 'Agent: ... thread");
+});
+
+test("agent-pair mode rejects a stale head", () => {
+  const { result, output } = fixture({ mode: "agent-pair", body: pairBody({ head: "b".repeat(40) }) });
+  expect(result.exitCode).toBe(1);
+  expect(output).toContain("does not match current head");
 });

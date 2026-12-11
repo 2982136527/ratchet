@@ -36,9 +36,13 @@ $
 
 ## Agent
 
-<!-- agent 写的：工具/模型/线程 id；人写的：human（R13）。 -->
+<!-- agent 写的：工具/模型/线程 id；人写的：human（R13）。agent-pair 需要下面这行可解析的 Agent 行。 -->
+Agent: 
 
 ## Reviewed-head
 
 <!-- 必填：评审者在最后一次 push 之后填写完整 SHA；push 后不更新会红（R6）。 -->
 Reviewed-head: 
+
+<!-- agent-pair 模式必填：复核线程的 code（与 Agent 行的作者线程不同）。 -->
+Reviewed-by:

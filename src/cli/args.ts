@@ -160,6 +160,20 @@ export type Command =
       resume: string | null;
       last: boolean;
       noColor: boolean;
+    }
+  | {
+      kind: "review-sign";
+      pr: number;
+      head: string;
+      by: string;
+      ran: string;
+      broke: string | null;
+      notTried: string | null;
+    }
+  | {
+      kind: "merge";
+      pr: number;
+      dryRun: boolean;
     };
 
 export interface ParsedArgs {
@@ -176,6 +190,8 @@ const HELP_COMMAND_TOPICS: Record<string, HelpTopic> = {
   audit: "audit",
   studio: "studio",
   code: "code",
+  review: "review sign",
+  merge: "merge",
 };
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -260,8 +276,83 @@ export function parseArgs(argv: string[]): ParsedArgs {
   if (first === "code") {
     return { global, command: parseCode(rest.slice(1)) };
   }
+  if (first === "review") {
+    return { global, command: parseReview(rest.slice(1)) };
+  }
+  if (first === "merge") {
+    return { global, command: parseMerge(rest.slice(1)) };
+  }
 
   throw new UsageError(`unknown command: ${first}`);
+}
+
+function parseReview(argv: string[]): Command {
+  const subcommand = argv[0];
+  if (subcommand === "--help" || subcommand === "-h") return { kind: "help", topic: "review sign" };
+  if (subcommand !== "sign") throw new UsageError("review requires a subcommand: sign");
+  let pr: number | null = null;
+  let head: string | null = null;
+  let by: string | null = null;
+  let ran: string | null = null;
+  let broke: string | null = null;
+  let notTried: string | null = null;
+  for (let index = 1; index < argv.length; index += 1) {
+    const arg = argv[index] as string;
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "review sign" };
+    for (const [name, set] of [
+      ["--pr", (value: string) => { pr = positive(value, "--pr"); }],
+      ["--head", (value: string) => { head = value; }],
+      ["--by", (value: string) => { by = value; }],
+      ["--ran", (value: string) => { ran = value; }],
+      ["--broke", (value: string) => { broke = value; }],
+      ["--not-tried", (value: string) => { notTried = value; }],
+    ] as Array<[string, (value: string) => void]>) {
+      if (arg === name || arg.startsWith(`${name}=`)) {
+        const option = readValue(argv, index, arg, name);
+        set(option.value);
+        if (option.consumedNext) index += 1;
+        break;
+      }
+    }
+    if (arg.startsWith("-") && !arg.startsWith("--pr") && !arg.startsWith("--head") && !arg.startsWith("--by") && !arg.startsWith("--ran") && !arg.startsWith("--broke") && !arg.startsWith("--not-tried")) {
+      throw new UsageError(`unknown option for review sign: ${arg}`);
+    }
+  }
+  if (pr === null || head === null || by === null || ran === null) {
+    throw new UsageError("review sign requires --pr <n>, --head <40-hex>, --by <thread>, and --ran \"<commands>\"");
+  }
+  return { kind: "review-sign", pr, head, by, ran, broke, notTried };
+}
+
+function parseMerge(argv: string[]): Command {
+  let pr: number | null = null;
+  let dryRun = false;
+  for (const arg of argv) {
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "merge" };
+    if (arg === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (arg.startsWith("--pr=")) {
+      pr = positive(arg.slice(5), "--pr");
+      continue;
+    }
+    if (/^[0-9]+$/.test(arg)) {
+      if (pr !== null) throw new UsageError("merge accepts exactly one PR number");
+      pr = positive(arg, "PR number");
+      continue;
+    }
+    if (arg.startsWith("-")) throw new UsageError(`unknown option for merge: ${arg}`);
+    throw new UsageError(`merge expects a PR number, got ${arg}`);
+  }
+  if (pr === null) throw new UsageError("merge requires a PR number: ratchet merge <n>");
+  return { kind: "merge", pr, dryRun };
+}
+
+function positive(value: string, name: string): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1) throw new UsageError(`${name} must be a positive integer`);
+  return parsed;
 }
 
 function parseCode(argv: string[]): Command {

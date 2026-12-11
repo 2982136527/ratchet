@@ -36,9 +36,13 @@ Blast radius:
 
 ## Agent
 
-<!-- Tool / model / thread id for agent work; "human" otherwise. -->
+<!-- Tool / model / thread id for agent work; "human" otherwise. agent-pair needs the parseable Agent line below. -->
+Agent: 
 
 ## Reviewed-head
 
 <!-- Required. review.mode approval: the independent reviewer writes the full 40-character SHA in the review body or a PR comment. self-signed: the author fills it here and the workflow prints a warning. -->
 Reviewed-head:
+
+<!-- agent-pair 模式必填：复核线程的 code（与 Agent 行的作者线程不同）。 -->
+Reviewed-by:
