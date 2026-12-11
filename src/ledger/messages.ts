@@ -260,8 +260,13 @@ const REMEDIES: Record<string, Remedy> = {
     how: "ratchet ledger list --state promoted",
   },
   "promotion.incomplete": {
-    why: "A promoted entry without rule_id, at, by, and reviewed_by has no mechanical link to the rule and no second person on record; 1 missing field makes the promotion unauditable.",
+    why: "A promoted entry without rule_id, at, by, and review_basis has no mechanical link to the rule and no review record; 1 missing field makes the promotion unauditable.",
     what: "Re-run promotion through `ratchet ledger promote`; do not hand-edit the state.",
+    how: "ratchet ledger lint",
+  },
+  "promotion.review_basis_legacy": {
+    why: "A ledger written before review_basis existed cannot prove who reviewed the promotion; guessing a second party would repeat the bug this field fixes.",
+    what: "Treating it as self is safe. Write review_basis: self on the record, or re-promote with a proven second-party or agent review.",
     how: "ratchet ledger lint",
   },
   "promotion.self_recorded": {

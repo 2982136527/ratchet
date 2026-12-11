@@ -294,14 +294,17 @@ export function parseIndex(raw: unknown, path: string, report: Report): IndexDoc
   };
 }
 
-function parseReviewBasis(value: Record<string, unknown>, path: string, report: Report, entryId: string | null): ReviewBasis {
+function parseReviewBasis(value: Record<string, unknown>, path: string, report: Report, entryId: string | null, warnLegacy: boolean): ReviewBasis {
   const raw = value.review_basis;
   if (raw === "second-party" || raw === "agent" || raw === "self") return raw;
   if (raw === undefined || raw === null) {
-    report("promotion.incomplete", `${entryId ?? path}: promotion needs review_basis: second-party, agent, or self`, {
-      path,
-      entryId,
-    });
+    if (warnLegacy) {
+      report("promotion.review_basis_legacy", `${entryId ?? path}: no review_basis; treating this legacy promotion as self`, {
+        path,
+        entryId,
+        severity: "warning",
+      });
+    }
   } else {
     report("promotion.review_basis_invalid", `${entryId ?? path}: review_basis must be second-party, agent, or self`, {
       path,
@@ -316,13 +319,15 @@ function parsePromoted(raw: unknown, path: string, report: Report, entryId: stri
   const value = record(raw, path, report, entryId);
   if (value === null) return null;
   checkKeys(value, PROMOTED_KEYS, path, report, entryId);
+  const legacy = value.review_basis === undefined || value.review_basis === null;
   const promoted: Promoted = {
     rule_id: text(value, "rule_id", path, report, entryId),
     at: text(value, "at", path, report, entryId),
     by: text(value, "by", path, report, entryId),
-    review_basis: parseReviewBasis(value, path, report, entryId),
-    reviewed_by: optionalText(value, "reviewed_by", path, report, entryId),
-    verified_by: optionalText(value, "verified_by", path, report, entryId),
+    review_basis: parseReviewBasis(value, path, report, entryId, true),
+    review_basis_legacy: legacy || undefined,
+    reviewed_by: legacy ? null : optionalText(value, "reviewed_by", path, report, entryId),
+    verified_by: legacy ? null : optionalText(value, "verified_by", path, report, entryId),
     pr: optionalText(value, "pr", path, report, entryId),
   };
   if (promoted.rule_id === "" || promoted.at === "" || promoted.by === "") {
@@ -495,12 +500,14 @@ export function parseArchive(raw: unknown, path: string, report: Report): Archiv
 function parsePromotion(raw: unknown, path: string, report: Report, ruleId: string): RulePromotion {
   const value = raw === undefined || raw === null ? {} : record(raw, path, report, null) ?? {};
   checkKeys(value, ["at", "by", "review_basis", "reviewed_by", "verified_by", "pr"], path, report, null);
+  const legacy = value.review_basis === undefined || value.review_basis === null;
   const promotion: RulePromotion = {
     at: text(value, "at", path, report, ruleId),
     by: text(value, "by", path, report, ruleId),
-    review_basis: parseReviewBasis(value, path, report, ruleId),
-    reviewed_by: optionalText(value, "reviewed_by", path, report, ruleId),
-    verified_by: optionalText(value, "verified_by", path, report, ruleId),
+    review_basis: parseReviewBasis(value, path, report, ruleId, false),
+    review_basis_legacy: legacy || undefined,
+    reviewed_by: legacy ? null : optionalText(value, "reviewed_by", path, report, ruleId),
+    verified_by: legacy ? null : optionalText(value, "verified_by", path, report, ruleId),
     pr: optionalText(value, "pr", path, report, ruleId),
   };
   if (promotion.at === "" || promotion.by === "") {

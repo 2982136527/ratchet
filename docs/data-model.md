@@ -360,6 +360,10 @@ retired:
 `reviewed_by` 只属于 second-party，是独立性的唯一凭据；`owners[].backup` 不再充当晋升证明，
 只用于退役时 `rejected`/`duplicate` 的复核登记。
 
+**旧账本**：缺少 `review_basis` 的记录按 `self` 读取，报 `promotion.review_basis_legacy` warning（不是
+error），升级路径是写明 `review_basis: self` 或用已证明的复核重新 promote；写了不认识的取值仍是
+`promotion.review_basis_invalid` error。旧记录里的 `reviewed_by` 不再被当作 second-party 证据。
+
 ---
 
 ## 5. Rule 与 Guard
@@ -761,6 +765,7 @@ records:
 | `owner.unknown` | error | owner 不在 index | 加到 owners |
 | `owner.not_role` | error | owner 不是 `role:` | 用角色 ID，不用人名 |
 | `promotion.incomplete` | error | promoted 缺字段，或 basis 与字段不匹配 | 补 rule_id/at/by/review_basis；second-party 补 reviewed_by，agent 补 verified_by |
+| `promotion.review_basis_legacy` | warning | 旧记录缺 review_basis | 按 self 读取；写 review_basis: self 或重新 promote |
 | `promotion.review_basis_invalid` | error | review_basis 不是三值之一 | 写 second-party、agent 或 self |
 | `promotion.self_review` | error | 声称 second-party 的 reviewed_by 缺失/== by/created_by/owner；agent/self 带 reviewed_by | 换独立人类复核，或改成真实 basis |
 | `promotion.self_recorded` | warning | active 规则的 review_basis=self | 补真实复核，或接受 warning 并在 PR 说明 |

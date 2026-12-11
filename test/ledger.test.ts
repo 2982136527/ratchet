@@ -649,6 +649,27 @@ test("lint rejects a second-party review whose reviewer is the operator", () => 
   expect(lint.stdout.toString()).toContain("promotion.self_review");
 });
 
+test("legacy promotions load as self with a warning, not an error", () => {
+  const repo = initRepo();
+  expect(addFrom(repo, template()).exitCode).toBe(0);
+  commit(repo, "add");
+  expect(promote(repo, "L-release-0001").exitCode).toBe(0);
+  for (const relative of ["docs/ledger/shards/release.yaml", "docs/ledger/rules.yaml"]) {
+    const path = join(repo, relative);
+    const legacy = readFileSync(path, "utf8")
+      .replace(/^\s*review_basis: agent\n/m, "")
+      .replace(/^\s*verified_by: .*\n/m, "")
+      .replace(/^(\s*)reviewed_by: null$/m, '$1reviewed_by: "capy-ai"');
+    writeFileSync(path, legacy);
+  }
+  const lint = run(["ledger", "lint"], repo);
+  expect(lint.exitCode).toBe(0);
+  expect(lint.stdout.toString()).toContain("promotion.review_basis_legacy");
+  expect(lint.stdout.toString()).toContain("0 errors · 1 warning");
+  expect(run(["ledger", "list"], repo).stdout.toString()).toContain("self-recorded");
+  expect(run(["ledger", "lint", "--strict"], repo).exitCode).toBe(4);
+});
+
 test("promote records self when the reviewer is the shard owner", () => {
   const repo = initRepo();
   expect(addFrom(repo, template(), ["--by", "bob"]).exitCode).toBe(0);

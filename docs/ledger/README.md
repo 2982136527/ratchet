@@ -112,7 +112,7 @@ ratchet ledger list --shard release --state candidate --json
 
 1. 3 个独立日期；或 1 个 S1 + 1 条证据；
 2. 有 `Check`：守卫测试、CI 检查，或写清“谁、何时、查什么”的人肉检查；
-3. 记录真实的复核来源 `review_basis`：`second-party`（`--online` 证明人类 `reviewed_by` ≠ PR 作者/作者/执行人）、`agent`（受信 agent handle + 写清核对内容的 `verified_by`）、或 `self`（active 时 lint warning）；
+3. 记录真实的复核来源 `review_basis`：`second-party`（`--online` 证明人类 `reviewed_by` ≠ PR 作者/作者/执行人）、`agent`（受信 agent handle + 写清核对内容的 `verified_by`）、或 `self`（active 时 lint warning）；旧记录没有这个字段时按 self 读取并报 `promotion.review_basis_legacy` warning，不拒绝旧账本；
 4. 预算允许，且同类条目已合并。
 
 退役：180 天没有新证据、没有命中、没人引用 → 季度裁决；被反证/造成伤害 → 立即退役并复盘；

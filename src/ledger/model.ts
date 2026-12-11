@@ -26,6 +26,7 @@ export interface Promoted {
   at: string;
   by: string;
   review_basis: ReviewBasis;
+  review_basis_legacy?: boolean;
   reviewed_by: string | null;
   verified_by: string | null;
   pr: string | null;
@@ -110,6 +111,7 @@ export interface RulePromotion {
   at: string;
   by: string;
   review_basis: ReviewBasis;
+  review_basis_legacy?: boolean;
   reviewed_by: string | null;
   verified_by: string | null;
   pr: string | null;

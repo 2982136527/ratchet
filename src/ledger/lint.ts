@@ -527,7 +527,7 @@ export function validateRule(rule: Rule, ctx: ValidateContext): Violation[] {
     if (rule.promotion.verified_by !== null && rule.promotion.verified_by.trim().length > 0) {
       push("promotion.incomplete", `${rule.id}: a self review must not carry verified_by`);
     }
-    if (rule.status === "active") {
+    if (rule.status === "active" && rule.promotion.review_basis_legacy !== true) {
       push("promotion.self_recorded", `${rule.id}: review_basis self — no second party reviewed this rule`, { severity: "warning" });
     }
   }
