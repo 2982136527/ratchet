@@ -162,7 +162,7 @@ ratchet code --print "fix the failing test"     # one prompt in, assistant trans
 ratchet code --brief                            # print the 2 KB process brief and exit
 ```
 
-Exit codes: `0` completed, `1` provider or runtime error (including `max_turns`), `2` missing credentials or invalid config, `3` a gated command was blocked and the session ended without evidence. Provider keys are read only from `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`; they never go into `ratchet.yaml`, session files, logs, or error messages. For tests and CI, `RATCHET_CODE_PROVIDER=fake` with `RATCHET_FAKE_SCRIPT` replays a scripted session without a key. Configuration and the privacy boundary are in [docs/code.md](docs/code.md).
+Exit codes follow the global table: `0` completed, `1` provider or runtime error (including `max_turns`), `2` usage or config error, `7` a gated command was refused by the gate, `130` interrupted by the user. Provider keys are read only from `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`; they never go into `ratchet.yaml`, session files, logs, or error messages. For tests and CI, `RATCHET_CODE_PROVIDER=fake` with `RATCHET_FAKE_SCRIPT` replays a scripted session without a key. Configuration and the privacy boundary are in [docs/code.md](docs/code.md).
 
 ## Use it inside OpenCode
 

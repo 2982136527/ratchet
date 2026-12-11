@@ -162,7 +162,7 @@ ratchet code --print "fix the failing test"     # 一个 prompt 进，assistant 
 ratchet code --brief                            # 打印 2 KB process brief 后退出
 ```
 
-退出码：`0` 正常完成，`1` provider 或运行错误（含 `max_turns`），`2` 缺凭据或配置无效，`3` 发布命令被门禁挡住且会话结束时没有补齐证据。provider key 只从 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY` 读取，不写进 `ratchet.yaml`、session 文件、日志或错误消息。测试和 CI 可以用 `RATCHET_CODE_PROVIDER=fake` 配合 `RATCHET_FAKE_SCRIPT` 回放脚本化会话，不需要 key。配置与隐私边界见 [docs/code.md](docs/code.md)。
+退出码沿用全局表：`0` 正常完成，`1` provider 或运行错误（含 `max_turns`），`2` 用法或配置错误，`7` 发布命令被门禁拒绝，`130` 用户中断。provider key 只从 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY` 读取，不写进 `ratchet.yaml`、session 文件、日志或错误消息。测试和 CI 可以用 `RATCHET_CODE_PROVIDER=fake` 配合 `RATCHET_FAKE_SCRIPT` 回放脚本化会话，不需要 key。配置与隐私边界见 [docs/code.md](docs/code.md)。
 
 ## 在 OpenCode 里使用
 
