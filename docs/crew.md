@@ -1,5 +1,7 @@
 # Crew run loop (v0.5)
 
+> This page covers the v0.5 `ratchet crew` execution layer. The v0.2 shared-ledger crew mode it builds on (`init --crew`, `agents.yaml`, `CODEOWNERS`) is a different feature: [crew-mode.md](crew-mode.md).
+
 v0.2 crew mode made several writers share one ledger. v0.5 adds the execution slice around it:
 split a task, claim its file scope, work in an isolated worktree, record what was actually run, and
 verify the exact head before the normal review and merge gates.
@@ -31,7 +33,7 @@ run skeleton at `docs/crew/runs/<id>.yaml` **inside that worktree**. The local c
 ## Leases
 
 A lease lives at `refs/ratchet/lease/<scope-hash>` and contains the scope, task, owner, generation,
-and expiry. Acquisition is a `git update-ref` compare-and-swap; an existing unexpired lease wins.
+and expiry. Acquisition is a `git update-ref` compare-and-swap; an existing unexpired lease held by another task wins, while the same owner and task can renew with `generation + 1`.
 Expired leases can be taken over with `generation + 1`. Two scopes conflict when their literal path
 prefixes overlap, so `src/crew/**` and `src/crew/lease.ts` cannot be held by different tasks.
 

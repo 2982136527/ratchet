@@ -134,6 +134,16 @@ Entries written by an agent must set `author_agent`. The linter rejects unknown 
 
 Entries can also pin `attested_at_commit`. Then `ratchet ledger verify` re-reads GitHub to confirm the evidence exists, the commit is an ancestor of the default branch, and the author matches. See [docs/crew-mode.md](docs/crew-mode.md) for the registry format and failure codes.
 
+### Crew runs
+
+`ratchet crew` is the v0.5 execution layer on top of crew mode: local git only, no server and no scheduler.
+
+`ratchet crew plan` writes a task with `done_when` commands, and a worker runs `ratchet crew claim` to take local leases at `refs/ratchet/lease/<scope-hash>` and work in an isolated worktree on branch `crew/<id>`; the lease records who holds which path scope, and Ratchet does not hand out tasks.
+
+`ratchet crew verify` replays each `done_when` command with `bash -lc` in that worktree and writes the exit code, duration, output tail, and exact head to `docs/crew/runs/<id>.yaml`.
+
+After verification the worker opens a PR; a reviewer checks the recorded evidence and the diff, the normal review and merge rules apply, and `ratchet crew release` clears the leases ([docs/crew.md](docs/crew.md)).
+
 ### Tick
 
 A scheduled tick scans changes merged since each source's `(at, id)` watermark. It writes candidate lessons along with a report at `docs/ticks/<tick_id>.md`.
