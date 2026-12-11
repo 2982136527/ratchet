@@ -1,6 +1,6 @@
 import { VERSION } from "../version";
 
-export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit";
+export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit" | "studio";
 
 const HEADER = `ratchet ${VERSION} — process-native guardrails for agent-written code`;
 
@@ -18,6 +18,7 @@ const COMMANDS = `COMMANDS
   ledger list          Filter entries by shard, state, or owner (--json)
   tick run             Scan merged work by watermark; write candidates, never promote
   audit                Recompute release, red-on-main, tick, ledger, and guard metrics
+  studio build|serve   Render the ledger as one offline HTML page (or serve it locally)
   version              Print the version
   help                 Show this help`;
 
@@ -96,6 +97,15 @@ const AUDIT_OPTIONS = `AUDIT OPTIONS
   --releases <n>       Recent releases to check (default: 10)
   --json               JSON envelope`;
 
+const STUDIO_OPTIONS = `STUDIO OPTIONS
+  build --out <dir>    Where to write index.html and ledger.json (default: docs/studio)
+  serve --port <n>     Port on 127.0.0.1 (default: 4173; 0 picks a free port)
+  --lang en|zh         Page chrome language (default: en); numbers are language-free
+  --json               JSON envelope (serve prints it once, then keeps serving)
+
+Studio reads ratchet.yaml, docs/ledger/**, and docs/ticks/*.json; it never writes them.
+Every number is computed by the same functions as \`ratchet audit\` and \`ratchet ledger lint\`.`;
+
 const EXIT_CODES = `EXIT CODES
   0  OK            1  INTERNAL       2  USAGE        3  DATA
   4  POLICY        5  EXTERNAL       6  CONFLICT`;
@@ -118,6 +128,7 @@ export const HELP = [
   LEDGER_OPTIONS,
   TICK_OPTIONS,
   AUDIT_OPTIONS,
+  STUDIO_OPTIONS,
   EXIT_CODES,
   GATE_NOTE,
   DOCS,
@@ -159,6 +170,11 @@ const TOPICS: Record<HelpTopic, TopicHelp> = {
     summary: "Recompute release, red-on-main, tick, ledger, and guard metrics",
     usage: "ratchet audit [options]",
     options: AUDIT_OPTIONS,
+  },
+  studio: {
+    summary: "Render the ledger as one offline HTML page, or serve it locally",
+    usage: "ratchet studio <build|serve> [options]",
+    options: STUDIO_OPTIONS,
   },
 };
 

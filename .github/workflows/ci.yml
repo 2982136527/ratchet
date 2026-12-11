@@ -122,6 +122,34 @@ jobs:
           fi
           exit "$code"
 
+  studio-drift:
+    name: studio-drift
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      # The page is a render of this tree, so the committed copy must equal a
+      # fresh build: a stale page is a second, outdated source of truth.
+      - name: Rebuild the studio page
+        run: bun src/cli/index.ts studio build
+
+      - name: Fail when docs/studio is stale
+        run: |
+          if [ -n "$(git status --porcelain -- docs/studio)" ]; then
+            git --no-pager diff -- docs/studio
+            echo "::error::docs/studio is stale; run 'bun src/cli/index.ts studio build' and commit index.html and ledger.json."
+            exit 1
+          fi
+
   cross-build:
     name: cross-build ${{ matrix.asset }}
     runs-on: ubuntu-latest

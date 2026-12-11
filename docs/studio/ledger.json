@@ -1,0 +1,1206 @@
+{
+  "schema_version": 1,
+  "repo": "2982136527/ratchet",
+  "generated_by": "ratchet 0.2.0",
+  "config": {
+    "review_mode": "self-signed",
+    "default_branch": "main",
+    "ledger_dir": "docs/ledger",
+    "budget": {
+      "shard_max_lines": 150,
+      "shard_max_entries": 40,
+      "shard_max_bytes": 8192,
+      "session_max_bytes": 24576,
+      "session_max_lines": 450,
+      "rules_max_lines": 200,
+      "evidence_max": 5
+    }
+  },
+  "state": {
+    "schema_version": 1,
+    "owner_handles": [
+      "2982136527"
+    ],
+    "second_writer": false,
+    "last_tick": null,
+    "shards": [
+      {
+        "name": "artifact",
+        "path": "docs/ledger/shards/artifact.yaml",
+        "lines": 49,
+        "bytes": 3499,
+        "entries": 2,
+        "line_limit": 150,
+        "byte_limit": 8192
+      },
+      {
+        "name": "merge",
+        "path": "docs/ledger/shards/merge.yaml",
+        "lines": 47,
+        "bytes": 2889,
+        "entries": 2,
+        "line_limit": 150,
+        "byte_limit": 8192
+      },
+      {
+        "name": "process",
+        "path": "docs/ledger/shards/process.yaml",
+        "lines": 107,
+        "bytes": 5090,
+        "entries": 4,
+        "line_limit": 150,
+        "byte_limit": 8192
+      },
+      {
+        "name": "release",
+        "path": "docs/ledger/shards/release.yaml",
+        "lines": 83,
+        "bytes": 4105,
+        "entries": 3,
+        "line_limit": 150,
+        "byte_limit": 8192
+      },
+      {
+        "name": "verification/ci",
+        "path": "docs/ledger/shards/verification-ci.yaml",
+        "lines": 61,
+        "bytes": 3556,
+        "entries": 2,
+        "line_limit": 150,
+        "byte_limit": 8192
+      },
+      {
+        "name": "verification/discipline",
+        "path": "docs/ledger/shards/verification-discipline.yaml",
+        "lines": 61,
+        "bytes": 2849,
+        "entries": 2,
+        "line_limit": 150,
+        "byte_limit": 8192
+      },
+      {
+        "name": "verification/release",
+        "path": "docs/ledger/shards/verification-release.yaml",
+        "lines": 28,
+        "bytes": 1176,
+        "entries": 1,
+        "line_limit": 150,
+        "byte_limit": 8192
+      }
+    ],
+    "session": {
+      "bytes": 14666,
+      "lines": 296,
+      "budget_bytes": 24576,
+      "budget_lines": 450
+    }
+  },
+  "counts": {
+    "entries": 16,
+    "archived": 0,
+    "shards": 7,
+    "rules": 3,
+    "guards": 0,
+    "candidates": 13,
+    "promoted": 3,
+    "legacy_ids": 16
+  },
+  "review": {
+    "second_party": 0,
+    "agent": 3,
+    "self": 0,
+    "none": 13
+  },
+  "entries": [
+    {
+      "id": "L-artifact-0101",
+      "statement": "发布后必须用匿名读取证明可安装；publish 返回 0、版本 manifest 200 都不算证据。",
+      "state": "promoted",
+      "shard": "artifact",
+      "class_key": "artifact-published-not-installable",
+      "severity": "S1",
+      "review_basis": "agent",
+      "reviewed_by": null,
+      "verified_by": "capy-ai: re-read PR 2982136527/ratchet#20 and entry L-artifact-0101 evidence (release/SHA/run); agent review, not a second person",
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.3",
+          "run_id": null,
+          "observed_at": "2026-12-10T22:52:14Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 18,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T23:03:39Z"
+        },
+        {
+          "type": "commit",
+          "repo": "2982136527/ratchet",
+          "sha": "a046e43c3d85a3c75a7d456790e4f27eda8de934",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T23:03:38Z"
+        },
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": null,
+          "run_id": "48668668380",
+          "observed_at": "2026-12-10T23:03:46Z"
+        }
+      ],
+      "sunset_at": "2027-06-08",
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-10T23:03:46Z"
+    },
+    {
+      "id": "L-artifact-0102",
+      "statement": "发布的默认产物要在干净机器上跑通用户入口；「发出来」不等于「能用」。",
+      "state": "promoted",
+      "shard": "artifact",
+      "class_key": "artifact-default-download-unusable",
+      "severity": "S1",
+      "review_basis": "agent",
+      "reviewed_by": null,
+      "verified_by": "capy-ai: re-read PR 2982136527/ratchet#20 and entry L-artifact-0102 evidence (release/SHA/run); agent review, not a second person",
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.0",
+          "run_id": null,
+          "observed_at": "2026-12-10T21:06:45Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 8,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T21:04:09Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 11,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T21:38:52Z"
+        },
+        {
+          "type": "commit",
+          "repo": "2982136527/ratchet",
+          "sha": "4e05d6120497fb5db4e429de184634289c591e19",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T21:38:51Z"
+        }
+      ],
+      "sunset_at": "2027-06-08",
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-10T21:38:52Z"
+    },
+    {
+      "id": "L-merge-0101",
+      "statement": "update-branch 之后要重审合并提交带进来的 diff，再重填 Reviewed-head；check 变红只说明 body 旧，不说明代码已审。",
+      "state": "promoted",
+      "shard": "merge",
+      "class_key": "merge-update-branch-invalidates-reviewed-head",
+      "severity": "S1",
+      "review_basis": "agent",
+      "reviewed_by": null,
+      "verified_by": "capy-ai: re-read PR 2982136527/ratchet#20 and entry L-merge-0101 evidence (PR/SHA/run); agent review, not a second person",
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "commit",
+          "repo": "2982136527/ratchet",
+          "sha": "3639068fb466ec07dca7670d1c15c190d7af5ba5",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T22:45:24Z"
+        },
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": null,
+          "run_id": "48665616022",
+          "observed_at": "2026-12-10T22:45:31Z"
+        },
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": null,
+          "run_id": "48665689284",
+          "observed_at": "2026-12-10T22:45:56Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 16,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T22:46:43Z"
+        }
+      ],
+      "sunset_at": "2027-06-08",
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-10T22:46:43Z"
+    },
+    {
+      "id": "L-merge-0102",
+      "statement": "单 PR 的 diff 规模必须有上限；几千行的 PR 无法逐行审，评审退化成抽查。",
+      "state": "candidate",
+      "shard": "merge",
+      "class_key": "merge-single-goal-pr-size",
+      "severity": "S3",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 6,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T20:27:37Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 7,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T20:53:30Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-10T20:53:30Z"
+    },
+    {
+      "id": "L-process-0001",
+      "statement": "只合并被审过的 head。",
+      "state": "candidate",
+      "shard": "process",
+      "class_key": "process-reviewed-head",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "pr",
+          "repo": "yetone/magpie",
+          "sha": null,
+          "number": 974,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-06T06:20:10Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T15:02:02Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 2,
+      "last_evidence_at": "2026-12-10T15:02:02Z"
+    },
+    {
+      "id": "L-process-0002",
+      "statement": "PR body 要写负空间：跑了什么、手工破了什么、没试什么。",
+      "state": "candidate",
+      "shard": "process",
+      "class_key": "process-negative-space",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-05T17:37:44Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "586f2bce8fd568d2451138e7f2a01fb991fcd8c2",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-07T21:10:45Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 2,
+      "last_evidence_at": "2026-10-07T21:10:45Z"
+    },
+    {
+      "id": "L-process-0003",
+      "statement": "持续不是复发：Seen 只记独立事件。",
+      "state": "candidate",
+      "shard": "process",
+      "class_key": "process-persistence-not-recurrence",
+      "severity": "S3",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T15:02:02Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 0,
+      "last_evidence_at": "2026-12-10T15:02:02Z"
+    },
+    {
+      "id": "L-process-0004",
+      "statement": "引用账本必须带版本 SHA，整理不能删掉具体后果。",
+      "state": "candidate",
+      "shard": "process",
+      "class_key": "process-ledger-citation",
+      "severity": "S3",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "881497507c0aeeb2756f61b590b76a77131cedcf",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-11-15T23:31:12Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "60a02bbae879a634eb2e054f3ea9f36c22243a4c",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-11-30T10:13:20Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T15:02:02Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 3,
+      "last_evidence_at": "2026-12-10T15:02:02Z"
+    },
+    {
+      "id": "L-release-0001",
+      "statement": "tag 只落在精确 SHA 有 completed green push run 的 commit 上。",
+      "state": "candidate",
+      "shard": "release",
+      "class_key": "release-exact-sha",
+      "severity": "S1",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "yetone/magpie-releases",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.880",
+          "run_id": null,
+          "observed_at": "2026-10-05T16:10:15Z"
+        },
+        {
+          "type": "release",
+          "repo": "yetone/magpie-releases",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.1049",
+          "run_id": null,
+          "observed_at": "2026-10-05T23:54:00Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "690d4c921a3e135df91db48dac93bd6ce8116b02",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-05T19:56:52Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-10-05T23:54:00Z"
+    },
+    {
+      "id": "L-release-0002",
+      "statement": "cancelled 不是绿；只认 completed + success。",
+      "state": "candidate",
+      "shard": "release",
+      "class_key": "release-cancelled-not-green",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "yetone/magpie-releases",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.1049",
+          "run_id": null,
+          "observed_at": "2026-10-05T23:54:00Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "881497507c0aeeb2756f61b590b76a77131cedcf",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-11-15T23:31:12Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "60a02bbae879a634eb2e054f3ea9f36c22243a4c",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-11-30T10:13:20Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 3,
+      "last_evidence_at": "2026-11-30T10:13:20Z"
+    },
+    {
+      "id": "L-release-0003",
+      "statement": "发版节奏不能超过验证耗时。",
+      "state": "candidate",
+      "shard": "release",
+      "class_key": "release-cadence-budget",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "yetone/magpie-releases",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.1049",
+          "run_id": null,
+          "observed_at": "2026-10-05T23:54:00Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T15:02:02Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 2,
+      "last_evidence_at": "2026-12-10T15:02:02Z"
+    },
+    {
+      "id": "L-verification-0002",
+      "statement": "测试必须先在旧代码上红。",
+      "state": "candidate",
+      "shard": "verification/ci",
+      "class_key": "verification-red-before-green",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "yetone/magpie-releases",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.880",
+          "run_id": null,
+          "observed_at": "2026-10-05T16:10:15Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-05T17:37:44Z"
+        },
+        {
+          "type": "release",
+          "repo": "yetone/magpie-releases",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.1049",
+          "run_id": null,
+          "observed_at": "2026-10-05T23:54:00Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-10-05T23:54:00Z"
+    },
+    {
+      "id": "L-verification-0004",
+      "statement": "reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.",
+      "state": "candidate",
+      "shard": "verification/ci",
+      "class_key": "red-reviewed-head-reviewed-head-matches-the-current-head",
+      "severity": "S3",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": null,
+          "run_id": "48638748355",
+          "observed_at": "2026-12-10T20:20:19Z"
+        },
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": null,
+          "run_id": "48638802662",
+          "observed_at": "2026-12-10T20:20:35Z"
+        },
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": null,
+          "run_id": "48639633574",
+          "observed_at": "2026-12-10T20:24:49Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 6,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T20:27:37Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 5,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-12-10T20:23:08Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-10T20:27:37Z"
+    },
+    {
+      "id": "L-verification-0001",
+      "statement": "修类不修样本，覆盖所有兄弟调用点。",
+      "state": "candidate",
+      "shard": "verification/discipline",
+      "class_key": "verification-fix-the-class",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "issue",
+          "repo": "yetone/magpie",
+          "sha": null,
+          "number": 823,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-04T18:23:10Z"
+        },
+        {
+          "type": "issue",
+          "repo": "yetone/magpie",
+          "sha": null,
+          "number": 834,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-04T21:15:37Z"
+        },
+        {
+          "type": "release",
+          "repo": "yetone/magpie-releases",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.919",
+          "run_id": null,
+          "observed_at": "2026-10-05T05:09:00Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 2,
+      "last_evidence_at": "2026-10-05T05:09:00Z"
+    },
+    {
+      "id": "L-verification-0003",
+      "statement": "flake 是发现，不是噪音。",
+      "state": "candidate",
+      "shard": "verification/discipline",
+      "class_key": "verification-flake-is-finding",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "issue",
+          "repo": "yetone/magpie",
+          "sha": null,
+          "number": 1524,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-10T15:37:52Z"
+        },
+        {
+          "type": "commit",
+          "repo": "yetone/magpie",
+          "sha": "7c632ad0b407879898698366a37a75ec0f836168",
+          "number": null,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-10T21:26:14Z"
+        },
+        {
+          "type": "issue",
+          "repo": "yetone/magpie",
+          "sha": null,
+          "number": 1794,
+          "tag": null,
+          "run_id": null,
+          "observed_at": "2026-10-12T11:09:21Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 2,
+      "last_evidence_at": "2026-10-12T11:09:21Z"
+    },
+    {
+      "id": "L-verification-0005",
+      "statement": "verify exact SHA failed 1 time on main (failure); no issue owns the red.",
+      "state": "candidate",
+      "shard": "verification/release",
+      "class_key": "red-verify-exact-sha-failure",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": null,
+          "run_id": "48632704078",
+          "observed_at": "2026-12-10T19:49:49Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-10T19:49:49Z"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "L-merge-0102",
+      "statement": "单 PR 的 diff 规模必须有上限；几千行的 PR 无法逐行审，评审退化成抽查。",
+      "class_key": "merge-single-goal-pr-size",
+      "severity": "S3",
+      "shard": "merge",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-10T23:30:00Z"
+    },
+    {
+      "id": "L-process-0001",
+      "statement": "只合并被审过的 head。",
+      "class_key": "process-reviewed-head",
+      "severity": "S2",
+      "shard": "process",
+      "dates": 2,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-process-0002",
+      "statement": "PR body 要写负空间：跑了什么、手工破了什么、没试什么。",
+      "class_key": "process-negative-space",
+      "severity": "S2",
+      "shard": "process",
+      "dates": 2,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-process-0003",
+      "statement": "持续不是复发：Seen 只记独立事件。",
+      "class_key": "process-persistence-not-recurrence",
+      "severity": "S3",
+      "shard": "process",
+      "dates": 0,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-process-0004",
+      "statement": "引用账本必须带版本 SHA，整理不能删掉具体后果。",
+      "class_key": "process-ledger-citation",
+      "severity": "S3",
+      "shard": "process",
+      "dates": 3,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-release-0001",
+      "statement": "tag 只落在精确 SHA 有 completed green push run 的 commit 上。",
+      "class_key": "release-exact-sha",
+      "severity": "S1",
+      "shard": "release",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": true,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-release-0002",
+      "statement": "cancelled 不是绿；只认 completed + success。",
+      "class_key": "release-cancelled-not-green",
+      "severity": "S2",
+      "shard": "release",
+      "dates": 3,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-release-0003",
+      "statement": "发版节奏不能超过验证耗时。",
+      "class_key": "release-cadence-budget",
+      "severity": "S2",
+      "shard": "release",
+      "dates": 2,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-verification-0002",
+      "statement": "测试必须先在旧代码上红。",
+      "class_key": "verification-red-before-green",
+      "severity": "S2",
+      "shard": "verification/ci",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-verification-0004",
+      "statement": "reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.",
+      "class_key": "red-reviewed-head-reviewed-head-matches-the-current-head",
+      "severity": "S3",
+      "shard": "verification/ci",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-10T20:42:00.000Z"
+    },
+    {
+      "id": "L-verification-0001",
+      "statement": "修类不修样本，覆盖所有兄弟调用点。",
+      "class_key": "verification-fix-the-class",
+      "severity": "S2",
+      "shard": "verification/discipline",
+      "dates": 2,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-verification-0003",
+      "statement": "flake 是发现，不是噪音。",
+      "class_key": "verification-flake-is-finding",
+      "severity": "S2",
+      "shard": "verification/discipline",
+      "dates": 2,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T04:00:00Z"
+    },
+    {
+      "id": "L-verification-0005",
+      "statement": "verify exact SHA failed 1 time on main (failure); no issue owns the red.",
+      "class_key": "red-verify-exact-sha-failure",
+      "severity": "S2",
+      "shard": "verification/release",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-10T20:42:00.000Z"
+    }
+  ],
+  "ticks": [],
+  "audit": {
+    "period": {
+      "label": "2026-Q4",
+      "from": "2026-10-01",
+      "to": "2026-12-11"
+    },
+    "metrics": [
+      {
+        "id": "release_satisfaction",
+        "value": null,
+        "unit": "ratio",
+        "numerator": null,
+        "denominator": null,
+        "status": "unknown",
+        "detail": {},
+        "sources": [
+          "github.releases",
+          "github.actions",
+          "github.pulls"
+        ]
+      },
+      {
+        "id": "red_on_main",
+        "value": null,
+        "unit": "count",
+        "numerator": null,
+        "denominator": null,
+        "status": "unknown",
+        "detail": {},
+        "sources": [
+          "github.releases",
+          "github.actions",
+          "github.pulls"
+        ]
+      },
+      {
+        "id": "tick_coverage",
+        "value": null,
+        "unit": "ratio",
+        "numerator": null,
+        "denominator": null,
+        "status": "unknown",
+        "detail": {},
+        "sources": [
+          "github.releases",
+          "github.actions",
+          "github.pulls"
+        ]
+      },
+      {
+        "id": "promotion_rate",
+        "value": 0.1875,
+        "unit": "ratio",
+        "numerator": 3,
+        "denominator": 16,
+        "status": "ok",
+        "detail": {
+          "created": 16,
+          "promoted": 3
+        },
+        "sources": [
+          "ledger.shards",
+          "ledger.audit"
+        ]
+      },
+      {
+        "id": "review_basis",
+        "value": 3,
+        "unit": "count",
+        "numerator": 0,
+        "denominator": 3,
+        "status": "ok",
+        "detail": {
+          "active_rules": 3,
+          "second_party": 0,
+          "agent": 3,
+          "self": 0
+        },
+        "sources": [
+          "ledger.rules"
+        ]
+      },
+      {
+        "id": "ledger_size",
+        "value": 14666,
+        "unit": "bytes",
+        "numerator": 14666,
+        "denominator": 24576,
+        "status": "ok",
+        "detail": {
+          "session_lines": 296,
+          "session_budget_bytes": 24576,
+          "session_budget_lines": 450,
+          "max_shard": "process",
+          "max_shard_lines": 107,
+          "max_shard_bytes": 5090,
+          "shards": 7,
+          "rules_lines": 59,
+          "rules_budget": 200
+        },
+        "sources": [
+          "ledger.shards",
+          "ledger.rules",
+          "AGENTS.md"
+        ]
+      },
+      {
+        "id": "guard_tests",
+        "value": 0,
+        "unit": "count",
+        "numerator": 0,
+        "denominator": 0,
+        "status": "n/a",
+        "detail": {
+          "active_guards": 0,
+          "total_guards": 0,
+          "mechanizable_rules": 0,
+          "coverage_ratio": null,
+          "target": 0.3
+        },
+        "sources": [
+          "ledger.rules",
+          "ledger.guards"
+        ]
+      }
+    ],
+    "ledger": {
+      "shards": [
+        {
+          "path": "docs/ledger/shards/artifact.yaml",
+          "shard": "artifact",
+          "lines": 49,
+          "bytes": 3499,
+          "entries": 2
+        },
+        {
+          "path": "docs/ledger/shards/merge.yaml",
+          "shard": "merge",
+          "lines": 47,
+          "bytes": 2889,
+          "entries": 2
+        },
+        {
+          "path": "docs/ledger/shards/process.yaml",
+          "shard": "process",
+          "lines": 107,
+          "bytes": 5090,
+          "entries": 4
+        },
+        {
+          "path": "docs/ledger/shards/release.yaml",
+          "shard": "release",
+          "lines": 83,
+          "bytes": 4105,
+          "entries": 3
+        },
+        {
+          "path": "docs/ledger/shards/verification-ci.yaml",
+          "shard": "verification/ci",
+          "lines": 61,
+          "bytes": 3556,
+          "entries": 2
+        },
+        {
+          "path": "docs/ledger/shards/verification-discipline.yaml",
+          "shard": "verification/discipline",
+          "lines": 61,
+          "bytes": 2849,
+          "entries": 2
+        },
+        {
+          "path": "docs/ledger/shards/verification-release.yaml",
+          "shard": "verification/release",
+          "lines": 28,
+          "bytes": 1176,
+          "entries": 1
+        }
+      ],
+      "session": {
+        "bytes": 14666,
+        "lines": 296,
+        "budget_bytes": 24576,
+        "budget_lines": 450,
+        "largest_shard": "docs/ledger/shards/process.yaml"
+      },
+      "entries": 16,
+      "archived": 0,
+      "rules": 3,
+      "guards": 0,
+      "ticks": 1
+    },
+    "gaps": [
+      {
+        "metric": "release_satisfaction",
+        "reason": "offline"
+      },
+      {
+        "metric": "red_on_main",
+        "reason": "offline"
+      },
+      {
+        "metric": "tick_coverage",
+        "reason": "offline"
+      }
+    ],
+    "exit_code": 0,
+    "command": {
+      "command": "ratchet",
+      "args": "audit --offline --json"
+    }
+  },
+  "violations": [],
+  "commands": {
+    "audit": {
+      "command": "ratchet",
+      "args": "audit --offline --json"
+    },
+    "lint": {
+      "command": "ratchet",
+      "args": "ledger lint --json"
+    }
+  }
+}

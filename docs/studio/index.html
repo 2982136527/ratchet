@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ratchet Studio · 2982136527/ratchet</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fbfbfa; --panel: #ffffff; --ink: #1f2328; --muted: #59636e; --line: #d1d9e0;
+  --ok: #1a7f37; --ok-bg: #e6f4ea; --warn: #9a6700; --warn-bg: #fff4d6; --bad: #cf222e; --bad-bg: #ffebe9;
+  --accent: #0b5cad;
+  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.5; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+header.top { padding: 40px 0 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { margin: 0 0 8px; color: var(--muted); font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; }
+h1 { margin: 0 0 8px; font-size: 34px; letter-spacing: -0.01em; }
+.lede { max-width: 820px; margin: 0 0 14px; color: var(--muted); }
+.source { margin: 0; color: var(--muted); font-size: 13px; }
+.honesty { margin: 14px 0 0; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-weight: 600; }
+.honesty.ok { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+.honesty.warn { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+nav.toc { position: sticky; top: 0; z-index: 2; background: rgba(251,251,250,0.95); border-bottom: 1px solid var(--line); backdrop-filter: blur(4px); }
+nav.toc .wrap { display: flex; gap: 18px; overflow-x: auto; padding-top: 10px; padding-bottom: 10px; }
+nav.toc a { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; }
+nav.toc a:hover, nav.toc a:focus { color: var(--accent); text-decoration: underline; }
+main { padding: 28px 0 40px; }
+section { margin: 0 0 42px; }
+h2 { font-size: 22px; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 15px; margin: 20px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+dl.kv { display: grid; grid-template-columns: minmax(160px, 240px) 1fr; gap: 6px 18px; margin: 0 0 8px; }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; }
+table.grid { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: table; }
+table.grid th, table.grid td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
+table.grid th { background: #f3f5f7; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+table.grid tr:last-child td { border-bottom: 0; }
+table.grid tr[hidden] { display: none; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: #f3f5f7; padding: 1px 5px; border-radius: 4px; }
+a { color: var(--accent); }
+.statement { margin: 4px 0 0; max-width: 46ch; }
+.muted { color: var(--muted); }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); background: #f3f5f7; }
+.chip.ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok); }
+.chip.warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn); }
+.chip.bad { color: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
+.sev { font-weight: 700; font-size: 12px; }
+.sev-S1 { color: var(--bad); }
+.sev-S2 { color: var(--warn); }
+.sev-S3 { color: var(--muted); }
+.evidence { display: flex; flex-direction: column; gap: 2px; max-width: 40ch; }
+.toolbar { margin: 0 0 10px; }
+.toolbar input { width: min(420px, 100%); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font: inherit; }
+.empty { color: var(--muted); background: var(--panel); border: 1px dashed var(--line); border-radius: 8px; padding: 14px; }
+details summary { cursor: pointer; color: var(--accent); }
+footer { border-top: 1px solid var(--line); padding: 22px 0 40px; color: var(--muted); font-size: 13px; }
+footer code { display: block; margin-top: 6px; }
+@media (max-width: 760px) {
+  table.grid { display: block; overflow-x: auto; }
+  dl.kv { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <p class="eyebrow">2982136527/ratchet · ratchet 0.2.0</p>
+  <h1>Ratchet Studio</h1>
+  <p class="lede">What the ledger actually says: every entry, every tick, and every audit metric, rendered from the same data the CLI reads. Nothing here is a second source of truth.</p>
+  <p class="honesty warn" data-testid="honesty">3 of 16 entries have no second-party review (0 self-recorded, 3 agent-reviewed).</p>
+  <p class="source">Every number below comes from `ratchet audit --offline --json` and `ratchet ledger lint --json` on this tree. Rebuild them with the commands in the footer.</p>
+</div></header>
+<nav class="toc"><div class="wrap">
+  <a href="#state">State</a>
+  <a href="#rules">Entries</a>
+  <a href="#candidates">Candidates</a>
+  <a href="#ticks">Ticks</a>
+  <a href="#audit">Audit</a>
+</div></nav>
+<main class="wrap">
+<section id="state">
+  <h2>State</h2>
+  <dl class="kv">
+    <dt>Repository</dt><dd>2982136527/ratchet</dd>
+    <dt>Review mode</dt><dd><code>self-signed</code></dd>
+    <dt>Second writer</dt><dd>no — one owner handle holds every shard</dd>
+    <dt>Owner handles</dt><dd>2982136527</dd>
+    <dt>Ledger schema</dt><dd>1</dd>
+    <dt>Last tick</dt><dd>no tick report yet</dd>
+    <dt>Ledger</dt><dd>Entries: 16 · Promoted: 3 · Candidates: 13 · Rules: 3 · Guards: 0 · Shards: 7</dd>
+    <dt>Session budget</dt><dd>296 / 450 lines · 14666 / 24576 bytes</dd>
+  </dl>
+  <h3>Shard budget</h3>
+  <table class="grid">
+  <thead><tr><th>Shard</th><th>Lines</th><th>Bytes</th><th>Entries</th><th>Shard budget</th></tr></thead>
+  <tbody>
+<tr>
+  <td><code>artifact</code><p class="muted">docs/ledger/shards/artifact.yaml</p></td>
+  <td>49 / 150</td>
+  <td>3499 / 8192</td>
+  <td>2</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+<tr>
+  <td><code>merge</code><p class="muted">docs/ledger/shards/merge.yaml</p></td>
+  <td>47 / 150</td>
+  <td>2889 / 8192</td>
+  <td>2</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+<tr>
+  <td><code>process</code><p class="muted">docs/ledger/shards/process.yaml</p></td>
+  <td>107 / 150</td>
+  <td>5090 / 8192</td>
+  <td>4</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+<tr>
+  <td><code>release</code><p class="muted">docs/ledger/shards/release.yaml</p></td>
+  <td>83 / 150</td>
+  <td>4105 / 8192</td>
+  <td>3</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+<tr>
+  <td><code>verification/ci</code><p class="muted">docs/ledger/shards/verification-ci.yaml</p></td>
+  <td>61 / 150</td>
+  <td>3556 / 8192</td>
+  <td>2</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+<tr>
+  <td><code>verification/discipline</code><p class="muted">docs/ledger/shards/verification-discipline.yaml</p></td>
+  <td>61 / 150</td>
+  <td>2849 / 8192</td>
+  <td>2</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+<tr>
+  <td><code>verification/release</code><p class="muted">docs/ledger/shards/verification-release.yaml</p></td>
+  <td>28 / 150</td>
+  <td>1176 / 8192</td>
+  <td>1</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+  </tbody></table>
+  <h3>Lint findings</h3>
+  <p class="empty">The ledger satisfies every lint rule.</p>
+</section>
+<section id="rules">
+  <h2>Entries</h2>
+  <div class="toolbar"><input data-filter type="search" placeholder="Filter entries by text" aria-label="Filter entries by text"></div>
+<table class="grid">
+<thead><tr><th>Entry</th><th>Review basis</th><th>Shard / class</th><th>Severity</th><th>Evidence</th><th>Sunset</th><th>Guard</th></tr></thead>
+<tbody>
+<tr data-row>
+  <td><code>L-artifact-0101</code><p class="statement">发布后必须用匿名读取证明可安装；publish 返回 0、版本 manifest 200 都不算证据。</p></td>
+  <td><span class="chip warn">agent review — not a second person</span> · capy-ai: re-read PR 2982136527/ratchet#20 and entry L-artifact-0101 evidence (release/SHA/run); agent review, not a second person<p class="muted">promoted</p></td>
+  <td>artifact<br><code class="muted">artifact-published-not-installable</code></td>
+  <td><span class="sev sev-S1">S1</span></td>
+  <td><div class="evidence"><a href="https://github.com/2982136527/ratchet/releases/tag/v0.1.3" rel="noreferrer">release 2982136527/ratchet#v0.1.3</a><a href="https://github.com/2982136527/ratchet/pull/18" rel="noreferrer">pr 2982136527/ratchet#18</a><a href="https://github.com/2982136527/ratchet/commit/a046e43c3d85a3c75a7d456790e4f27eda8de934" rel="noreferrer">commit 2982136527/ratchet#a046e43c3d85a3c75a7d456790e4f27eda8de934</a><a href="https://github.com/2982136527/ratchet/actions/runs/48668668380" rel="noreferrer">check_run 2982136527/ratchet#48668668380</a></div></td>
+  <td>2027-06-08</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-artifact-0102</code><p class="statement">发布的默认产物要在干净机器上跑通用户入口；「发出来」不等于「能用」。</p></td>
+  <td><span class="chip warn">agent review — not a second person</span> · capy-ai: re-read PR 2982136527/ratchet#20 and entry L-artifact-0102 evidence (release/SHA/run); agent review, not a second person<p class="muted">promoted</p></td>
+  <td>artifact<br><code class="muted">artifact-default-download-unusable</code></td>
+  <td><span class="sev sev-S1">S1</span></td>
+  <td><div class="evidence"><a href="https://github.com/2982136527/ratchet/releases/tag/v0.1.0" rel="noreferrer">release 2982136527/ratchet#v0.1.0</a><a href="https://github.com/2982136527/ratchet/pull/8" rel="noreferrer">pr 2982136527/ratchet#8</a><a href="https://github.com/2982136527/ratchet/pull/11" rel="noreferrer">pr 2982136527/ratchet#11</a><a href="https://github.com/2982136527/ratchet/commit/4e05d6120497fb5db4e429de184634289c591e19" rel="noreferrer">commit 2982136527/ratchet#4e05d6120497fb5db4e429de184634289c591e19</a></div></td>
+  <td>2027-06-08</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-merge-0101</code><p class="statement">update-branch 之后要重审合并提交带进来的 diff，再重填 Reviewed-head；check 变红只说明 body 旧，不说明代码已审。</p></td>
+  <td><span class="chip warn">agent review — not a second person</span> · capy-ai: re-read PR 2982136527/ratchet#20 and entry L-merge-0101 evidence (PR/SHA/run); agent review, not a second person<p class="muted">promoted</p></td>
+  <td>merge<br><code class="muted">merge-update-branch-invalidates-reviewed-head</code></td>
+  <td><span class="sev sev-S1">S1</span></td>
+  <td><div class="evidence"><a href="https://github.com/2982136527/ratchet/commit/3639068fb466ec07dca7670d1c15c190d7af5ba5" rel="noreferrer">commit 2982136527/ratchet#3639068fb466ec07dca7670d1c15c190d7af5ba5</a><a href="https://github.com/2982136527/ratchet/actions/runs/48665616022" rel="noreferrer">check_run 2982136527/ratchet#48665616022</a><a href="https://github.com/2982136527/ratchet/actions/runs/48665689284" rel="noreferrer">check_run 2982136527/ratchet#48665689284</a><a href="https://github.com/2982136527/ratchet/pull/16" rel="noreferrer">pr 2982136527/ratchet#16</a></div></td>
+  <td>2027-06-08</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-merge-0102</code><p class="statement">单 PR 的 diff 规模必须有上限；几千行的 PR 无法逐行审，评审退化成抽查。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>merge<br><code class="muted">merge-single-goal-pr-size</code></td>
+  <td><span class="sev sev-S3">S3</span></td>
+  <td><div class="evidence"><a href="https://github.com/2982136527/ratchet/pull/6" rel="noreferrer">pr 2982136527/ratchet#6</a><a href="https://github.com/2982136527/ratchet/pull/7" rel="noreferrer">pr 2982136527/ratchet#7</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-process-0001</code><p class="statement">只合并被审过的 head。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>process<br><code class="muted">process-reviewed-head</code></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie/pull/974" rel="noreferrer">pr yetone/magpie#974</a><a href="https://github.com/yetone/magpie/commit/1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240" rel="noreferrer">commit yetone/magpie#1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-process-0002</code><p class="statement">PR body 要写负空间：跑了什么、手工破了什么、没试什么。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>process<br><code class="muted">process-negative-space</code></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie/commit/926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23" rel="noreferrer">commit yetone/magpie#926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23</a><a href="https://github.com/yetone/magpie/commit/586f2bce8fd568d2451138e7f2a01fb991fcd8c2" rel="noreferrer">commit yetone/magpie#586f2bce8fd568d2451138e7f2a01fb991fcd8c2</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-process-0003</code><p class="statement">持续不是复发：Seen 只记独立事件。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>process<br><code class="muted">process-persistence-not-recurrence</code></td>
+  <td><span class="sev sev-S3">S3</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie/commit/1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240" rel="noreferrer">commit yetone/magpie#1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-process-0004</code><p class="statement">引用账本必须带版本 SHA，整理不能删掉具体后果。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>process<br><code class="muted">process-ledger-citation</code></td>
+  <td><span class="sev sev-S3">S3</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie/commit/881497507c0aeeb2756f61b590b76a77131cedcf" rel="noreferrer">commit yetone/magpie#881497507c0aeeb2756f61b590b76a77131cedcf</a><a href="https://github.com/yetone/magpie/commit/60a02bbae879a634eb2e054f3ea9f36c22243a4c" rel="noreferrer">commit yetone/magpie#60a02bbae879a634eb2e054f3ea9f36c22243a4c</a><a href="https://github.com/yetone/magpie/commit/1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240" rel="noreferrer">commit yetone/magpie#1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-release-0001</code><p class="statement">tag 只落在精确 SHA 有 completed green push run 的 commit 上。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>release<br><code class="muted">release-exact-sha</code></td>
+  <td><span class="sev sev-S1">S1</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.880" rel="noreferrer">release yetone/magpie-releases#v0.1.880</a><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.1049" rel="noreferrer">release yetone/magpie-releases#v0.1.1049</a><a href="https://github.com/yetone/magpie/commit/690d4c921a3e135df91db48dac93bd6ce8116b02" rel="noreferrer">commit yetone/magpie#690d4c921a3e135df91db48dac93bd6ce8116b02</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-release-0002</code><p class="statement">cancelled 不是绿；只认 completed + success。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>release<br><code class="muted">release-cancelled-not-green</code></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.1049" rel="noreferrer">release yetone/magpie-releases#v0.1.1049</a><a href="https://github.com/yetone/magpie/commit/881497507c0aeeb2756f61b590b76a77131cedcf" rel="noreferrer">commit yetone/magpie#881497507c0aeeb2756f61b590b76a77131cedcf</a><a href="https://github.com/yetone/magpie/commit/60a02bbae879a634eb2e054f3ea9f36c22243a4c" rel="noreferrer">commit yetone/magpie#60a02bbae879a634eb2e054f3ea9f36c22243a4c</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-release-0003</code><p class="statement">发版节奏不能超过验证耗时。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>release<br><code class="muted">release-cadence-budget</code></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.1049" rel="noreferrer">release yetone/magpie-releases#v0.1.1049</a><a href="https://github.com/yetone/magpie/commit/1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240" rel="noreferrer">commit yetone/magpie#1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0002</code><p class="statement">测试必须先在旧代码上红。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>verification/ci<br><code class="muted">verification-red-before-green</code></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.880" rel="noreferrer">release yetone/magpie-releases#v0.1.880</a><a href="https://github.com/yetone/magpie/commit/926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23" rel="noreferrer">commit yetone/magpie#926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23</a><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.1049" rel="noreferrer">release yetone/magpie-releases#v0.1.1049</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0004</code><p class="statement">reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>verification/ci<br><code class="muted">red-reviewed-head-reviewed-head-matches-the-current-head</code></td>
+  <td><span class="sev sev-S3">S3</span></td>
+  <td><div class="evidence"><a href="https://github.com/2982136527/ratchet/actions/runs/48638748355" rel="noreferrer">check_run 2982136527/ratchet#48638748355</a><a href="https://github.com/2982136527/ratchet/actions/runs/48638802662" rel="noreferrer">check_run 2982136527/ratchet#48638802662</a><a href="https://github.com/2982136527/ratchet/actions/runs/48639633574" rel="noreferrer">check_run 2982136527/ratchet#48639633574</a><a href="https://github.com/2982136527/ratchet/pull/6" rel="noreferrer">pr 2982136527/ratchet#6</a><a href="https://github.com/2982136527/ratchet/pull/5" rel="noreferrer">pr 2982136527/ratchet#5</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0001</code><p class="statement">修类不修样本，覆盖所有兄弟调用点。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>verification/discipline<br><code class="muted">verification-fix-the-class</code></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie/issues/823" rel="noreferrer">issue yetone/magpie#823</a><a href="https://github.com/yetone/magpie/issues/834" rel="noreferrer">issue yetone/magpie#834</a><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.919" rel="noreferrer">release yetone/magpie-releases#v0.1.919</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0003</code><p class="statement">flake 是发现，不是噪音。</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>verification/discipline<br><code class="muted">verification-flake-is-finding</code></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td><div class="evidence"><a href="https://github.com/yetone/magpie/issues/1524" rel="noreferrer">issue yetone/magpie#1524</a><a href="https://github.com/yetone/magpie/commit/7c632ad0b407879898698366a37a75ec0f836168" rel="noreferrer">commit yetone/magpie#7c632ad0b407879898698366a37a75ec0f836168</a><a href="https://github.com/yetone/magpie/issues/1794" rel="noreferrer">issue yetone/magpie#1794</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0005</code><p class="statement">verify exact SHA failed 1 time on main (failure); no issue owns the red.</p></td>
+  <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
+  <td>verification/release<br><code class="muted">red-verify-exact-sha-failure</code></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td><div class="evidence"><a href="https://github.com/2982136527/ratchet/actions/runs/48632704078" rel="noreferrer">check_run 2982136527/ratchet#48632704078</a></div></td>
+  <td>—</td>
+  <td><span class="muted">no guard covers it</span></td>
+</tr>
+</tbody></table>
+</section>
+<section id="candidates">
+  <h2>Candidates</h2>
+  <table class="grid">
+<thead><tr><th>Entry</th><th>Severity</th><th>Distinct dates</th><th>Missing to promote</th><th>Last tick that saw it</th></tr></thead>
+<tbody>
+<tr data-row>
+  <td><code>L-merge-0102</code><p class="statement">单 PR 的 diff 规模必须有上限；几千行的 PR 无法逐行审，评审退化成抽查。</p><p class="muted">merge · <code>merge-single-goal-pr-size</code></p></td>
+  <td><span class="sev sev-S3">S3</span></td>
+  <td>1</td>
+  <td>2 more distinct dates</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-process-0001</code><p class="statement">只合并被审过的 head。</p><p class="muted">process · <code>process-reviewed-head</code></p></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td>2</td>
+  <td>1 more distinct date</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-process-0002</code><p class="statement">PR body 要写负空间：跑了什么、手工破了什么、没试什么。</p><p class="muted">process · <code>process-negative-space</code></p></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td>2</td>
+  <td>1 more distinct date</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-process-0003</code><p class="statement">持续不是复发：Seen 只记独立事件。</p><p class="muted">process · <code>process-persistence-not-recurrence</code></p></td>
+  <td><span class="sev sev-S3">S3</span></td>
+  <td>0</td>
+  <td>3 more distinct dates</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-process-0004</code><p class="statement">引用账本必须带版本 SHA，整理不能删掉具体后果。</p><p class="muted">process · <code>process-ledger-citation</code></p></td>
+  <td><span class="sev sev-S3">S3</span></td>
+  <td>3</td>
+  <td>eligible now (S1 + evidence)</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-release-0001</code><p class="statement">tag 只落在精确 SHA 有 completed green push run 的 commit 上。</p><p class="muted">release · <code>release-exact-sha</code></p></td>
+  <td><span class="sev sev-S1">S1</span></td>
+  <td>1</td>
+  <td>eligible now (S1 + evidence)</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-release-0002</code><p class="statement">cancelled 不是绿；只认 completed + success。</p><p class="muted">release · <code>release-cancelled-not-green</code></p></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td>3</td>
+  <td>eligible now (S1 + evidence)</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-release-0003</code><p class="statement">发版节奏不能超过验证耗时。</p><p class="muted">release · <code>release-cadence-budget</code></p></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td>2</td>
+  <td>1 more distinct date</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0002</code><p class="statement">测试必须先在旧代码上红。</p><p class="muted">verification/ci · <code>verification-red-before-green</code></p></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td>1</td>
+  <td>2 more distinct dates</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0004</code><p class="statement">reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.</p><p class="muted">verification/ci · <code>red-reviewed-head-reviewed-head-matches-the-current-head</code></p></td>
+  <td><span class="sev sev-S3">S3</span></td>
+  <td>1</td>
+  <td>2 more distinct dates</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0001</code><p class="statement">修类不修样本，覆盖所有兄弟调用点。</p><p class="muted">verification/discipline · <code>verification-fix-the-class</code></p></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td>2</td>
+  <td>1 more distinct date</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0003</code><p class="statement">flake 是发现，不是噪音。</p><p class="muted">verification/discipline · <code>verification-flake-is-finding</code></p></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td>2</td>
+  <td>1 more distinct date</td>
+  <td>—</td>
+</tr>
+<tr data-row>
+  <td><code>L-verification-0005</code><p class="statement">verify exact SHA failed 1 time on main (failure); no issue owns the red.</p><p class="muted">verification/release · <code>red-verify-exact-sha-failure</code></p></td>
+  <td><span class="sev sev-S2">S2</span></td>
+  <td>1</td>
+  <td>2 more distinct dates</td>
+  <td>—</td>
+</tr>
+</tbody></table>
+</section>
+<section id="ticks">
+  <h2>Ticks</h2>
+  <p class="empty">No tick reports committed under docs/ticks/*.json yet.</p>
+</section>
+<section id="audit">
+  <h2>Audit</h2>
+  <p class="muted">Gaps: release_satisfaction: offline<br>red_on_main: offline<br>tick_coverage: offline</p>
+<table class="grid">
+<thead><tr><th>Metric</th><th>Value</th><th>Status</th><th>n / d</th><th>Sources</th><th>Recompute</th></tr></thead>
+<tbody>
+<tr>
+  <td><code>release_satisfaction</code></td>
+  <td>—</td>
+  <td><span class="chip muted">unknown</span></td>
+  <td>—</td>
+  <td>github.releases, github.actions, github.pulls</td>
+  <td><code>ratchet audit --offline --json</code></td>
+</tr>
+<tr>
+  <td><code>red_on_main</code></td>
+  <td>—</td>
+  <td><span class="chip muted">unknown</span></td>
+  <td>—</td>
+  <td>github.releases, github.actions, github.pulls</td>
+  <td><code>ratchet audit --offline --json</code></td>
+</tr>
+<tr>
+  <td><code>tick_coverage</code></td>
+  <td>—</td>
+  <td><span class="chip muted">unknown</span></td>
+  <td>—</td>
+  <td>github.releases, github.actions, github.pulls</td>
+  <td><code>ratchet audit --offline --json</code></td>
+</tr>
+<tr>
+  <td><code>promotion_rate</code></td>
+  <td>18.8%</td>
+  <td><span class="chip ok">ok</span></td>
+  <td>3 / 16</td>
+  <td>ledger.shards, ledger.audit</td>
+  <td><code>ratchet audit --offline --json</code></td>
+</tr>
+<tr>
+  <td><code>review_basis</code></td>
+  <td>3</td>
+  <td><span class="chip ok">ok</span></td>
+  <td>0 / 3</td>
+  <td>ledger.rules</td>
+  <td><code>ratchet audit --offline --json</code></td>
+</tr>
+<tr>
+  <td><code>ledger_size</code></td>
+  <td>14666 B</td>
+  <td><span class="chip ok">ok</span></td>
+  <td>14666 / 24576</td>
+  <td>ledger.shards, ledger.rules, AGENTS.md</td>
+  <td><code>ratchet audit --offline --json</code></td>
+</tr>
+<tr>
+  <td><code>guard_tests</code></td>
+  <td>0</td>
+  <td><span class="chip muted">n/a</span></td>
+  <td>0 / 0</td>
+  <td>ledger.rules, ledger.guards</td>
+  <td><code>ratchet audit --offline --json</code></td>
+</tr>
+</tbody></table>
+</section>
+</main>
+<footer><div class="wrap">
+  <p>Built by ratchet 0.2.0 from the working tree. No network calls, no external styles or scripts. Evidence links open GitHub in a new tab.</p>
+  <p>Rebuild this page:</p>
+  <code>ratchet audit --offline --json</code>
+  <code>ratchet ledger lint --json</code>
+</div></footer>
+<script>(() => {
+  const input = document.querySelector("[data-filter]");
+  if (!(input instanceof HTMLInputElement)) return;
+  const rows = [...document.querySelectorAll("tr[data-row]")];
+  input.addEventListener("input", () => {
+    const query = input.value.trim().toLowerCase();
+    for (const row of rows) {
+      row.hidden = query.length > 0 && !(row.textContent || "").toLowerCase().includes(query);
+    }
+  });
+})();</script>
+</body>
+</html>
