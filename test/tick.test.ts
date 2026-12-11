@@ -744,7 +744,7 @@ describe("proposal planning", () => {
         id: "L-release-0001", statement: "s", why: "w", kind: "seen", class_key: first[0]!.class_key,
         severity: "S2", evidence: [], dates: [], since: null, last_verified: null, last_evidence_at: "",
         state: "candidate", owner: "role:release-owner", shard: "release", cross_refs: [], created_by: "alice",
-        author_agent: null, attested_at_commit: null, promoted: null, retired: null, supersedes: [], legacy: null, version: 1, created_at: "", updated_at: "",
+        author_agent: null, source: null, attested_at_commit: null, promoted: null, retired: null, supersedes: [], legacy: null, version: 1, created_at: "", updated_at: "",
       }, shard: "release" }],
       new Set(),
       "T-acme_app-20261210T0000Z",

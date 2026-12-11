@@ -4,8 +4,8 @@
 组很短的工具，并且拒绝执行任何没有被 Ratchet 门禁按精确 commit 验证过的发布动作。它不是托管服务，也不
 自己做推理。你带 key 和模型；Ratchet 提供过程。
 
-harness 正在为 v0.4 实现。本页记录实现遵循的命令、配置、provider 契约和隐私边界。gate、ledger、
-tick 与 Studio 已经可用，且不需要 provider key。
+本页记录 v0.4 实现遵循的命令、配置、provider 契约、内核行为和隐私边界。gate、ledger、tick 与
+Studio 不需要 provider key。
 
 ## 配置
 
@@ -123,6 +123,10 @@ ratchet code --print "..."      # 一个 prompt 进，最终文本出；不交�
 ratchet code --brief            # 只打印 process brief，不调用 provider
 ```
 
+`--resume <id>` 恢复指定会话，`--last` 恢复最新会话。`--print` 不进入 raw 模式，任何 `ask` 权限都按
+失败关闭处理，因此可以安全用在 CI 和管道里。需要无 key、脚本化的会话（测试与 CI）时，设置
+`RATCHET_CODE_PROVIDER=fake` 与 `RATCHET_FAKE_SCRIPT=<JSON 事件数组路径>`。
+
 `--print` 可以在非 TTY 管道里用。Ctrl-C 中止进行中的请求，并留下可恢复的 session。每条完整消息和
 工具结果都会追加到本地 session 文件。
 
@@ -130,13 +134,56 @@ ratchet code --brief            # 只打印 process brief，不调用 provider
 规则、分片预算余量、上一次 tick 的警告，以及发布前必须通过的准确 gate 命令。brief 是确定性的，
 上限 2 KB；`--brief` 会打印它，方便人审计模型被告知了什么。
 
+## 工具
+
+agent 有八个工具：`read`、`grep`、`glob`、`write`、`edit`（精确字符串替换；除非设置
+`replace_all`，旧字符串必须只匹配一次）、`bash`、`ask_user` 和 `note`。`read`、`grep`、`glob`
+限定在仓库内，并跳过 `.git`、`node_modules`、`dist`、`coverage` 与 `.ratchet`。`bash` 在仓库根
+执行，输出有上限。
+
+`note` 写入账本候选：`kind: seen`、`source: session:<id>`，永不写规则。入参需要 statement（最多
+200 字符）、`class_key`，以及至少一条证据：
+
+- file：`path:line`，文件必须存在于仓库；
+- commit：完整 40 位小写 SHA；
+- command：`<command>; exit=<n>`，属于自报证据。
+
+command 证据必须与 `commit`、`file`、`check_run` 或 `pr` 证据配对，否则报 `evidence.unpinned`；
+`ratchet ledger verify` 把 command 计入 `self_reported`，永不算已核实。
+
+## 终端与会话
+
+交互模式直接在主屏幕使用 raw-mode ANSI，不启用备用屏幕，保留终端原生回滚。转录区上方是对话，
+底部两行页脚是状态栏与单行输入提示。状态有 `IDLE`、`STREAM`、`TOOL`、`ASK`、`GATE REFUSED`；
+轮次耗尽时额外显示 `BUDGET EXHAUSTED`。
+
+`Ctrl-C` 中止进行中的 provider 请求或子工具，并保持会话可恢复；在空闲提示符下则打印恢复命令并以
+0 退出。权限回答是单键：`y` 本次允许、`s` 本会话允许该工具、`n` 或 `Esc` 拒绝。`ask_user` 等待回答时，`Esc` 或
+`Ctrl-C` 会把 `user_denied` 返回给模型，而不是挂住。受控命令从不询问。
+
+每条消息追加到 `.ratchet/local/sessions/<id>.jsonl`。转录超过 `code.compact_at` 估算 token
+（字符数 / 4）时，较早的工具结果会被替换为前 20 行、后 20 行和指向会话文件的指针。压缩是确定性的，
+不调用模型。
+
+## `--print` 契约与退出码
+
+`--print` 模式下，`stdout` 只输出最终 assistant 文本，`stderr` 输出诊断、单行工具轨迹、权限拒绝
+和纯文本 gate 拒绝框；不输出 ANSI 转义。
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 完成 |
+| 1 | provider/运行错误，或达到 `max_turns` |
+| 2 | 缺少凭据或配置无效 |
+| 3 | 受控命令被拦截，且 agent 结束时仍未补齐证据 |
+
 ## 权限与门禁命令
 
 `allow` 不询问直接执行。`ask` 打印准确的命令或 diff，等待终端回答；回答可以是“本会话允许”。
 `deny` 永不执行。
 
 权限不能覆盖 `gated_commands`。匹配的 `bash` 命令执行前，harness 会用
-`ratchet gate verify --sha <HEAD> --require-ancestor` 检查当前 HEAD。非零结果会作为 gate 自己的
+`ratchet gate verify --sha $(git rev-parse HEAD) --require-ancestor` 检查当前 HEAD。非零结果会作为 gate 自己的
 拒绝返回给模型，模型无法靠说服绕过。唯一的修法是证据：在同一个会话里验证过的、默认分支上精确 SHA
 的绿色运行。
 
@@ -172,8 +219,14 @@ session 文件和 ledger 候选在提交前都留在本地。`note` 写一条候
 | 超时 | 请求超过 120 秒。重试，或在开始更长会话前检查端点。 |
 | 流事件不是 JSON | 端点不支持所选的流式协议。检查 `provider`、`base_url`，以及是否支持流式 tool calls。 |
 
-CI 不调用真实 provider。测试使用脚本化 fake provider 和本地 mock 流，因此机制验证是零花费的；
+CI 不调用真实 provider。测试使用 `RATCHET_CODE_PROVIDER=fake` 与脚本化的
+`RATCHET_FAKE_SCRIPT`，再加本地 mock 流，因此机制验证是零花费的；
 真实 provider 验证只在本地用你提供的 key 做。
+
+## 边界
+
+弱模型的工具使用质量会差；这里保证的是过程完整性，不是 benchmark 分数。v0.4 没有 TUI 框架、
+备用屏幕、GUI、IDE/LSP 集成、托管模型、付费推理或多仓库编排。
 
 ## 另见
 

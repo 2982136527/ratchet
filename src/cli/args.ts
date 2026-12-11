@@ -151,6 +151,15 @@ export type Command =
       kind: "studio-serve";
       port: number;
       lang: StudioLang;
+    }
+  | {
+      kind: "code";
+      prompt: string[];
+      print: boolean;
+      brief: boolean;
+      resume: string | null;
+      last: boolean;
+      noColor: boolean;
     };
 
 export interface ParsedArgs {
@@ -166,6 +175,7 @@ const HELP_COMMAND_TOPICS: Record<string, HelpTopic> = {
   tick: "tick run",
   audit: "audit",
   studio: "studio",
+  code: "code",
 };
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -174,6 +184,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     quiet: false,
     config: null,
     repo: null,
+    noColor: false,
   };
   const rest: string[] = [];
 
@@ -188,7 +199,11 @@ export function parseArgs(argv: string[]): ParsedArgs {
       global.quiet = true;
       continue;
     }
-    if (arg === "--no-color" || arg === "--verbose") {
+    if (arg === "--no-color") {
+      global.noColor = true;
+      continue;
+    }
+    if (arg === "--verbose") {
       continue;
     }
     if (arg === "--config" || arg.startsWith("--config=")) {
@@ -242,8 +257,52 @@ export function parseArgs(argv: string[]): ParsedArgs {
   if (first === "studio") {
     return { global, command: parseStudio(rest.slice(1)) };
   }
+  if (first === "code") {
+    return { global, command: parseCode(rest.slice(1)) };
+  }
 
   throw new UsageError(`unknown command: ${first}`);
+}
+
+function parseCode(argv: string[]): Command {
+  let print = false;
+  let brief = false;
+  let resume: string | null = null;
+  let last = false;
+  let noColor = false;
+  const prompt: string[] = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index] as string;
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "code" };
+    if (arg === "--print") {
+      print = true;
+      continue;
+    }
+    if (arg === "--brief") {
+      brief = true;
+      continue;
+    }
+    if (arg === "--last") {
+      last = true;
+      continue;
+    }
+    if (arg === "--no-color") {
+      noColor = true;
+      continue;
+    }
+    if (arg === "--resume" || arg.startsWith("--resume=")) {
+      if (resume !== null) throw new UsageError("--resume may be passed once");
+      const option = readValue(argv, index, arg, "--resume");
+      resume = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) throw new UsageError(`unknown option for code: ${arg}`);
+    prompt.push(arg);
+  }
+  if (last && resume !== null) throw new UsageError("--last and --resume are mutually exclusive");
+  if (brief && (print || resume !== null || last || prompt.length > 0)) throw new UsageError("--brief takes no prompt and cannot be combined with --print/--resume/--last");
+  return { kind: "code", prompt, print, brief, resume, last, noColor };
 }
 
 function parseStudio(argv: string[]): Command {

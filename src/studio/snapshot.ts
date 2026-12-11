@@ -26,6 +26,10 @@ export interface StudioEvidence {
   number: number | null;
   tag: string | null;
   run_id: string | null;
+  path: string | null;
+  line: number | null;
+  command: string | null;
+  exit_code: number | null;
   observed_at: string;
 }
 
@@ -227,6 +231,10 @@ function studioEvidence(evidence: Evidence): StudioEvidence {
     number: evidence.number ?? null,
     tag: evidence.tag ?? null,
     run_id: evidence.run_id ?? null,
+    path: evidence.path ?? null,
+    line: evidence.line ?? null,
+    command: evidence.command ?? null,
+    exit_code: evidence.exit_code ?? null,
     observed_at: evidence.observed_at,
   };
 }

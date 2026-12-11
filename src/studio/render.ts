@@ -295,6 +295,8 @@ function hrefFor(evidence: StudioEvidence): string | null {
 }
 
 function evidenceLabel(evidence: StudioEvidence): string {
+  if (evidence.type === "file") return `file ${evidence.path ?? "—"}:${evidence.line ?? "—"}`;
+  if (evidence.type === "command") return `command ${evidence.command ?? "—"} (exit ${evidence.exit_code ?? "?"})`;
   const target =
     evidence.sha ?? evidence.number ?? evidence.tag ?? evidence.run_id ?? "—";
   return `${evidence.type} ${evidence.repo}#${target}`.replace(/#—$/, "");

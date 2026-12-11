@@ -62,6 +62,7 @@ const ENTRY_KEYS = [
   "cross_refs",
   "created_by",
   "author_agent",
+  "source",
   "attested_at_commit",
   "promoted",
   "retired",
@@ -74,7 +75,7 @@ const ENTRY_KEYS = [
 
 const FORBIDDEN_KEYS = ["assignee", "due_date", "priority", "comments", "tags", "labels", "state_reason"];
 
-const EVIDENCE_KEYS = ["type", "repo", "sha", "number", "tag", "run_id", "url", "observed_at", "note"];
+const EVIDENCE_KEYS = ["type", "repo", "sha", "number", "tag", "run_id", "url", "path", "line", "command", "exit_code", "observed_at", "note"];
 const PROMOTED_KEYS = ["rule_id", "at", "by", "review_basis", "reviewed_by", "verified_by", "pr"];
 const RETIRED_KEYS = ["reason", "at", "by", "reviewed_by", "replaced_by", "pr", "note"];
 const RULE_KEYS = [
@@ -377,6 +378,10 @@ function parseEvidence(raw: unknown, path: string, report: Report, entryId: stri
     tag: optionalText(value, "tag", path, report, entryId),
     run_id: value.run_id === undefined || value.run_id === null ? null : String(value.run_id),
     url: optionalText(value, "url", path, report, entryId),
+    path: optionalText(value, "path", path, report, entryId),
+    line: typeof value.line === "number" ? value.line : null,
+    command: optionalText(value, "command", path, report, entryId),
+    exit_code: typeof value.exit_code === "number" ? value.exit_code : null,
     observed_at: text(value, "observed_at", path, report, entryId),
     note: optionalText(value, "note", path, report, entryId),
   };
@@ -427,6 +432,7 @@ export function parseEntry(
     cross_refs: stringList(value, "cross_refs", path, report, id || entryIdHint),
     created_by: text(value, "created_by", path, report, id || entryIdHint, !lenient),
     author_agent: optionalText(value, "author_agent", path, report, id || entryIdHint),
+    source: optionalText(value, "source", path, report, id || entryIdHint),
     attested_at_commit: optionalText(value, "attested_at_commit", path, report, id || entryIdHint),
     promoted: parsePromoted(value.promoted, `${path}.promoted`, report, id || entryIdHint),
     retired: parseRetired(value.retired, `${path}.retired`, report, id || entryIdHint),
@@ -848,6 +854,10 @@ export function serializeEntry(entry: Entry, indent = "  "): string[] {
       if (evidence.tag !== null && evidence.tag !== undefined) entries.push(["tag", evidence.tag]);
       if (evidence.run_id !== null && evidence.run_id !== undefined) entries.push(["run_id", evidence.run_id]);
       if (evidence.url !== null && evidence.url !== undefined) entries.push(["url", evidence.url]);
+      if (evidence.path !== null && evidence.path !== undefined) entries.push(["path", evidence.path]);
+      if (evidence.line !== null && evidence.line !== undefined) entries.push(["line", evidence.line]);
+      if (evidence.command !== null && evidence.command !== undefined) entries.push(["command", evidence.command]);
+      if (evidence.exit_code !== null && evidence.exit_code !== undefined) entries.push(["exit_code", evidence.exit_code]);
       entries.push(["observed_at", evidence.observed_at]);
       if (evidence.note !== null && evidence.note !== undefined) entries.push(["note", evidence.note]);
       lines.push(`${indent}    - ${yamlFlowMap(entries)}`);
@@ -865,6 +875,7 @@ export function serializeEntry(entry: Entry, indent = "  "): string[] {
   if (entry.cross_refs.length > 0) field("cross_refs", yamlStringList(entry.cross_refs));
   field("created_by", yamlScalar(entry.created_by));
   if (entry.author_agent !== null) field("author_agent", yamlScalar(entry.author_agent));
+  if (entry.source !== null) field("source", yamlScalar(entry.source));
   if (entry.attested_at_commit !== null) field("attested_at_commit", yamlScalar(entry.attested_at_commit));
   if (entry.promoted === null) {
     // nothing to write; parseEntry treats a missing key as null

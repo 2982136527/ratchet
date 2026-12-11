@@ -5,9 +5,9 @@ deliberately short tool list, and refuses every release action that the Ratchet 
 for the exact commit. It is not a hosted service and it does not own inference. You bring a key and a
 model; Ratchet supplies the process.
 
-The harness is in progress for v0.4. This page documents the command, configuration, provider
-contract, and privacy boundary that the implementation follows. The gate, ledger, tick, and Studio
-commands are already available and do not require a provider key.
+This page documents the command, configuration, provider contract, kernel behavior, and privacy
+boundary of the v0.4 implementation. The gate, ledger, tick, and Studio commands do not require a
+provider key.
 
 ## Configure
 
@@ -132,6 +132,11 @@ ratchet code --print "..."      # one prompt in, final text out; no interaction
 ratchet code --brief            # print the process brief without calling a provider
 ```
 
+`--resume <id>` continues a saved session; `--last` resumes the newest one. `--print` never enters
+raw mode and fails closed on every `ask` permission, so it is safe in CI and pipes. For a scripted,
+key-free session (tests and CI), set `RATCHET_CODE_PROVIDER=fake` and
+`RATCHET_FAKE_SCRIPT=<path to a JSON array of turns>`.
+
 `--print` works in a non-TTY pipe. Ctrl-C aborts the in-flight request and leaves the session
 resumable. Every completed message and tool result is appended to a local session file.
 
@@ -140,13 +145,58 @@ writer exists, active rules that match the repository, shard budget headroom, th
 warnings, and the exact gate command that must pass before a release. The brief is deterministic,
 capped at 2 KB, and printed by `--brief` so a human can audit what the model was told.
 
+## Tools
+
+The agent gets eight tools: `read`, `grep`, `glob`, `write`, `edit` (exact-string replacement; the old
+string must match exactly once unless `replace_all` is set), `bash`, `ask_user`, and `note`. `read`,
+`grep`, and `glob` are repository-scoped and skip `.git`, `node_modules`, `dist`, `coverage`, and
+`.ratchet`. `bash` runs in the repository root and its output is capped.
+
+`note` records a ledger candidate: `kind: seen`, `source: session:<id>`, never a rule. It requires a
+statement (max 200 characters), a `class_key`, and at least one evidence item:
+
+- file: `path:line`, where the file exists in the repository;
+- commit: a full 40-character lowercase SHA;
+- command: `<command>; exit=<n>`, self-reported.
+
+Command evidence must be paired with `commit`, `file`, `check_run`, or `pr` evidence (`evidence.unpinned`
+otherwise). `ratchet ledger verify` counts command evidence as `self_reported` and never as verified.
+
+## Terminal and sessions
+
+Interactive mode uses raw-mode ANSI on the primary screen, never the alternate screen, so native
+scrollback is preserved. The transcript sits above a two-line footer (status bar plus one-line prompt).
+States are `IDLE`, `STREAM`, `TOOL`, `ASK`, and `GATE REFUSED`, with `BUDGET EXHAUSTED` shown when
+`code.max_turns` is reached.
+
+`Ctrl-C` aborts the in-flight provider request or child tool and keeps the session resumable; at the
+idle prompt it prints the resume command and exits 0. Permission answers are single keystrokes: `y`
+allow once, `s` allow this tool for the session, `n` or `Esc` deny. While `ask_user` is waiting, `Esc` or
+`Ctrl-C` returns `user_denied` to the model instead of hanging. Gated commands never prompt.
+
+Every message is appended to `.ratchet/local/sessions/<id>.jsonl`. When the transcript exceeds
+`code.compact_at` estimated tokens (characters / 4), older tool results are replaced by their first and
+last 20 lines plus a pointer to the session file. Compaction is deterministic and makes no model call.
+
+## `--print` contract and exit codes
+
+In `--print` mode, `stdout` carries only the final assistant text and `stderr` carries diagnostics,
+one-line tool traces, permission denials, and the plain gate refusal box; no ANSI escapes are emitted.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | completed |
+| 1 | provider/runtime error, or `max_turns` reached |
+| 2 | missing credentials or invalid config |
+| 3 | a gated command was blocked and the agent ended without resolving evidence |
+
 ## Permissions and gated commands
 
 `allow` runs without a prompt. `ask` prints the exact command or diff and waits for a terminal
 answer; the answer may be “allow for this session”. `deny` never runs.
 
 Permissions do not override `gated_commands`. Before a matching `bash` command runs, the harness
-checks the current HEAD with `ratchet gate verify --sha <HEAD> --require-ancestor`. A non-zero result
+checks the current HEAD with `ratchet gate verify --sha $(git rev-parse HEAD) --require-ancestor`. A non-zero result
 is returned to the model as the gate's own refusal, so the model cannot talk its way past it. The only
 fix is evidence: a green exact-SHA run on the default branch, verified in the same session.
 
@@ -183,8 +233,15 @@ ledger entry (`kind: seen`, `source: session:<id>`); it never promotes a rule.
 | Timeout | The request exceeded 120 seconds. Retry or check the endpoint before starting a longer session. |
 | Non-JSON stream event | The endpoint does not speak the selected streaming protocol. Check `provider`, `base_url`, and that streaming tool calls are supported. |
 
-CI never calls a real provider. Tests use a scripted fake provider and local mock streams, so the
-mechanics are proven with zero spend; real-provider verification uses a key supplied locally.
+CI never calls a real provider. Tests use `RATCHET_CODE_PROVIDER=fake` with a scripted
+`RATCHET_FAKE_SCRIPT`, plus local mock streams, so the mechanics are proven with zero spend;
+real-provider verification uses a key supplied locally.
+
+## Limits
+
+Tool-use quality with a weak model will be poor; the guarantee is process integrity, not benchmark
+performance. v0.4 has no TUI framework, alternate screen, GUI, IDE/LSP integration, hosted model,
+paid inference, or multi-repository orchestration.
 
 ## See also
 

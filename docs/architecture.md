@@ -46,6 +46,8 @@ flowchart LR
   CLI --> GATE["src/gate<br/>纯判定"]
   CLI --> LEDGER["src/ledger<br/>schema / lint / list / 序列化"]
   CLI --> TICK["src/tick<br/>窗口与信号"]
+  CLI --> CODE["src/code<br/>会话 / 工具 / 权限 / 门禁拦截"]
+  CODE --> CFG
   TICK -->|"只依赖类型与解析"| LEDGER
 ```
 
@@ -54,8 +56,10 @@ flowchart LR
 - **`src/cli` 是唯一边缘层。** 它做 I/O、读配置、调 git、渲染错误、决定退出码。
 - **域模块保持纯输入输出。** `gate.verifyExactSha(input, deps)`、`tick.planWindow(...)`、
   `ledger.isWatermarkRegression(...)` 都能在测试里直接调用。
-- **只允许的边**：`cli → {config, gate, ledger, tick}`、`tick → ledger`。没有环；除 `cli` 外
-  任何模块不得导入 `cli`。`scripts/lint-repo.ts` 机械检查。
+- **只允许的边**：`cli → {config, gate, ledger, tick, code}`、`tick → ledger`、`code → config`。
+  没有环；除 `cli` 外任何模块不得导入 `cli`。`scripts/lint-repo.ts` 机械检查无环与 cli 边界；
+  `code` 需要 gate/ledger 时由 `cli` 注入函数（`gate` 运行器、`note` 写入器），所以不新增
+  `code → gate/ledger` 的边。
 - **新增边先改本文。** 依赖方向是架构决定，不是 import 的副作用（R15）。
 
 ## 3. 配置：`ratchet.yaml`

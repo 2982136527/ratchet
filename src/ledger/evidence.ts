@@ -54,11 +54,15 @@ export function evidenceRef(evidence: Evidence): string {
       return `release:${evidence.repo}@${evidence.tag ?? ""}`;
     case "check_run":
       return `check:${evidence.repo}@${evidence.run_id ?? ""}`;
+    case "file":
+      return `file:${evidence.repo}@${evidence.path ?? ""}:${evidence.line ?? ""}`;
+    case "command":
+      return `command:${evidence.repo}@${evidence.command ?? ""}#${evidence.exit_code ?? ""}`;
   }
 }
 
 export function evidenceKey(evidence: Evidence): string {
-  return `${evidence.type}|${evidence.repo}|${evidence.sha ?? ""}|${evidence.number ?? ""}|${evidence.tag ?? ""}|${evidence.run_id ?? ""}`;
+  return `${evidence.type}|${evidence.repo}|${evidence.sha ?? ""}|${evidence.number ?? ""}|${evidence.tag ?? ""}|${evidence.run_id ?? ""}|${evidence.path ?? ""}|${evidence.line ?? ""}|${evidence.command ?? ""}|${evidence.exit_code ?? ""}`;
 }
 
 export function evidenceTarget(evidence: Evidence): string {
@@ -72,6 +76,10 @@ export function evidenceTarget(evidence: Evidence): string {
       return evidence.tag ?? "";
     case "check_run":
       return evidence.run_id ?? "";
+    case "file":
+      return `${evidence.path ?? ""}:${evidence.line ?? ""}`;
+    case "command":
+      return `${evidence.command ?? ""} (exit ${evidence.exit_code ?? "?"})`;
   }
 }
 

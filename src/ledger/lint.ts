@@ -235,34 +235,64 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
       if (observed > ctx.today.getTime()) push("evidence.future", `${id}: evidence observed_at is in the future`);
       if (latest === null || observed > latest) latest = observed;
     }
-    const refCount = [evidence.sha, evidence.number, evidence.tag, evidence.run_id].filter((value) => value !== null && value !== undefined).length;
-    if (refCount !== 1) {
-      push("evidence.ref_missing", `${id}: ${evidence.type} evidence must set exactly one of sha/number/tag/run_id`);
-    }
-    const target = evidenceTargetRef(evidence);
-    if (target === null) {
-      push("evidence.ref_missing", `${id}: ${evidence.type} evidence is missing its ${typeField(evidence.type)}`);
-    } else {
+    if (evidence.type === "file" || evidence.type === "command") {
       const key = evidenceKey(evidence);
       if (seenRefs.has(key)) push("evidence.duplicate", `${id}: duplicate evidence ${evidenceRef(evidence)}`);
       seenRefs.add(key);
-      if (evidence.type === "commit" && !/^[0-9a-f]{40}$/.test(evidence.sha ?? "")) {
-        push("evidence.sha_short", `${id}: commit sha must be 40 lowercase hex (got ${evidence.sha ?? "missing"})`);
+      if (evidence.type === "file") {
+        const filePath = evidence.path ?? "";
+        if (filePath.length === 0) {
+          push("evidence.ref_missing", `${id}: file evidence needs a path`);
+        } else if (filePath.startsWith("/") || filePath.split("/").includes("..")) {
+          push("evidence.ref_missing", `${id}: file evidence path must be repository-relative (got ${filePath})`);
+        } else if (ctx.settings.pathExists !== undefined && !ctx.settings.pathExists(filePath)) {
+          push("evidence.ref_missing", `${id}: file evidence path ${filePath} does not exist`);
+        }
+        if (evidence.line === null || evidence.line === undefined || !Number.isInteger(evidence.line) || evidence.line < 0) {
+          push("evidence.ref_missing", `${id}: file evidence needs a non-negative integer line`);
+        }
+      } else {
+        if ((evidence.command ?? "").trim().length === 0) {
+          push("evidence.ref_missing", `${id}: command evidence needs a non-empty command`);
+        }
+        if (evidence.exit_code === null || evidence.exit_code === undefined || !Number.isInteger(evidence.exit_code)) {
+          push("evidence.ref_missing", `${id}: command evidence needs an integer exit_code`);
+        }
       }
-      if ((evidence.type === "pr" || evidence.type === "issue") && (!Number.isInteger(evidence.number) || (evidence.number ?? 0) < 1)) {
-        push("evidence.ref_missing", `${id}: ${evidence.type} evidence needs a positive number`);
+    } else {
+      const refCount = [evidence.sha, evidence.number, evidence.tag, evidence.run_id].filter((value) => value !== null && value !== undefined).length;
+      if (refCount !== 1) {
+        push("evidence.ref_missing", `${id}: ${evidence.type} evidence must set exactly one of sha/number/tag/run_id`);
       }
-      if (evidence.type === "check_run" && !/^\d+$/.test(evidence.run_id ?? "")) {
-        push("evidence.ref_missing", `${id}: check evidence needs a numeric run id`);
-      }
-      if (evidence.type === "release" && (evidence.tag ?? "").length === 0) {
-        push("evidence.ref_missing", `${id}: release evidence needs a non-empty tag`);
+      const target = evidenceTargetRef(evidence);
+      if (target === null) {
+        push("evidence.ref_missing", `${id}: ${evidence.type} evidence is missing its ${typeField(evidence.type)}`);
+      } else {
+        const key = evidenceKey(evidence);
+        if (seenRefs.has(key)) push("evidence.duplicate", `${id}: duplicate evidence ${evidenceRef(evidence)}`);
+        seenRefs.add(key);
+        if (evidence.type === "commit" && !/^[0-9a-f]{40}$/.test(evidence.sha ?? "")) {
+          push("evidence.sha_short", `${id}: commit sha must be 40 lowercase hex (got ${evidence.sha ?? "missing"})`);
+        }
+        if ((evidence.type === "pr" || evidence.type === "issue") && (!Number.isInteger(evidence.number) || (evidence.number ?? 0) < 1)) {
+          push("evidence.ref_missing", `${id}: ${evidence.type} evidence needs a positive number`);
+        }
+        if (evidence.type === "check_run" && !/^\d+$/.test(evidence.run_id ?? "")) {
+          push("evidence.ref_missing", `${id}: check evidence needs a numeric run id`);
+        }
+        if (evidence.type === "release" && (evidence.tag ?? "").length === 0) {
+          push("evidence.ref_missing", `${id}: release evidence needs a non-empty tag`);
+        }
       }
     }
     const urlProblem = validateEvidenceUrl(evidence);
     if (urlProblem !== null) {
       push(urlProblem.startsWith("url is not") ? "evidence.url_invalid" : "evidence.url_mismatch", `${id}: ${urlProblem}`);
     }
+  }
+
+  if (entry.evidence.some((evidence) => evidence.type === "command") && !entry.evidence.some((evidence) => evidence.type === "commit" || evidence.type === "file" || evidence.type === "check_run" || evidence.type === "pr")) {
+    push("evidence.unpinned", `${id}: command evidence is self-reported; pair it with commit, file, check_run, or pr evidence`);
   }
 
   const last = parseInstant(entry.last_evidence_at);
@@ -317,6 +347,9 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
   }
 
   if (!isHandle(entry.created_by)) push("schema.invalid", `${id}: created_by must be a human GitHub handle`);
+  if (entry.source !== null && !/^session:[a-z0-9-]{1,64}$/.test(entry.source)) {
+    push("source.invalid", `${id}: source must be session:<session-id> (got ${entry.source})`);
+  }
 
   for (const ref of entry.cross_refs) {
     if (ref === id) {
@@ -478,6 +511,8 @@ function typeField(type: Evidence["type"]): string {
   if (type === "commit") return "sha";
   if (type === "pr" || type === "issue") return "number";
   if (type === "release") return "tag";
+  if (type === "file") return "path";
+  if (type === "command") return "command";
   return "run_id";
 }
 
@@ -485,6 +520,8 @@ function evidenceTargetRef(evidence: Evidence): string | null {
   if (evidence.type === "commit") return evidence.sha ?? null;
   if (evidence.type === "pr" || evidence.type === "issue") return evidence.number === null || evidence.number === undefined ? null : String(evidence.number);
   if (evidence.type === "release") return evidence.tag ?? null;
+  if (evidence.type === "file") return evidence.path ?? null;
+  if (evidence.type === "command") return evidence.command ?? null;
   return evidence.run_id ?? null;
 }
 

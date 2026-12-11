@@ -103,10 +103,10 @@ live snapshot for this repository at
 [2982136527.github.io/ratchet/studio/](https://2982136527.github.io/ratchet/studio/), or build your own
 with `ratchet studio build`.
 
-### Code — an agent that cannot ship what it cannot prove (v0.4, in progress)
+### Code — an agent that cannot ship what it cannot prove
 
-`ratchet code` is an in-progress v0.4 terminal coding harness (not yet released) that streams from an
-OpenAI-compatible endpoint or Anthropic against a small tool set: `read`, `write`, `edit`, `grep`,
+`ratchet code` is the v0.4 terminal coding harness. It streams from an OpenAI-compatible endpoint or
+Anthropic against a small tool set: `read`, `write`, `edit`, `grep`,
 `glob`, `bash`, `ask_user`, and `note`. By default, `write`, `edit`, and `bash` print the diff or
 exact command and ask for confirmation before running, while each completed message and tool result is
 appended to a local resumable session file. Release commands matching `code.gated_commands` (by
@@ -366,8 +366,9 @@ argued with at release time.
 - **v0.3 — Studio (not released).** One offline page for people who do not write CI: read the ledger,
   its evidence, candidates, ticks, and audit numbers, and see which review claims are proven. It is a
   renderer, not a hosted dashboard; a desktop client is later.
-- **v0.4 — Code (in progress).** A thin terminal harness around OpenAI-compatible and Anthropic
-  providers: a small tool set, session save/resume, deterministic compaction, a process brief, and
+- **v0.4 — Code kernel (not released).** Interactive and `--print` sessions around OpenAI-compatible
+  and Anthropic providers, plus a scripted `fake` provider for CI: eight tools including `note`,
+  per-tool permissions, session save/resume, deterministic compaction, a 2 KB process brief, and
   gated release commands that cannot be talked past.
 - **1.0 — later.** Multi-repo ledgers, app-based tag creation, and an audit dashboard rebuilt from
   git.

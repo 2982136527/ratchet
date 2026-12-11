@@ -621,6 +621,7 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
       cross_refs: [],
       created_by: by,
       author_agent: command.authorAgent,
+      source: null,
       attested_at_commit: null,
       promoted: null,
       retired: null,
@@ -1776,7 +1777,8 @@ async function runVerify(command: Extract<LedgerCommand, { kind: "ledger-verify"
   const summary =
     report.checked === 0
       ? "no promoted entries to verify"
-      : report.checked + (report.checked === 1 ? " promoted entry checked · " : " promoted entries checked · ") + failures.length + " failed · " + warnings.length + " warnings";
+      : report.checked + (report.checked === 1 ? " promoted entry checked · " : " promoted entries checked · ") + failures.length + " failed · " + warnings.length + " warnings" +
+        (report.self_reported > 0 ? " · " + report.self_reported + " self-reported command evidence not verified" : "");
   const human = ["verify: " + context.config.repo + " @ " + context.config.default_branch];
   for (const item of report.failures) human.push("FAIL " + item.code + " " + item.entry_id + ": " + item.message);
   for (const item of report.warnings) human.push("WARN " + item.code + " " + item.entry_id + ": " + item.message);
@@ -1794,6 +1796,7 @@ async function runVerify(command: Extract<LedgerCommand, { kind: "ledger-verify"
       repo: context.config.repo,
       default_branch: context.config.default_branch,
       checked: report.checked,
+      self_reported: report.self_reported,
       passed: report.checked - failedIds.size,
       failures: report.failures,
       warnings: report.warnings,

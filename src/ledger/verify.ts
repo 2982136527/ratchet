@@ -10,6 +10,7 @@ export interface VerifyIssue {
 
 export interface VerifyReport {
   checked: number;
+  self_reported: number;
   failures: VerifyIssue[];
   warnings: VerifyIssue[];
   api_error: string | null;
@@ -85,6 +86,7 @@ export async function verifyPromotedEntries(entries: Entry[], options: VerifyOpt
   const warnings: VerifyIssue[] = [];
   let apiError: string | null = null;
   let checked = 0;
+  let selfReported = 0;
 
   const call = async (path: string, label: string): Promise<unknown | null | "failed"> => {
     try {
@@ -111,8 +113,13 @@ export async function verifyPromotedEntries(entries: Entry[], options: VerifyOpt
     checked += 1;
 
     for (const evidence of entry.evidence) {
+      if (evidence.type === "command") {
+        selfReported += 1;
+        continue;
+      }
       const path = evidencePath(evidence);
       if (path === null) {
+        if (evidence.type === "file") continue;
         failures.push(issue("verify.evidence_incomplete", entry, `${evidenceRef(evidence)} has no ref for its type`, `${entry.id} evidence`));
         continue;
       }
@@ -160,5 +167,5 @@ export async function verifyPromotedEntries(entries: Entry[], options: VerifyOpt
     }
   }
 
-  return { checked, failures, warnings, api_error: apiError };
+  return { checked, self_reported: selfReported, failures, warnings, api_error: apiError };
 }
