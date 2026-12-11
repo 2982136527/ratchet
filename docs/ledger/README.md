@@ -29,8 +29,10 @@ docs/ledger/
 
 | 分片 | 作用域 | Owner | 条目 |
 | --- | --- | --- | --- |
-| `release` | 发布、tag、CI 绿、回滚 | `role:release-owner` | 3 |
-| `verification/ci` | CI 红跑、复现纪律 | `role:verification-owner` | 2 |
+| `release` | 发布、tag、CI 绿、回滚（新候选的入口） | `role:release-owner` | 0 |
+| `release/history` | 已固定证据的发布类条目 | `role:release-owner` | 3 |
+| `verification/ci` | CI 红跑、复现纪律（新候选的入口） | `role:verification-owner` | 0 |
+| `verification/ci-2` | 已固定证据的 CI 红跑条目 | `role:verification-owner` | 2 |
 | `verification/release` | 发布/verify 路径的红跑 | `role:verification-owner` | 1 |
 | `verification/discipline` | 修类、flake 这类非流水线的验证纪律 | `role:verification-owner` | 2 |
 | `process` | 评审、合并、head、报告负空间、计数 | `role:rules-owner` | 4 |
@@ -42,6 +44,8 @@ docs/ledger/
 
 分片名可以带命名空间（`verification/ci`），ID 前缀只取第一段（`L-verification-*`），文件名由
 `index.yaml` 的 `path` 决定（`shards/verification-ci.yaml`）。拆片因此不需要改任何已有 ID。
+同一作用域有多个分片时，tick 把新候选写进序列化后字节数最小的那个；拆出来的历史分片不会把新批次
+挤回一个分片。
 
 `merge` 和 `artifact` 是 2026-12-11 按作用域拆出来的：`process`、`release` 再加两条就撞 150 行
 上限，而撞上限的后果不是报错，是 **tick 静默跳过候选**（`SKIPPED CANDIDATES` + `shard.over_budget`）。

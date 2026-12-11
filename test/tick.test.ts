@@ -16,6 +16,7 @@ import type {
 import { classifyPulls, scanFixReleases, scanRedOnMain, scanRepeatFixes, scanReverts } from "../src/tick/scan";
 import { applyProposals, applyProposalsIsolated, chooseShard, planProposals } from "../src/tick/plan";
 import { contentEntryId, evidenceIdentity } from "../src/ledger/ids";
+import { emptyEntry } from "../src/ledger/model";
 import { violation } from "../src/ledger/messages";
 import { hasCostMarker } from "../src/ledger/evidence";
 import { runTick } from "../src/tick/run";
@@ -865,6 +866,36 @@ describe("namespaced shards", () => {
     expect(chooseShard(red("reviewed-head"), shards)?.name).toBe("verification/ci");
     expect(chooseShard(red("publish @acme/cli"), shards)?.name).toBe("verification/release");
     expect(chooseShard(red("verify exact SHA"), shards)?.name).toBe("verification/release");
+  });
+
+  test("candidates fill sibling shards by remaining bytes", () => {
+    const findings = scanRedOnMain(input({ runs: [run({ name: "ci" }), run({ id: "101", name: "test", url: "https://github.com/acme/app/actions/runs/101" })] }));
+    expect(findings).toHaveLength(2);
+    const proposals = planProposals(findings, [], new Set(), "T-acme_app-20261210T0000Z", {
+      min_distinct_dates: 3,
+      allow_s1_single_event: true,
+    });
+    const siblingShards = [
+      { name: "verification/ci", owner: "role:verification-owner", handle: "alice" },
+      { name: "verification/ci-2", owner: "role:verification-owner", handle: "alice" },
+    ];
+    const history = emptyEntry("L-verification-0001", "verification/ci-2", "role:verification-owner");
+    const docs = new Map([
+      ["verification/ci", { schema_version: 1 as const, shard: "verification/ci", updated_at: "", entries: [] }],
+      ["verification/ci-2", { schema_version: 1 as const, shard: "verification/ci-2", updated_at: "", entries: [history] }],
+    ]);
+    const applied = applyProposals(
+      proposals,
+      docs,
+      siblingShards,
+      new Set([history.id]),
+      "T-acme_app-20261210T0000Z",
+      "2026-12-10T00:00:00Z",
+      defaultConfig("acme/app").ledger.budget,
+    );
+    expect(applied.applied).toHaveLength(2);
+    expect(applied.shardDocs.get("verification/ci")?.entries).toHaveLength(1);
+    expect(applied.shardDocs.get("verification/ci-2")?.entries).toHaveLength(2);
   });
 
   test("a namespaced shard keeps the entry id prefix of its first segment", () => {

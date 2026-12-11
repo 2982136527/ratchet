@@ -4,6 +4,7 @@ import type { Violation } from "../ledger/messages";
 import { evidenceKey } from "../ledger/evidence";
 import { contentEntryId, evidenceIdentity } from "../ledger/ids";
 import type { Finding, FindingEvidence } from "./model";
+import { serializeShard } from "../ledger/docs";
 
 export type ProposalAction = "new_candidate" | "add_evidence" | "verify_open" | "propose_promotion" | "none";
 
@@ -167,11 +168,10 @@ export function pipelineOf(finding: Finding): string | null {
   return /publish|release|verify|tag/i.test(check) ? "release" : "ci";
 }
 
-export function chooseShard(
-  finding: Finding,
-  shards: Array<{ name: string; owner: string; handle: string }>,
-): { name: string; owner: string; handle: string } | null {
-  if (shards.length === 0) return null;
+type ShardChoice = { name: string; owner: string; handle: string };
+
+function shardChoices(finding: Finding, shards: ShardChoice[]): ShardChoice[] {
+  if (shards.length === 0) return [];
   const hints: Record<Finding["signal"], string[]> = {
     S1: ["release"],
     S2: ["process"],
@@ -182,10 +182,22 @@ export function chooseShard(
   for (const hint of hints[finding.signal]) {
     const candidates = shards.filter((shard) => shard.name.toLowerCase().includes(hint));
     if (candidates.length === 0) continue;
-    const narrowed = pipeline === null ? undefined : candidates.find((shard) => shard.name.toLowerCase().includes(pipeline));
-    return narrowed ?? candidates[0] ?? null;
+    const primary = candidates.filter(
+      (shard) => shard.name === hint || shard.name.startsWith(`${hint}/`) || shard.name.startsWith(`${hint}-`),
+    );
+    const pool = primary.length > 0 ? primary : candidates.slice(0, 1);
+    // `verification` is split by pipeline; without a pipeline, prefer the first
+    // shard so a finding never falls into the unrelated discipline shard.
+    if (pipeline === null) return hint === "verification" ? pool.slice(0, 1) : pool;
+    const narrowed = pool.filter((shard) => shard.name.toLowerCase().includes(pipeline));
+    return narrowed.length > 0 ? narrowed : pool.slice(0, 1);
   }
-  return shards.slice().sort((left, right) => left.name.localeCompare(right.name))[0] ?? null;
+  const sorted = shards.slice().sort((left, right) => left.name.localeCompare(right.name));
+  return sorted[0] === undefined ? [] : [sorted[0]];
+}
+
+export function chooseShard(finding: Finding, shards: ShardChoice[]): ShardChoice | null {
+  return shardChoices(finding, shards)[0] ?? null;
 }
 
 export interface ApplyResult {
@@ -240,19 +252,14 @@ export function applyProposals(
         applied.push({ proposal, entry_id: proposal.entry_id });
         continue;
       }
-      const shard = chooseShard(finding, shards);
-      if (shard === null) {
-        applied.push({ proposal, entry_id: null });
-        continue;
-      }
-      const doc = docs.get(shard.name);
-      if (doc === undefined) {
+      const choices = shardChoices(finding, shards).filter((shard) => docs.has(shard.name));
+      if (choices.length === 0) {
         applied.push({ proposal, entry_id: null });
         continue;
       }
       const first = finding.evidence[0];
       const id = contentEntryId(
-        shard.name,
+        (choices[0] as ShardChoice).name,
         finding.class_key,
         first === undefined ? finding.class_key : evidenceIdentity(first),
       );
@@ -263,7 +270,7 @@ export function applyProposals(
       allIds.add(id);
       const evidence = finding.evidence.slice(0, budget.evidence_max).map((item) => findingToEvidence(item, tickId));
       const lastEvidenceAt = evidence.reduce((max, item) => (Date.parse(item.observed_at) > Date.parse(max) ? item.observed_at : max), evidence[0]?.observed_at ?? atIso);
-      const entry: Entry = {
+      const build = (shard: ShardChoice): Entry => ({
         id,
         statement: finding.statement.slice(0, 200),
         why: finding.why,
@@ -290,8 +297,25 @@ export function applyProposals(
         version: 1,
         created_at: atIso,
         updated_at: atIso,
-      };
-      doc.entries.push(entry);
+      });
+      let selected: { shard: ShardChoice; entry: Entry; bytes: number } | null = null;
+      for (const shard of choices) {
+        const doc = docs.get(shard.name);
+        if (doc === undefined) continue;
+        const entry = build(shard);
+        const bytes = serializeShard({ ...doc, entries: [...doc.entries, entry] }).length;
+        if (selected === null || bytes < selected.bytes) selected = { shard, entry, bytes };
+      }
+      if (selected === null) {
+        applied.push({ proposal, entry_id: null });
+        continue;
+      }
+      const doc = docs.get(selected.shard.name);
+      if (doc === undefined) {
+        applied.push({ proposal, entry_id: null });
+        continue;
+      }
+      doc.entries.push(selected.entry);
       doc.updated_at = atIso;
       record("add", id, null, { state: "candidate", class_key: finding.class_key }, `tick ${tickId} found ${finding.class_key}`);
       applied.push({ proposal, entry_id: id });

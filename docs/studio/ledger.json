@@ -52,20 +52,38 @@
         "byte_limit": 8192
       },
       {
+        "name": "release/history",
+        "path": "docs/ledger/shards/release-2.yaml",
+        "lines": 65,
+        "bytes": 3786,
+        "entries": 3,
+        "line_limit": 150,
+        "byte_limit": 8192
+      },
+      {
         "name": "release",
         "path": "docs/ledger/shards/release.yaml",
-        "lines": 83,
-        "bytes": 4105,
-        "entries": 3,
+        "lines": 4,
+        "bytes": 84,
+        "entries": 0,
+        "line_limit": 150,
+        "byte_limit": 8192
+      },
+      {
+        "name": "verification/ci-2",
+        "path": "docs/ledger/shards/verification-ci-2.yaml",
+        "lines": 46,
+        "bytes": 3321,
+        "entries": 2,
         "line_limit": 150,
         "byte_limit": 8192
       },
       {
         "name": "verification/ci",
         "path": "docs/ledger/shards/verification-ci.yaml",
-        "lines": 61,
-        "bytes": 3556,
-        "entries": 2,
+        "lines": 4,
+        "bytes": 92,
+        "entries": 0,
         "line_limit": 150,
         "byte_limit": 8192
       },
@@ -89,8 +107,8 @@
       }
     ],
     "session": {
-      "bytes": 14666,
-      "lines": 296,
+      "bytes": 15090,
+      "lines": 305,
       "budget_bytes": 24576,
       "budget_lines": 450
     }
@@ -98,7 +116,7 @@
   "counts": {
     "entries": 16,
     "archived": 0,
-    "shards": 7,
+    "shards": 9,
     "rules": 3,
     "guards": 0,
     "candidates": 13,
@@ -554,7 +572,7 @@
       "id": "L-release-0001",
       "statement": "tag 只落在精确 SHA 有 completed green push run 的 commit 上。",
       "state": "candidate",
-      "shard": "release",
+      "shard": "release/history",
       "class_key": "release-exact-sha",
       "severity": "S1",
       "review_basis": null,
@@ -612,7 +630,7 @@
       "id": "L-release-0002",
       "statement": "cancelled 不是绿；只认 completed + success。",
       "state": "candidate",
-      "shard": "release",
+      "shard": "release/history",
       "class_key": "release-cancelled-not-green",
       "severity": "S2",
       "review_basis": null,
@@ -670,7 +688,7 @@
       "id": "L-release-0003",
       "statement": "发版节奏不能超过验证耗时。",
       "state": "candidate",
-      "shard": "release",
+      "shard": "release/history",
       "class_key": "release-cadence-budget",
       "severity": "S2",
       "review_basis": null,
@@ -715,7 +733,7 @@
       "id": "L-verification-0002",
       "statement": "测试必须先在旧代码上红。",
       "state": "candidate",
-      "shard": "verification/ci",
+      "shard": "verification/ci-2",
       "class_key": "verification-red-before-green",
       "severity": "S2",
       "review_basis": null,
@@ -773,7 +791,7 @@
       "id": "L-verification-0004",
       "statement": "reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.",
       "state": "candidate",
-      "shard": "verification/ci",
+      "shard": "verification/ci-2",
       "class_key": "red-reviewed-head-reviewed-head-matches-the-current-head",
       "severity": "S3",
       "review_basis": null,
@@ -1068,7 +1086,7 @@
       "statement": "tag 只落在精确 SHA 有 completed green push run 的 commit 上。",
       "class_key": "release-exact-sha",
       "severity": "S1",
-      "shard": "release",
+      "shard": "release/history",
       "dates": 1,
       "required_dates": 3,
       "s1_eligible": true,
@@ -1080,7 +1098,7 @@
       "statement": "cancelled 不是绿；只认 completed + success。",
       "class_key": "release-cancelled-not-green",
       "severity": "S2",
-      "shard": "release",
+      "shard": "release/history",
       "dates": 3,
       "required_dates": 3,
       "s1_eligible": false,
@@ -1092,7 +1110,7 @@
       "statement": "发版节奏不能超过验证耗时。",
       "class_key": "release-cadence-budget",
       "severity": "S2",
-      "shard": "release",
+      "shard": "release/history",
       "dates": 2,
       "required_dates": 3,
       "s1_eligible": false,
@@ -1104,7 +1122,7 @@
       "statement": "测试必须先在旧代码上红。",
       "class_key": "verification-red-before-green",
       "severity": "S2",
-      "shard": "verification/ci",
+      "shard": "verification/ci-2",
       "dates": 1,
       "required_dates": 3,
       "s1_eligible": false,
@@ -1116,7 +1134,7 @@
       "statement": "reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.",
       "class_key": "red-reviewed-head-reviewed-head-matches-the-current-head",
       "severity": "S3",
-      "shard": "verification/ci",
+      "shard": "verification/ci-2",
       "dates": 1,
       "required_dates": 3,
       "s1_eligible": false,
@@ -1245,19 +1263,19 @@
       },
       {
         "id": "ledger_size",
-        "value": 14666,
+        "value": 15090,
         "unit": "bytes",
-        "numerator": 14666,
+        "numerator": 15090,
         "denominator": 24576,
         "status": "ok",
         "detail": {
-          "session_lines": 296,
+          "session_lines": 305,
           "session_budget_bytes": 24576,
           "session_budget_lines": 450,
           "max_shard": "process",
           "max_shard_lines": 107,
           "max_shard_bytes": 5090,
-          "shards": 7,
+          "shards": 9,
           "rules_lines": 59,
           "rules_budget": 200
         },
@@ -1311,18 +1329,32 @@
           "entries": 4
         },
         {
+          "path": "docs/ledger/shards/release-2.yaml",
+          "shard": "release/history",
+          "lines": 65,
+          "bytes": 3786,
+          "entries": 3
+        },
+        {
           "path": "docs/ledger/shards/release.yaml",
           "shard": "release",
-          "lines": 83,
-          "bytes": 4105,
-          "entries": 3
+          "lines": 4,
+          "bytes": 84,
+          "entries": 0
+        },
+        {
+          "path": "docs/ledger/shards/verification-ci-2.yaml",
+          "shard": "verification/ci-2",
+          "lines": 46,
+          "bytes": 3321,
+          "entries": 2
         },
         {
           "path": "docs/ledger/shards/verification-ci.yaml",
           "shard": "verification/ci",
-          "lines": 61,
-          "bytes": 3556,
-          "entries": 2
+          "lines": 4,
+          "bytes": 92,
+          "entries": 0
         },
         {
           "path": "docs/ledger/shards/verification-discipline.yaml",
@@ -1340,8 +1372,8 @@
         }
       ],
       "session": {
-        "bytes": 14666,
-        "lines": 296,
+        "bytes": 15090,
+        "lines": 305,
         "budget_bytes": 24576,
         "budget_lines": 450,
         "largest_shard": "docs/ledger/shards/process.yaml"

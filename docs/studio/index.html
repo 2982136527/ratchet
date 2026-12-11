@@ -89,8 +89,8 @@ footer code { display: block; margin-top: 6px; }
     <dt>Owner handles</dt><dd>2982136527</dd>
     <dt>Ledger schema</dt><dd>1</dd>
     <dt>Last tick</dt><dd>no tick report yet</dd>
-    <dt>Ledger</dt><dd>Entries: 16 · Promoted: 3 · Candidates: 13 · Rules: 3 · Guards: 0 · Shards: 7</dd>
-    <dt>Session budget</dt><dd>296 / 450 lines · 14666 / 24576 bytes</dd>
+    <dt>Ledger</dt><dd>Entries: 16 · Promoted: 3 · Candidates: 13 · Rules: 3 · Guards: 0 · Shards: 9</dd>
+    <dt>Session budget</dt><dd>305 / 450 lines · 15090 / 24576 bytes</dd>
   </dl>
   <h3>Shard budget</h3>
   <table class="grid">
@@ -118,17 +118,31 @@ footer code { display: block; margin-top: 6px; }
   <td><span class="chip ok">within budget</span></td>
 </tr>
 <tr>
-  <td><code>release</code><p class="muted">docs/ledger/shards/release.yaml</p></td>
-  <td>83 / 150</td>
-  <td>4105 / 8192</td>
+  <td><code>release/history</code><p class="muted">docs/ledger/shards/release-2.yaml</p></td>
+  <td>65 / 150</td>
+  <td>3786 / 8192</td>
   <td>3</td>
   <td><span class="chip ok">within budget</span></td>
 </tr>
 <tr>
-  <td><code>verification/ci</code><p class="muted">docs/ledger/shards/verification-ci.yaml</p></td>
-  <td>61 / 150</td>
-  <td>3556 / 8192</td>
+  <td><code>release</code><p class="muted">docs/ledger/shards/release.yaml</p></td>
+  <td>4 / 150</td>
+  <td>84 / 8192</td>
+  <td>0</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+<tr>
+  <td><code>verification/ci-2</code><p class="muted">docs/ledger/shards/verification-ci-2.yaml</p></td>
+  <td>46 / 150</td>
+  <td>3321 / 8192</td>
   <td>2</td>
+  <td><span class="chip ok">within budget</span></td>
+</tr>
+<tr>
+  <td><code>verification/ci</code><p class="muted">docs/ledger/shards/verification-ci.yaml</p></td>
+  <td>4 / 150</td>
+  <td>92 / 8192</td>
+  <td>0</td>
   <td><span class="chip ok">within budget</span></td>
 </tr>
 <tr>
@@ -230,7 +244,7 @@ footer code { display: block; margin-top: 6px; }
 <tr data-row>
   <td><code>L-release-0001</code><p class="statement">tag 只落在精确 SHA 有 completed green push run 的 commit 上。</p></td>
   <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
-  <td>release<br><code class="muted">release-exact-sha</code></td>
+  <td>release/history<br><code class="muted">release-exact-sha</code></td>
   <td><span class="sev sev-S1">S1</span></td>
   <td><div class="evidence"><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.880" rel="noreferrer">release yetone/magpie-releases#v0.1.880</a><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.1049" rel="noreferrer">release yetone/magpie-releases#v0.1.1049</a><a href="https://github.com/yetone/magpie/commit/690d4c921a3e135df91db48dac93bd6ce8116b02" rel="noreferrer">commit yetone/magpie#690d4c921a3e135df91db48dac93bd6ce8116b02</a></div></td>
   <td>—</td>
@@ -239,7 +253,7 @@ footer code { display: block; margin-top: 6px; }
 <tr data-row>
   <td><code>L-release-0002</code><p class="statement">cancelled 不是绿；只认 completed + success。</p></td>
   <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
-  <td>release<br><code class="muted">release-cancelled-not-green</code></td>
+  <td>release/history<br><code class="muted">release-cancelled-not-green</code></td>
   <td><span class="sev sev-S2">S2</span></td>
   <td><div class="evidence"><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.1049" rel="noreferrer">release yetone/magpie-releases#v0.1.1049</a><a href="https://github.com/yetone/magpie/commit/881497507c0aeeb2756f61b590b76a77131cedcf" rel="noreferrer">commit yetone/magpie#881497507c0aeeb2756f61b590b76a77131cedcf</a><a href="https://github.com/yetone/magpie/commit/60a02bbae879a634eb2e054f3ea9f36c22243a4c" rel="noreferrer">commit yetone/magpie#60a02bbae879a634eb2e054f3ea9f36c22243a4c</a></div></td>
   <td>—</td>
@@ -248,7 +262,7 @@ footer code { display: block; margin-top: 6px; }
 <tr data-row>
   <td><code>L-release-0003</code><p class="statement">发版节奏不能超过验证耗时。</p></td>
   <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
-  <td>release<br><code class="muted">release-cadence-budget</code></td>
+  <td>release/history<br><code class="muted">release-cadence-budget</code></td>
   <td><span class="sev sev-S2">S2</span></td>
   <td><div class="evidence"><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.1049" rel="noreferrer">release yetone/magpie-releases#v0.1.1049</a><a href="https://github.com/yetone/magpie/commit/1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240" rel="noreferrer">commit yetone/magpie#1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240</a></div></td>
   <td>—</td>
@@ -257,7 +271,7 @@ footer code { display: block; margin-top: 6px; }
 <tr data-row>
   <td><code>L-verification-0002</code><p class="statement">测试必须先在旧代码上红。</p></td>
   <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
-  <td>verification/ci<br><code class="muted">verification-red-before-green</code></td>
+  <td>verification/ci-2<br><code class="muted">verification-red-before-green</code></td>
   <td><span class="sev sev-S2">S2</span></td>
   <td><div class="evidence"><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.880" rel="noreferrer">release yetone/magpie-releases#v0.1.880</a><a href="https://github.com/yetone/magpie/commit/926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23" rel="noreferrer">commit yetone/magpie#926bcaa37964bb3f3bfdfe99979fd29e7e6a4c23</a><a href="https://github.com/yetone/magpie-releases/releases/tag/v0.1.1049" rel="noreferrer">release yetone/magpie-releases#v0.1.1049</a></div></td>
   <td>—</td>
@@ -266,7 +280,7 @@ footer code { display: block; margin-top: 6px; }
 <tr data-row>
   <td><code>L-verification-0004</code><p class="statement">reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.</p></td>
   <td><span class="chip muted">not promoted</span><p class="muted">candidate</p></td>
-  <td>verification/ci<br><code class="muted">red-reviewed-head-reviewed-head-matches-the-current-head</code></td>
+  <td>verification/ci-2<br><code class="muted">red-reviewed-head-reviewed-head-matches-the-current-head</code></td>
   <td><span class="sev sev-S3">S3</span></td>
   <td><div class="evidence"><a href="https://github.com/2982136527/ratchet/actions/runs/48638748355" rel="noreferrer">check_run 2982136527/ratchet#48638748355</a><a href="https://github.com/2982136527/ratchet/actions/runs/48638802662" rel="noreferrer">check_run 2982136527/ratchet#48638802662</a><a href="https://github.com/2982136527/ratchet/actions/runs/48639633574" rel="noreferrer">check_run 2982136527/ratchet#48639633574</a><a href="https://github.com/2982136527/ratchet/pull/6" rel="noreferrer">pr 2982136527/ratchet#6</a><a href="https://github.com/2982136527/ratchet/pull/5" rel="noreferrer">pr 2982136527/ratchet#5</a></div></td>
   <td>—</td>
@@ -342,35 +356,35 @@ footer code { display: block; margin-top: 6px; }
   <td>—</td>
 </tr>
 <tr data-row>
-  <td><code>L-release-0001</code><p class="statement">tag 只落在精确 SHA 有 completed green push run 的 commit 上。</p><p class="muted">release · <code>release-exact-sha</code></p></td>
+  <td><code>L-release-0001</code><p class="statement">tag 只落在精确 SHA 有 completed green push run 的 commit 上。</p><p class="muted">release/history · <code>release-exact-sha</code></p></td>
   <td><span class="sev sev-S1">S1</span></td>
   <td>1</td>
   <td>eligible now (S1 + evidence)</td>
   <td>—</td>
 </tr>
 <tr data-row>
-  <td><code>L-release-0002</code><p class="statement">cancelled 不是绿；只认 completed + success。</p><p class="muted">release · <code>release-cancelled-not-green</code></p></td>
+  <td><code>L-release-0002</code><p class="statement">cancelled 不是绿；只认 completed + success。</p><p class="muted">release/history · <code>release-cancelled-not-green</code></p></td>
   <td><span class="sev sev-S2">S2</span></td>
   <td>3</td>
   <td>eligible now (S1 + evidence)</td>
   <td>—</td>
 </tr>
 <tr data-row>
-  <td><code>L-release-0003</code><p class="statement">发版节奏不能超过验证耗时。</p><p class="muted">release · <code>release-cadence-budget</code></p></td>
+  <td><code>L-release-0003</code><p class="statement">发版节奏不能超过验证耗时。</p><p class="muted">release/history · <code>release-cadence-budget</code></p></td>
   <td><span class="sev sev-S2">S2</span></td>
   <td>2</td>
   <td>1 more distinct date</td>
   <td>—</td>
 </tr>
 <tr data-row>
-  <td><code>L-verification-0002</code><p class="statement">测试必须先在旧代码上红。</p><p class="muted">verification/ci · <code>verification-red-before-green</code></p></td>
+  <td><code>L-verification-0002</code><p class="statement">测试必须先在旧代码上红。</p><p class="muted">verification/ci-2 · <code>verification-red-before-green</code></p></td>
   <td><span class="sev sev-S2">S2</span></td>
   <td>1</td>
   <td>2 more distinct dates</td>
   <td>—</td>
 </tr>
 <tr data-row>
-  <td><code>L-verification-0004</code><p class="statement">reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.</p><p class="muted">verification/ci · <code>red-reviewed-head-reviewed-head-matches-the-current-head</code></p></td>
+  <td><code>L-verification-0004</code><p class="statement">reviewed-head failed 5 times on merged PRs #4, #5, #6 (Reviewed-head matches the current head); no issue owns the red.</p><p class="muted">verification/ci-2 · <code>red-reviewed-head-reviewed-head-matches-the-current-head</code></p></td>
   <td><span class="sev sev-S3">S3</span></td>
   <td>1</td>
   <td>2 more distinct dates</td>
@@ -451,9 +465,9 @@ footer code { display: block; margin-top: 6px; }
 </tr>
 <tr>
   <td><code>ledger_size</code></td>
-  <td>14666 B</td>
+  <td>15090 B</td>
   <td><span class="chip ok">ok</span></td>
-  <td>14666 / 24576</td>
+  <td>15090 / 24576</td>
   <td>ledger.shards, ledger.rules, AGENTS.md</td>
   <td><code>ratchet audit --offline --json</code></td>
 </tr>
