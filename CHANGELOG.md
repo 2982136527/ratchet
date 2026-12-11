@@ -20,6 +20,10 @@ identity gets a checked-in registry that `lint` and `doctor` check.
   flags; a v0.1 binary rejects them, so move a workflow's pin to `v0.2.0` before adding `--budget`.
 - The three agent lint findings only fire on entries (and rules) that set `author_agent`, so a
   repository without a registry gains no new errors until an agent writes.
+- Agent review now needs a registry row. `ledger.promotion.agent_handles` is deprecated: `ledger
+  promote` reads only `docs/ledger/agents.yaml`, so a login listed only in `ratchet.yaml` no longer
+  records `review_basis: agent`. `ledger lint` and `ratchet doctor` warn while the old list is
+  non-empty and name the migration; v0.3 removes the key.
 - `ledger verify` changes meaning: v0.1's documented `open_since` verify subcommand was never wired,
   so no working command disappears; the name now re-checks every promoted entry.
 
@@ -33,20 +37,30 @@ identity gets a checked-in registry that `lint` and `doctor` check.
   the authoritative check after a merge (ADR-0005 D2).
 - `ratchet init --crew`: writes `docs/ledger/agents.yaml`, appends shard owner lines to
   `.github/CODEOWNERS`, and adds `.github/workflows/ratchet-budget.yml`, the post-merge budget job
-  running `ledger lint --strict` on the same pin as the other adopt workflows (ADR-0005 D3/D4).
+  running `ledger lint --strict` on the same pin as the other adopt workflows (ADR-0005 D3/D4). The
+  seeded row names the agent's GitHub login in `github_handles`, so a freshly initialized repository
+  already classifies that agent's review correctly.
 - `ledger add --author-agent <key>` records the automation identity next to `created_by`. Lint rejects
   an unregistered `author_agent` (`agent.unregistered`), an agent that signed its own `verified_by`
   (`agent.self_review`), and an agent used as both author and reviewer (`agent.dual_role`).
 - `ratchet ledger verify`: re-reads every promoted entry's evidence and `attested_at_commit` from
   GitHub, checking existence, commit ancestry, and commit author. `--strict` turns a missing
   attestation warning into exit 4; unreadable evidence is exit 5, never a pass.
+- Registry rows carry `github_handles`: the GitHub logins that count as that agent. `ledger promote`
+  reads this list to classify an agent reviewer, so one registry answers both "who may write" and
+  "who is not a second human". Lint rejects an empty list (`agent.invalid`) and a login claimed twice
+  (`agent.handle_duplicate`).
 - `ratchet doctor` checks `crew.agents`, `crew.codeowners`, and `crew.budget_workflow` when
-  `agents.yaml` exists, and names the exact missing or mismatched CODEOWNERS line.
+  `agents.yaml` exists, names the exact missing or mismatched CODEOWNERS line, and warns
+  (`crew.promotion_handles`) while the deprecated `ledger.promotion.agent_handles` is non-empty.
 
 ### Changed
 
 - `ledger add` mints the content-addressed id when `--id` is omitted; adding the same event twice
   reports `unchanged` and writes nothing.
+- `ledger promote` decides whether a reviewer is an agent from `docs/ledger/agents.yaml` only.
+  `ledger.promotion.agent_handles` in `ratchet.yaml` is deprecated, warns in `ledger lint` and
+  `ratchet doctor` while non-empty, and is removed in v0.3.
 - `ledger verify` now names the promoted-entry evidence/attestation check; the v0.1 contract's
   `open_since` verify subcommand was never wired, so its old section moved to this new behavior.
 - `ledger lint` names the overflow and the split (`shards/<name>-2.yaml` plus `index.yaml`) in

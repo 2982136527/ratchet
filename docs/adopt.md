@@ -105,7 +105,9 @@ skeleton if they do not exist yet.
 
 Adding `--crew` implies `--github` and also writes `docs/ledger/agents.yaml`,
 `.github/CODEOWNERS`, and `.github/workflows/ratchet-budget.yml` (post-merge `ledger lint --strict`;
-the shared v0.1.5 pin predates `--budget`, but full lint still fails on an over-budget shard). See [crew-mode.md](crew-mode.md) for the registry format and the extra `doctor` checks.
+the shared v0.1.5 pin predates `--budget`, but full lint still fails on an over-budget shard). The registry's `github_handles` are also what `ledger promote` reads to decide whether a reviewer is an
+agent; the older `ledger.promotion.agent_handles` in `ratchet.yaml` still parses but only warns. See
+[crew-mode.md](crew-mode.md) for the registry format and the extra `doctor` checks.
 
 Expected output (the file list is stable in v0.1.5):
 

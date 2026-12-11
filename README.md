@@ -59,7 +59,10 @@ ratchet ledger list --shard release --json
 `init --crew` registers automation identities in `docs/ledger/agents.yaml`, maps each shard to its
 owner in `.github/CODEOWNERS`, and adds a post-merge budget workflow. Every agent-written entry
 records `author_agent`, and the linter rejects an unregistered key, an agent that signed off on its
-own entry, and an agent named as both author and independent reviewer. Entries can pin
+own entry, and an agent named as both author and independent reviewer. The registry also decides
+whether a reviewer is an agent: a login listed in a row's `github_handles` records
+`review_basis: agent`, while the older `ledger.promotion.agent_handles` list in `ratchet.yaml` is
+deprecated and warns when non-empty. Entries can pin
 `attested_at_commit`; `ratchet ledger verify` re-reads GitHub to check that the evidence still
 exists, the commit is an ancestor of the default branch, and its author matches the entry. The
 registry format and failure codes are in [docs/crew-mode.md](docs/crew-mode.md).

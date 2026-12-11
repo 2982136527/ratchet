@@ -44,8 +44,17 @@ function initRepo(): string {
   expect(init.exitCode).toBe(0);
   const indexPath = join(repo, "docs/ledger/index.yaml");
   writeFileSync(indexPath, readFileSync(indexPath, "utf8").replaceAll('handle: "alice"', 'handle: "alice"\n    backup: bob'));
-  const configPath = join(repo, "ratchet.yaml");
-  writeFileSync(configPath, readFileSync(configPath, "utf8").replace("agent_handles: []", 'agent_handles: ["capy-ai"]'));
+    writeFileSync(
+      join(repo, "docs/ledger/agents.yaml"),
+      `agents:
+  - key: capy-ai
+    kind: agent
+    owner: "alice"
+    github_handles: ["capy-ai"]
+    scopes: ["docs/ledger/**"]
+    added_at: "2026-12-11T00:00:00Z"
+`,
+    );
   commit(repo, "init");
   return repo;
 }

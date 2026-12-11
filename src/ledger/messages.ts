@@ -354,6 +354,11 @@ const REMEDIES: Record<string, Remedy> = {
     what: "Keep exactly 1 row per key; merge the scopes into that row and delete the duplicate.",
     how: "ratchet ledger lint",
   },
+  "agent.handle_duplicate": {
+    why: "One GitHub login under two agents, or twice under one, makes an agent review ambiguous; the same approval would count for 2 identities.",
+    what: "Give each login exactly 1 registry row: delete the repeat, or split the shared login per agent.",
+    how: "ratchet ledger lint",
+  },
   "agent.self_review": {
     why: "An agent that signed verified_by for its own entry checked its own work; that is review_basis: self, and calling it agent review makes the independence claim false.",
     what: "Record review_basis: self, or name a different agent or human in verified_by who re-read the evidence.",
@@ -362,6 +367,11 @@ const REMEDIES: Record<string, Remedy> = {
   "agent.dual_role": {
     why: "An agent listed as both author_agent and reviewed_by claims to be the second human; no automation can be the independent reviewer of its own write.",
     what: "Remove reviewed_by or name a different GitHub login; a second-party review still needs a different human handle proven online.",
+    how: "ratchet ledger lint",
+  },
+  "config.agent_handles_deprecated": {
+    why: "ledger.promotion.agent_handles is a second copy of agent identity. promote now reads only docs/ledger/agents.yaml, so a login left here silently stops counting as an agent and an agent review can be recorded as second-party.",
+    what: "Move each login into github_handles on its docs/ledger/agents.yaml row (add the row if the agent is missing), then delete ledger.promotion.agent_handles. v0.3 removes the key.",
     how: "ratchet ledger lint",
   },
   "attestation.invalid": {

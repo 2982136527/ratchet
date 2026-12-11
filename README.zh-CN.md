@@ -44,7 +44,9 @@ ratchet ledger list --shard release --json
 `init --crew` 把自动化身份登记到 `docs/ledger/agents.yaml`，把每个分片映射到
 `.github/CODEOWNERS` 里的 owner，并加一个合并后的预算 workflow。agent 写的条目记录
 `author_agent`；lint 会拒绝未登记的 key、给自己签 `verified_by` 的 agent，以及同时充当作者和
-独立评审的 agent。条目可以钉 `attested_at_commit`，`ratchet ledger verify` 重新读 GitHub，
+独立评审的 agent。登记表也决定 reviewer 是不是 agent：写在某行 `github_handles` 里的登录会记
+`review_basis: agent`，而 `ratchet.yaml` 里旧的 `ledger.promotion.agent_handles` 已弃用，非空时报警告。
+条目可以钉 `attested_at_commit`，`ratchet ledger verify` 重新读 GitHub，
 检查证据是否还在、commit 是否在默认分支上、作者是否与条目一致。登记表格式与错误码见 [docs/crew-mode.zh-CN.md](docs/crew-mode.zh-CN.md)。
 
 ### Tick：按钟点评审已经合并的工作

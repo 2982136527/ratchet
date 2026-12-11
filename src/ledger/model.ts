@@ -46,6 +46,7 @@ export interface AgentRegistration {
   key: string;
   kind: "agent";
   owner: string;
+  github_handles: string[];
   scopes: string[];
   added_at: string;
 }

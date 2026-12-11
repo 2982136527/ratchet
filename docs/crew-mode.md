@@ -35,6 +35,7 @@ agents:
   - key: capy-ai
     kind: agent
     owner: "2982136527"
+    github_handles: ["capy-ai"]
     scopes: ["docs/ledger/**"]
     added_at: "2026-12-11T00:00:00Z"
 ```
@@ -43,12 +44,20 @@ agents:
 - `kind` is `agent`. Humans are not registered here; they write `created_by`, `reviewed_by`, and
   `verified_by` as GitHub handles.
 - `owner` is the GitHub handle accountable for the agent.
+- `github_handles` are the GitHub logins that count as this agent. At least one is required, a login
+  belongs to one row, and `name[bot]` is allowed. `ledger promote` reads this list and nothing else
+  to decide whether a reviewer is an agent.
 - `scopes` are repository-relative globs. At least one is required.
 - `added_at` is the UTC timestamp the identity was registered.
 
-`init` seeds one row named `capy-ai`, owned by the human handle passed to `--owner-handle`. Rename it
-or add rows before another automation writes. The file has no `schema_version`; only `agents` is
-accepted, and unknown keys fail lint.
+`init` seeds one row named `capy-ai` with `github_handles: ["capy-ai"]`, owned by the human handle
+passed to `--owner-handle`. Rename it or add rows before another automation writes. The file has no
+`schema_version`; only `agents` is accepted, and unknown keys fail lint.
+
+`ledger.promotion.agent_handles` in `ratchet.yaml` is the pre-v0.2 way to say "this login is an
+agent". It is deprecated: `ledger promote` no longer reads it, `ledger lint` and `ratchet doctor`
+warn while it is non-empty, and v0.3 removes it. Move each login into `github_handles` on the agent's
+row; an entry promoted after that records `review_basis: agent` again.
 
 ## Every write names its author
 

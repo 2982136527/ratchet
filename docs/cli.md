@@ -328,6 +328,7 @@ How to verify: ratchet init --github --dry-run
 | `workflow.tick` | `ratchet-tick.yml` 存在，且 `RATCHET_REF` 是 40 位 SHA | 缺失 → 4；未 pin → `warn` |
 | `template.reviewed_head` | PR 模板含 `Reviewed-head:` 与负空间三段 | 缺失 → 4 |
 | `crew.agents` | `agents.yaml` 存在且可解析 | 存在即 ok；schema 由 `ledger.lint` 判 |
+| `crew.promotion_handles` | `ledger.promotion.agent_handles` 为空 | 非空 → `warn`（已弃用，v0.3 移除；迁到 `github_handles`） |
 | `crew.codeowners` | CODEOWNERS 的每个分片行与 `index.yaml` owner 一致 | 缺失/不一致 → 4 |
 | `crew.budget_workflow` | 预算 workflow 存在、`RATCHET_REF` 固定、跑 `ledger lint --strict`（或 `--budget --strict`） | 缺失 → 4；未固定/未跑 strict → `warn` |
 | `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`；线上还会回退 `gh auth token`（`RATCHET_NO_KEYRING=1` 关闭） | 缺失 → `warn`（`--offline` 时只看环境变量） |
@@ -731,8 +732,9 @@ ratchet ledger promote <entry-id> --pr <owner/repo#n> [--reviewed-by <handle>]
 - `second-party`：人类 `--reviewed-by` + `--online`，由 GitHub 证明 PR 作者 ≠ reviewer、
   reviewer 有 write/admin/maintain 权限或已 approve。离线的人类 reviewer 会被拒绝
   （`promotion.second_party_unproven`），因为离线无法证明独立性。
-- `agent`：reviewer 是 bot（`name[bot]`）或在 `ledger.promotion.agent_handles` 登记；
-  自动写 `verified_by`，记下 PR、作者/权限与核对的证据。
+- `agent`：reviewer 是 bot（`name[bot]`），或登录名在 `docs/ledger/agents.yaml` 某行的
+  `github_handles` 里登记；自动写 `verified_by`，记下 PR、作者/权限与核对的证据。
+  `ledger.promotion.agent_handles` 不再参与判定（已弃用，非空时 lint/doctor 报警告，v0.3 移除）。
 - `self`：省略 `--reviewed-by`，或 reviewer 等于 `--by`/`created_by`，或在线校验发现是 PR 作者。
   不写 `reviewed_by`；active 规则会被 lint 报 `promotion.self_recorded` warning。
 
@@ -801,8 +803,9 @@ ratchet ledger lint [--path <dir>] [--budget] [--strict] [--online] [--json] [--
 ```
 
 - 默认离线：schema、ID、日期、状态、预算、守卫注册、禁用字段、审计事件完整性；crew mode 下还校验
-  `agents.yaml`（`agent.unregistered` / `agent.self_review` / `agent.dual_role`）与
-  `attested_at_commit` 的格式。
+  `agents.yaml`（`agent.invalid` / `agent.unregistered` / `agent.duplicate` /
+  `agent.handle_duplicate` / `agent.self_review` / `agent.dual_role`）与 `attested_at_commit` 的格式；
+  `ledger.promotion.agent_handles` 非空时报 `config.agent_handles_deprecated` warning。
 - `--online`：额外解析证据链接（sha 是否还在、PR/issue 是否存在、tag 是否存在）；失败标 `stale_evidence`，不删除条目。
 - `--strict`：`warning` 也导致 exit 4（用于季度审计，不用于每个 PR）。
 - `--budget`：只报预算类违规（`shard.over_budget`、`session.over_budget`、`promotion.rules_over_budget`），

@@ -101,7 +101,8 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 
 加 `--crew` 隐含 `--github`，并额外写 `docs/ledger/agents.yaml`、`.github/CODEOWNERS` 和
 `.github/workflows/ratchet-budget.yml`（合并后跑 `ledger lint --strict`；共享的 v0.1.5 pin 还没有
-`--budget`，但全量 lint 仍会在分片超预算时失败）。登记表格式与
+`--budget`，但全量 lint 仍会在分片超预算时失败）。`ledger promote` 判定 reviewer 是不是 agent 时只读登记表里的
+`github_handles`；`ratchet.yaml` 的 `ledger.promotion.agent_handles` 仍可解析，但只报警告。登记表格式与
 额外的 `doctor` 检查见 [crew-mode.zh-CN.md](crew-mode.zh-CN.md)。
 
 预期输出（0.1.5 的文件清单是稳定的）：
