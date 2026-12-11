@@ -114,6 +114,8 @@ jobs:
           git push origin "$BRANCH"
 
           {
+            echo "Agent: ratchet-tick workflow / thread TICK-1"
+            echo
             echo "Candidates produced by \`ratchet tick run\` over $(printf '%s' "$WINDOW_DAYS") days."
             echo
             echo "This PR was opened by the tick. It does not promote a rule, edit a workflow, or merge itself."

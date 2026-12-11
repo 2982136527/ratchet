@@ -96,6 +96,8 @@ jobs:
           gh pr create \
             --title "ratchet: tick candidates $(date -u +%Y-%m-%d)" \
             --body "$(cat <<'BODY'
+          Agent: ratchet-tick workflow / thread TICK-1
+
           Candidates produced by `ratchet tick run`.
 
           This PR was opened by the tick. It does not promote rules, edit workflows, or merge itself.
