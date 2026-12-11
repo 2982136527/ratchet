@@ -1,6 +1,6 @@
 # Adopting Ratchet in an existing repository
 
-> Written against `ratchet 0.1.3` (tag `v0.1.3`).
+> Written against `ratchet 0.1.4` (tag `v0.1.4`).
 > Scope: one GitHub repository that already uses GitHub Actions. Private repositories work with a token.
 > Time: about five minutes for the two-command path. Nothing here is destructive; you can stop after
 > any step and inspect what changed.
@@ -42,7 +42,7 @@ ratchet version
 Expected output:
 
 ```text
-0.1.3
+0.1.4
 ```
 
 Windows:
@@ -65,7 +65,7 @@ Without a global install, prefix every command with `npx @ratchet-dev/cli`.
 ```bash
 git clone https://github.com/2982136527/ratchet.git "$HOME/src/ratchet"
 cd "$HOME/src/ratchet"
-git checkout 4e05d6120497fb5db4e429de184634289c591e19
+git checkout 0c6a3674d43d144bc2ae81d1c749f878d3540318
 bun install
 bun run build
 export PATH="$HOME/src/ratchet/dist:$PATH"
@@ -103,7 +103,7 @@ skeleton if they do not exist yet.
 | `ratchet.yaml` | — | Repository, default branch, ledger budget, tick windows. |
 | `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |
 
-Expected output (the file list is stable in v0.1.3):
+Expected output (the file list is stable in v0.1.4):
 
 ```text
 Ratchet init · you/repo · github
@@ -176,7 +176,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.1.3
+Ratchet doctor · you/repo · ratchet 0.1.4
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
