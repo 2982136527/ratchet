@@ -5,6 +5,59 @@ All notable changes to Ratchet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-11
+
+`ratchet code`: a terminal coding agent that cannot ship what it cannot prove. It streams from your
+provider, uses a deliberately short tool list, checks every release action against the exact-SHA gate
+in the same run, and records what it learns as ledger candidates instead of rules.
+
+### Compatibility
+
+- `ratchet.yaml` gains a `code:` block. A binary older than this release rejects that key with
+  `ledger.config`; in CI, bump `RATCHET_REF` to the release that generated the config (this one)
+  instead of deleting the key. This repository's own `ratchet-budget` workflow now builds the
+  checkout, so its config and its checker cannot drift.
+- Ledger changes are additive: `Entry.source`, `file`/`command` evidence, `evidence.unpinned`, and
+  `source.invalid` are new; existing entries and shards keep working.
+- `ratchet code` uses the global exit-code table: `7` means a gated command was refused by the gate,
+  `130` means user interrupt. Scripts that parsed the old private `3` must switch.
+
+### Added
+
+- `ratchet code [prompt]`: interactive terminal session plus `--print` for CI and pipes, `--brief`,
+  `--resume <id>`, `--last`, and `--no-color`.
+- Eight tools (`read`, `grep`, `glob`, `write`, `edit`, `bash`, `ask_user`, `note`) with per-tool
+  `code.permissions` (`allow` / `ask` / `deny`). `--print` fails closed on every `ask`.
+- Gated-command interception: `bash` commands matching `code.gated_commands` run
+  `ratchet gate verify --sha <full HEAD> --require-ancestor` fresh in the same run. A refusal prints
+  the gate's own output in a `BLOCKED` / `MATCHED` / `REASON` / `MISSING EVIDENCE` / `FIX COMMAND`
+  box and never offers a `y/s` override.
+- Sessions appended to `.ratchet/local/sessions/<id>.jsonl`, resumable by id, with deterministic
+  compaction (first/last 20 lines plus a session pointer) at `code.compact_at`; no model call.
+- Deterministic process brief (≤2 KB) injected at session start and printable with
+  `ratchet code --brief`: review mode, matching active rules, shard headroom, last tick warnings,
+  and the exact gate command.
+- Provider layer: `openai-compatible` and `anthropic` streaming providers, credential checks, base
+  URL validation, and redaction of keys from provider errors; a scripted `fake` provider for
+  key-free CI (`RATCHET_CODE_PROVIDER=fake`, `RATCHET_FAKE_SCRIPT`).
+- Ledger evidence: `source: session:<id>` on candidates written by `note`; `file` evidence
+  (`path`, `line`, must exist) and self-reported `command` evidence (`command`, `exit_code`).
+  `evidence.unpinned` requires a command to be paired with commit/file/check/PR evidence, and
+  `ledger verify` reports command evidence separately as `self_reported`, never as verified.
+- Bilingual `docs/code.md` plus the README Code section and v0.4 roadmap entry in both languages.
+
+### Changed
+
+- `ratchet ledger verify` JSON now includes `self_reported` alongside `checked`.
+- Studio renders file/command evidence without inventing links.
+
+### Fixed
+
+- `ask_user` no longer swallows `Esc` or `Ctrl-C`: both return `user_denied` to the model instead of
+  hanging the turn.
+- The repository's `ratchet-budget` workflow built a pinned v0.2.0 CLI, which rejected the new
+  `code:` key and turned main red; it now builds the checkout it is checking.
+
 ## [0.3.0] - 2026-12-11
 
 Studio: the ledger as one page a person opens. Every number on it comes from the same functions
