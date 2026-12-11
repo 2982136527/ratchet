@@ -58,13 +58,13 @@ The terminal is partitioned into two regions using DECSTBM (`\x1b[1;<ROWS-2>r`):
 ```
 
 **Column budget on Status Bar (`row ROWS-1`)**:
-- Priority 1 (never dropped): `[STATE]`, `turn N/40`, `perm/gate alert`, `^C hint`.
+- Priority 1 (never dropped): `[STATE]`, `turn N/40`, `perm/question/gate alert`, `^C hint`.
 - Priority 2 (dropped below 90 cols): `session_id`, `~tokens/compact_at`.
 - Priority 3 (dropped below 72 cols): `model`.
 
 ---
 
-## 2. The Five States
+## 2. The Six States
 
 | State | Status Badge | Transcript Behavior | Prompt Line (`row ROWS`) | `Ctrl-C` Action |
 |---|---|---|---|---|
@@ -72,10 +72,12 @@ The terminal is partitioned into two regions using DECSTBM (`\x1b[1;<ROWS-2>r`):
 | **2. `streaming`** | `[STREAM]` | Appends `text_delta` tokens live | Locked: `  ... streaming (Ns)` | Aborts `AbortSignal`, saves partial turn, returns to `idle` |
 | **3. `tool running`** | `[TOOL:name]` | Shows `* <tool>: <target>` + live tail (max 5 lines) | Locked: `  ... running bash (Ns)` | Sends `SIGINT` to child tool, appends `[aborted]`, returns to `idle` |
 | **4. `permission prompt`** | `[ASK:tool]` | Prints exact command or unified diff above prompt | `Allow <tool>? [y] once [s] session [n/Esc] deny: _` | Denies tool (`user_denied`), returns control to model |
-| **5. `GATE REFUSAL`** | `[GATE REFUSED]` | Prints the refusal box, then `ratchet gate verify`'s own output verbatim (§3) | Locked during tool-return; then `> _` (`idle`) after model turn ends | If mid-turn, aborts remaining turn; refusal stays visible |
+| **5. `ask_user`** | `[ASK:ask_user]` | Prints the exact question above the prompt; the model turn stays paused | `answer (Enter to send): <user input>_` (editable); `Enter` submits (an empty answer is allowed); `Esc` denies | Denies the question (`user_denied`), returns control to the model |
+| **6. `GATE REFUSAL`** | `[GATE REFUSED]` | Prints the refusal box, then `ratchet gate verify`'s own output verbatim (§3) | Locked during tool-return; then `> _` (`idle`) after model turn ends | If mid-turn, aborts remaining turn; refusal stays visible |
 
 **State invariants**:
 - Tool results longer than 40 lines display first 20 + `... (N lines omitted; see session:rc_01J9K)` + last 20 lines, matching deterministic compaction.
+- `ask_user` asks at most one question at a time. While it waits, the footer is locked, the model turn is paused, and no other tool runs. It is `allow` by default in `code.permissions`; a `deny` policy refuses the call with `[denied] ask_user is set to deny in ratchet.yaml`, and `--print` always fails closed (§6).
 - `note` tool calls render as a quiet single line: `+ note (seen): "<summary>" -> session:rc_01J9K` — never styled like a promoted rule.
 - On `code.max_turns` (40) exhaustion, status switches to `[BUDGET EXHAUSTED]` and the transcript prints pending tool calls / unfinished work before exiting to prompt.
 
@@ -149,6 +151,7 @@ Colors use **ANSI 16-color palette only** (inherits user's terminal theme; no 24
 | **Send prompt** | `Enter` | Submits non-empty prompt line. Empty `Enter` is a no-op. Trailing `\` + `Enter` inserts a newline continuation (up to 4 lines). |
 | **Cancel / Interrupt** | `Ctrl-C` | **Streaming**: aborts HTTP stream, keeps partial response, saves session, returns to `idle`. **Tool running**: `SIGINT` child process (500ms grace, then `SIGKILL`). **Permission**: denies (`n`). **Idle**: prints `Resume: ratchet code --resume <id>` and exits `0`. Two `Ctrl-C` within 1s force-exits `130`. |
 | **Permission answer** | `y` / `s` / `n` / `Esc` | **Single keystroke** (no `Enter` required in raw mode). `y` = allow once; `s` = allow `<tool>` for current session (never valid for `gated_commands`); `n` or `Esc` = deny and return reason to model. |
+| **Answer a question** | `Enter` / `Esc` | `ask_user` locks the footer with `answer (Enter to send): `. `Enter` submits the typed answer; an empty answer is a valid answer. `Esc` denies and returns `user_denied` to the model. |
 | **Line editing** | `Left`/`Right`, `Home`/`End`, `Ctrl-A`/`E`, `Ctrl-U`, `Ctrl-W`, `Backspace` | Standard single-line readline subset on prompt row. |
 | **Scrollback** | `Shift+PgUp`/`PgDn`, mouse wheel, terminal scrollbar | Native terminal scrollback (primary screen buffer). `Ctrl-L` clears screen and reprints last 20 lines + footer. |
 | **Session resume** | CLI: `--resume <id>` / `--last` | Restores transcript tail + compacted history. In-session: `/resume <id>` switches session; exit always prints `ratchet code --resume <id>`. |
@@ -166,6 +169,7 @@ Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`).
   - Startup config failure (e.g. missing key prints exact `export ANTHROPIC_API_KEY=...` or `export OPENAI_API_KEY=...` line).
   - One-line tool trace: `[tool] read src/manifest.ts`, `[tool] bash: bun test -> exit 0`.
   - Permission policy `ask` in `--print`: **fails closed** (`[denied] bash requires interactive approval or ratchet.yaml allow`).
+  - `ask_user` in `--print`: **fails closed** (`[denied] ask_user is unavailable in --print mode; ask the operator to run interactively`). There is no way to answer a question without a TTY, so the tool returns a denied result instead of blocking.
   - **Gate refusal**: prints the exact Section 3 refusal block (plain ASCII, no ANSI) to `stderr`.
 - **Exit codes** follow the global table in [CLI contract §1.3](../cli.md); `ratchet code` adds no private codes:
   - `0` the session completed normally;
@@ -204,13 +208,18 @@ Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`).
 | 5 | §3 示例的 `x No passing CI workflow run recorded...`、`x Ancestor check failed...`、`MISSING EVIDENCE` | 换成 gate 真实会打印的行（`release-green FAILED`、`ci MISSING`、`[ratchet:gate.not_green] ...`、四段式失败消息）；盒子放摘要，盒下逐字打印 gate 输出 | 仓库里没有任何代码会打印前一种文案；规格要求“逐字”，示例就必须是真实输出（`buildHuman` 在 [src/cli/commands/gate.ts](../../src/cli/commands/gate.ts)、`renderError` 在 [src/cli/output.ts](../../src/cli/output.ts)） |
 | 6 | §6 退出码 `0/1/2/3`（2=缺凭据、3=gated blocked） | 改用全局表 `0/1/2/3/4/5/6/130` | [CLI 契约 §1.3](../cli.md) 是命令面唯一退出码契约；新命令私有编号会让脚本分不清 3 是“配置错”还是“门禁挡住” |
 | 7 | §2 状态 5 写 “Prints boxed refusal verbatim” | 写“盒子 + gate 自己的输出” | 与 §3 一致：四段式失败消息有 2,000 字符上限，塞不进 80 列盒子 |
+| 8 | 原文没有 `ask_user` 状态 | 新增状态 5：`[ASK:ask_user]`、`answer (Enter to send):`、`Esc` 拒绝、`--print` fail closed | Captain 2026-12-11 决定：实现（#48）已有该工具，规格补齐，而不是删工具 |
 
 **与上游交接稿（`handoffs/ratchet-code-design.md`，不入仓库）的冲突**，按本设计稿处理：
 
-- **工具集。未裁决。** 交接稿的 Tools 列表列了 8 个名字（`read`、`write`、`edit`、`grep`、`glob`、`bash`、`ask_user`、`note`），但同一份稿的 v0.4 退出条件写的是 “six tools + note”。本设计稿只有权限提示状态，没有“模型向用户提问”的状态，所以它只覆盖 `read` / `write` / `edit` / `grep` / `glob` / `bash` + `note`。与此同时，v0.4 实现线程的 `docs/code.md` 已经把 `ask_user: allow` 写进配置示例。两边必须先对齐：要么给 `ask_user` 补一个状态（问题怎么显示、按什么键回答、`--print` 里怎么失败），要么 v0.4 不带这个工具。本文件不对未写出的状态作承诺。
-- **状态机。** 交接稿只说 “transcript + single-line prompt + status line”；本设计稿的五状态（`idle` / `streaming` / `tool running` / `permission prompt` / `GATE REFUSAL`）加 `[BUDGET EXHAUSTED]` 是规范。
+- **工具集（已裁决，2026-12-11）。** 交接稿的 Tools 列表有 8 个名字（`read`、`write`、`edit`、`grep`、`glob`、`bash`、`ask_user`、`note`），v0.4 实现（#48）已经有 `ask_user`，默认 `allow`。Captain 决定在规格里补状态、不删工具，所以本文件新增状态 5（§2、§5、§6），v0.4 的工具集是这 8 个。
+- **状态机。** 交接稿只说 “transcript + single-line prompt + status line”；本设计稿的六状态（`idle` / `streaming` / `tool running` / `permission prompt` / `ask_user` / `GATE REFUSAL`）加 `[BUDGET EXHAUSTED]` 是规范。
 - **gated 命令清单。** 两份一致（`git tag`、`git push --tags`、`npm publish`、`gh release create`、`cargo publish`、`docker push`），不冲突。
 - **本文件没扩写的部分。** 交接稿里的 `fake` provider、`code.permissions` 默认值（读 allow、`bash` ask、`write`/`edit` ask、`note` allow）、`note` 写成 `kind: seen` 候选条目的语义，属于 provider 与配置规格；等 `docs/code.md` 落地时按交接稿写。本文件只在用到它们的地方写结果。
+
+**实现待对齐（合并前）**：
+
+- 本规格要求 `Esc`（以及该状态下的 `Ctrl-C`）在 `ask_user` 状态拒绝；#48 的按键处理在 `ask_user` 分支只覆盖 `Enter`、`Backspace` 和字符输入，`Esc` 与 `Ctrl-C` 都会落到被忽略的分支。实现需要把两者都映射到 `user_denied`，否则用户只能回答、不能拒绝。
 
 **未验证的假设（实现前必须先测）**：
 
