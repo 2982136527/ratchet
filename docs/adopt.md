@@ -97,7 +97,7 @@ skeleton if they do not exist yet.
 | Path | Trigger | What it does |
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`, `workflow_dispatch` | Verifies the exact SHA, then creates the tag (dispatch) or deletes a bad tag (human push). |
-| `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`, `pull_request_review`, `issue_comment` | `review.mode: approval` requires an APPROVED review from a different account whose review body or PR comment names the current head; `self-signed` accepts the PR body signature and prints a warning. Both modes require the negative-space sections. |
+| `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`, `pull_request_review`, `issue_comment` | `approval` requires an APPROVED review from a different account whose review body or PR comment names the current head; `self-signed` accepts the PR body signature and prints a warning; `agent-pair` requires the head plus a `Reviewed-by` thread code different from the author, and warns it is not a second person. All three require the negative-space sections. |
 | `.github/workflows/ratchet-tick.yml` | `schedule`, `workflow_dispatch` | Runs `ratchet tick run` on a clock. Report-only until you add a bot token. |
 | `.github/pull_request_template.md` | — | The `Reviewed-head:` slot and the `Ran` / `Broke manually` / `Not tried` sections. |
 | `ratchet.yaml` | — | Repository, default branch, `review.mode`, ledger budget, tick windows. |
@@ -153,8 +153,9 @@ How the generator behaves:
 - **Existing workflow files are never overwritten silently.** Identical content is skipped; different
   content is a conflict: the command writes nothing and exits 6. Review the diff against
   `docs/adopt/` and rerun with `--force`; the output lists every overwritten file.
-- **An existing PR template is appended to, not replaced.** Only the missing `Reviewed-head` and
-  negative-space sections are added below a `ratchet:begin` marker; the rest of your template stays.
+- **An existing PR template is appended to, not replaced.** Only the missing `Reviewed-head`,
+  `Reviewed-by`, and negative-space sections are added below a `ratchet:begin` marker; the rest of
+  your template stays.
 - **`--force`** rewrites the generated workflows. The PR template is never replaced: init only appends
   missing sections. Neither flag ever rewrites `ratchet.yaml`, the index, or ledger data.
 
@@ -173,6 +174,8 @@ Review the diff before you push. Four things are worth a look:
   names the current head); exactly 1 → `self-signed` with an explanation that no second pair of eyes
   exists; unreadable (no token, offline, 403) → `approval` as the safe default and a hint. An existing
   `ratchet.yaml` is never changed; `ratchet doctor` repeats the warning when only 1 writer remains.
+  `agent-pair` is available for parallel agent threads but must be set explicitly: it proves a second
+  thread reviewed the head, not a second human.
 
 Commit and push:
 
@@ -222,7 +225,7 @@ Ratchet doctor · you/repo · ratchet 0.4.0
 | `template.reviewed_head` | Does the PR template have the `Reviewed-head` slot and the three negative-space sections? |
 | `token.present` | Is a token visible to this shell? (warning, not an error: local diagnosis works offline) |
 | `token.scopes` | Can the token read the repository and its Actions runs? |
-| `review.writers` | How many collaborators have write access? 1 means approval mode cannot prove a second reviewer; set `review.mode: self-signed`. |
+| `review.writers` | How many collaborators have write access? 1 means approval mode cannot prove a second human reviewer; use `self-signed`, or explicitly choose `agent-pair` for a second thread (not a second person). |
 | `branch.required_checks` | Does the current branch — or the default branch it inherits from — require the reviewed-head workflow's check? (Its `name:`, `ratchet-reviewed-head` unless you renamed it.) |
 
 Exit codes:
@@ -299,7 +302,9 @@ CI.
 In `approval` mode the reviewer approves the PR and writes `Reviewed-head: <40-hex head>` in the
 review body or a PR comment; the author's PR body is not evidence. In `self-signed` mode the author
 fills the PR body after the last push, and the workflow prints a warning that this does not prove a
-second person. A new push invalidates either signature; re-review or re-fill. That is the point.
+second person. In `agent-pair` mode a different agent thread runs `ratchet review sign`, which writes
+`Reviewed-head`, `Reviewed-by`, and the commands it ran; the workflow still warns that a second thread
+is not a second human. A new push invalidates any signature; re-review or re-sign. That is the point.
 
 ---
 
@@ -343,7 +348,8 @@ gh pr create --fill
 If you already added the ruleset above, a direct `git push` to main is rejected with
 `2 of 2 required status checks are expected`: required checks apply to branch updates, not only to
 merges. Send the tick result through a PR: in `approval` mode the reviewer approves and signs the
-current head; in `self-signed` mode the author fills `Reviewed-head:` after the last push.
+current head; in `self-signed` mode the author fills `Reviewed-head:` after the last push; in
+`agent-pair` mode a different thread runs `ratchet review sign` and then `ratchet merge <pr>`.
 
 **The lag window is the first thing that will confuse you.** Each source subtracts a lag before
 reading (5 minutes for commits and PRs, 10 for issues and releases, 15 for checks). Events in the

@@ -13,7 +13,7 @@ export interface GateConfig {
   require_ancestor: boolean;
 }
 
-export type ReviewMode = "approval" | "self-signed";
+export type ReviewMode = "approval" | "self-signed" | "agent-pair";
 
 export interface ReviewConfig {
   mode: ReviewMode;
@@ -313,8 +313,8 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
   const review = object.review === undefined ? { mode: "self-signed" as ReviewMode } : expectObject(object.review, "review", fail);
   onlyKeys(review, ["mode"], "review", fail);
   const reviewMode = review.mode === undefined ? "self-signed" : expectString(review.mode, "review.mode", fail);
-  if (reviewMode !== "approval" && reviewMode !== "self-signed") {
-    fail("review.mode must be approval or self-signed");
+  if (reviewMode !== "approval" && reviewMode !== "self-signed" && reviewMode !== "agent-pair") {
+    fail("review.mode must be approval, self-signed, or agent-pair");
   }
 
   const defaults = defaultCodeConfig();

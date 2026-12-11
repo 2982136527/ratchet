@@ -150,8 +150,9 @@ ratchet ledger list --shard release --state candidate --json
 | `R-artifact-0101` | v0.1.3 发布成功但匿名 packument 404 | S1 + 1 条证据 |
 | `R-artifact-0102` | v0.1.0 默认下载带 S4 dot-tag abort | S1 + 1 条证据 |
 
-**复核来源要写真实的那一种。** `review.mode: self-signed` 的仓库不能写 `second-party`，但 agent 的
-`review_basis: agent` + `verified_by` 仍然是证据，只是它不是第二个人的签字（ADR-0004）。 现在 3 条规则的 `review_basis` 是 `agent`：`capy-ai` 不是人，
+**复核来源要写真实的那一种。** `review.mode: self-signed` 或 `agent-pair` 的仓库不能写
+`second-party`，但 agent 的 `review_basis: agent` + `verified_by` 仍然是证据，只是它不是第二个人的
+签字（ADR-0004、ADR-0007）。agent-pair 的 `verified_by` 要写复核线程号 + 它具体检查了什么。 现在 3 条规则的 `review_basis` 是 `agent`：`capy-ai` 不是人，
 它逐条回读了 PR、SHA、run，核对内容写在 `verified_by` 里，所以不再放进 `reviewed_by`。
 `owners[].backup` 只保留退役复核的含义。`L-merge-0102`（6,603 行的 PR #6）因此仍是 candidate：
 它只有 1 个日期，而 S3 不能走单事件晋升。这是当前流程的真实缺口，不要用抬高 severity 来绕过。

@@ -52,6 +52,7 @@ export function missingTemplateParts(existing: string): string[] {
     if (!hasSection(existing, heading)) parts.push(templateBlock(PR_TEMPLATE, heading));
   }
   if (!/^Reviewed-head:/m.test(existing)) parts.push(templateBlock(PR_TEMPLATE, "Reviewed-head"));
+  if (!/^Reviewed-by:/m.test(existing)) parts.push("Reviewed-by: ");
   return parts.filter((part) => part.length > 0);
 }
 
@@ -69,4 +70,8 @@ export function appendTemplateParts(existing: string): string | null {
 
 export function hasReviewedHead(existing: string): boolean {
   return /^Reviewed-head:/m.test(existing) && hasSection(existing, "Reviewed-head");
+}
+
+export function hasReviewedBy(existing: string): boolean {
+  return /^Reviewed-by:/m.test(existing);
 }

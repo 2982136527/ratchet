@@ -101,7 +101,9 @@ tag 前验证，tag push 后再验证一次。
 
 **规则.** 记录 `Reviewed-head: <40 位 sha>`；`reviewed-head` 是 required check；push 后必须重新审/更新。
 `review.mode: approval` 时由非作者评审人在 review body 或 PR 评论写；`self-signed` 时作者写 PR body，
-workflow 会打印独立性 warning。合并用 `gh pr merge --match-head-commit <sha>`，或等价的 merge queue。
+workflow 会打印独立性 warning；`agent-pair` 时由另一个线程执行 `ratchet review sign` 写
+`Reviewed-head` + `Reviewed-by`，`ratchet merge` 只在两者都匹配当前 head 时合并。合并仍用
+`--match-head-commit <sha>`，或等价的 merge queue。
 
 **防的事故.** 审的是 A，合的是 B；approval 之后又 push 了没审的 commit；agent 把 review 当形式。
 magpie 的 #974 在评审期间 push 后仍然合并，是上游 code-standards 自己记录的反例。

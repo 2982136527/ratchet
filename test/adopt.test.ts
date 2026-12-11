@@ -103,7 +103,7 @@ test("init --github reuses ratchet.yaml and appends only the missing PR-template
   expect(result.exitCode).toBe(0);
   const stdout = result.stdout.toString();
   expect(stdout).toContain("skip      ratchet.yaml  (exists; reused)");
-  expect(stdout).toContain("append    .github/pull_request_template.md  (added 3 missing section(s))");
+  expect(stdout).toContain("append    .github/pull_request_template.md  (added 4 missing section(s))");
   expect(stdout).toContain("Created 3 file(s)");
 
   expect(existsSync(join(repo, ".github/workflows/ratchet-gate.yml"))).toBe(true);

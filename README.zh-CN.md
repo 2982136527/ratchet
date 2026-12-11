@@ -97,6 +97,16 @@ ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 ```
 
+### Agent-pair 复核
+
+`ratchet.yaml` 中的 `review.mode: agent-pair` 允许另一个 agent 线程复核精确 head。PR body 需要有 `Agent: ... thread CODE` 行。
+
+复核线程运行 `ratchet review sign --pr <n> --head <sha> --by <thread> --ran "<commands>"`，写入 `Reviewed-head`、`Reviewed-by` 和 `## Ran`。
+
+`ratchet merge <pr>` 只在以下条件都成立时 squash merge：PR 打开且 base 是默认分支、当前 head 所有 check 全绿、`Reviewed-head` 等于当前 head、`Reviewed-by` 是线程号且不等于作者线程、`## Ran` 非空。
+
+它证明第二个线程参与过，不证明第二个人类；Studio 把这种复核显示为 amber。
+
 ### 账本（Ledger）
 
 ledger 把项目教训放进代码旁边的 YAML 文件里。每次改动都能在 PR diff 里直接 review。每条记录都要写明证据、owner、复查日期和检查方式。
@@ -262,7 +272,8 @@ Ratchet 不替代 CI、代码评审或 issue tracker。它把这三者接到一�
 - **v0.1.0（已发布）。** 完成 `init` 与对接 GitHub 的 `gate verify`（精确 SHA push 证据、祖先检查、tag/release 存在性校验）。同时提供 YAML 账本 schema、`ci` / `reviewed-head` / `release-gate` 以及分支与 tag ruleset。发布物包含五个平台二进制、`SHA256SUMS`、免 sudo 安装脚本 `scripts/install.sh` / `scripts/install.ps1`，以及完整 CLI 命令面（`gate`、`ledger`、确定性 `tick run` S1-S4、`audit`）。
 - **v0.2.0 — Crew mode（已发布）。** 支持多个写者共用一本 ledger 和一套门禁，提供内容寻址的条目 ID 和合并后预算强制。同时提供 `docs/ledger/agents.yaml` 身份登记表、agent 条目的 `author_agent` 字段，以及检查证据与提交证明的 `ledger verify`。git 是唯一的共享状态，没有调度器也没有租约（lease）。
 - **v0.3.0 — Studio（已发布）。** 新增 `ratchet studio build` 及本地 `ratchet studio serve`，生成单页离线 HTML。它用与 `ledger lint`、`audit --offline` 相同的函数展示账本状态、条目、候选、tick 和审计指标。
-- **v0.4 — Code 内核（开发中，尚未发布）。** 支持 OpenAI 兼容与 Anthropic 端点的交互式与 `--print` 会话，另有给 CI 用的脚本化 `fake` provider：含 `note` 的八个工具、逐工具权限、`.ratchet/local/sessions/` 下的会话保存与恢复、确定性压缩、2 KB process brief，以及发布命令门禁。命令与配置见 [docs/code.md](docs/code.md)。
+- **v0.4.0 — Code 内核（已发布）。** 包含交互式与 `--print` 会话、OpenAI-compatible 与 Anthropic 端点、fake provider、含 `note` 的八个工具、逐工具权限、会话保存/恢复、确定性压缩、2 KB process brief 及发布命令门禁；npm 包 `@ratchet-dev/cli` `0.4.0` 已发布。命令与配置见 [docs/code.md](docs/code.md)。
+- **Agent-pair 复核（进行中，未发布）。** `review.mode: agent-pair`、`ratchet review sign` 与 `ratchet merge <pr>`，证明第二个 agent 线程而不是第二个人。
 - **1.0 — 之后。** 多仓库账本、基于 GitHub App 的 tag 创建，以及从 git 重建的审计面板。
 
 ## 贡献

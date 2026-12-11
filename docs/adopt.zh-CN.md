@@ -93,7 +93,7 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 | 路径 | 触发 | 做什么 |
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`、`workflow_dispatch` | 验证精确 SHA；dispatch 通过后建 tag，人类直推坏 tag 时删掉它。 |
-| `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`、`pull_request_review`、`issue_comment` | `review.mode: approval` 要求非作者 APPROVED review，且该 review 的 body 或 PR 评论带当前 head；`self-signed` 接受 PR body 签名并打 warning。两种模式都要求负空间三段非空。 |
+| `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`、`pull_request_review`、`issue_comment` | `approval` 要求非作者 APPROVED review 且 review body / PR 评论带当前 head；`self-signed` 接受 PR body 签名并打 warning；`agent-pair` 要求 head + 与作者不同的 `Reviewed-by` 线程号，并打“不是第二个人”的 warning。三种模式都要求负空间三段非空。 |
 | `.github/workflows/ratchet-tick.yml` | `schedule`、`workflow_dispatch` | 按计划跑 `ratchet tick run`。没有 bot token 时只出报告。 |
 | `.github/pull_request_template.md` | — | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` 三段。 |
 | `ratchet.yaml` | — | 仓库、默认分支、`review.mode`、账本预算、tick 窗口。 |
@@ -210,7 +210,7 @@ Ratchet doctor · you/repo · ratchet 0.4.0
 | `template.reviewed_head` | PR 模板是否有 `Reviewed-head` 槽位与负空间三段？ |
 | `token.present` | 这个 shell 能看到 token 吗？（warning 而不是 error：本地离线仍可诊断） |
 | `token.scopes` | token 能否读仓库和 Actions run？ |
-| `review.writers` | 有写权限的协作者有几个？只有 1 个时 approval 模式无法证明第二个人，应改 `review.mode: self-signed`。 |
+| `review.writers` | 有写权限的协作者有几个？只有 1 个时 approval 模式无法证明第二个人，应改 `self-signed` 或显式选择 `agent-pair`（后者证明第二个线程，不是第二个人）。 |
 | `branch.required_checks` | 当前分支（或它继承的默认分支）是否把 reviewed-head workflow 的 check（它的 `name:`，默认 `ratchet-reviewed-head`）设成 required？ |
 
 退出码：
@@ -286,7 +286,9 @@ CI 的状态。
 
 `approval` 模式下，评审人先 approve PR，再在 review body 或 PR 评论里写 `Reviewed-head: <40 位 head>`；
 作者的 PR body 不是证据。`self-signed` 模式下，作者在最后一次 push 后填 PR body，workflow 会打印
-warning 说明这不能证明第二个人。再 push 两种签名都会失效；要么重新评审，要么重新填。这就是它的作用。
+warning 说明这不能证明第二个人。`agent-pair` 模式下，另一个 agent 线程运行 `ratchet review sign`，
+写入 `Reviewed-head`、`Reviewed-by` 和它实际跑过的命令；workflow 仍会 warning：第二个线程不等于
+第二个人。再 push 任何签名都会失效；要么重新评审，要么重新签。这就是它的作用。
 
 ---
 
@@ -330,7 +332,7 @@ gh pr create --fill
 如果上面已经配了 ruleset，直接 `git push` 到 main 会被拒绝，报
 `2 of 2 required status checks are expected`：required checks 作用于分支更新，不只是合并。
 tick 的结果也要走 PR：`approval` 模式由评审人 approve 并签当前 head；`self-signed` 模式由作者在最后
-一次 push 后填 `Reviewed-head:`。
+一次 push 后填 `Reviewed-head:`；`agent-pair` 模式由另一个线程 `ratchet review sign`，再 `ratchet merge <pr>`。
 
 **第一次最容易卡住的地方是 lag 窗口。** 每个来源在读之前会减掉一个 lag（commit/PR 5 分钟，
 issues/releases 10 分钟，checks 15 分钟）。最近几分钟的事件被故意排除，避免分类一个还没完成的

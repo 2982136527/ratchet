@@ -160,14 +160,14 @@ CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lin
 v0.1.2 **不实现** `--with-workflows`、`--with-rulesets`、`--apply`、`--upgrade`：使用任一参数
 exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt.md`。
 
-新 `ratchet.yaml` 的 `review.mode` 由 `init --github` 按写权限人数选择：>1 → `approval`，1 → `self-signed` 并打印原因，读不到 → `approval`（安全默认）；已有配置没有 `review` 键时按 `self-signed` 读取（升级不变红）。
+新 `ratchet.yaml` 的 `review.mode` 由 `init --github` 按写权限人数选择：>1 → `approval`，1 → `self-signed` 并打印原因，读不到 → `approval`（安全默认）；已有配置没有 `review` 键时按 `self-signed` 读取（升级不变红）。`agent-pair` 需要在 `ratchet.yaml` 里显式设置，`init` 不会自动选它。
 
 `--github` 生成的四个受管文件与 `docs/adopt/` 下的模板逐字节相同（CLI 构建时内嵌这些文件）：
 
 | 路径 | 作用 |
 | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | tag / dispatch 时验证精确 SHA，通过后才建 tag |
-| `.github/workflows/ratchet-reviewed-head.yml` | `review.mode: approval` 时要求非作者 APPROVED review + 当前 head 签名；`self-signed` 时校验 PR body 并打 warning；负空间三段始终必填 |
+| `.github/workflows/ratchet-reviewed-head.yml` | `approval` 要求非作者 APPROVED review + 当前 head 签名；`self-signed` 校验 PR body 并打 warning；`agent-pair` 校验 head + 不同线程的 `Reviewed-by`；负空间三段始终必填 |
 | `.github/workflows/ratchet-tick.yml` | 每日 `ratchet tick run`（cron `17 3 * * *`） |
 | `.github/pull_request_template.md` | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` |
 
@@ -1170,7 +1170,64 @@ ratchet break-glass close <id> --by <handle> [--note "..."] [--json]
 
 ---
 
-## 9. `ratchet version`
+## 9. `ratchet review sign`
+
+把“另一个 agent 线程在**这个精确 head** 上做过复核”写进 PR body。它服务于
+`review.mode: agent-pair`：证明的是第二个线程参与过，**不是**第二个人类；输出和 Studio 都把
+这种记录标成 amber，不能记成 `review_basis: second-party`。
+
+```
+ratchet review sign --pr <n> --head <40 hex> --by <thread-code>
+  --ran "<commands>" [--broke "<text>"] [--not-tried "<text>"] [--json]
+```
+
+- `--head` 必须是 40 位小写 SHA；短 SHA 或大写 exit 2。
+- `--by` 必须是线程号格式（如 `MAGP-22`），且不能等于 PR body `Agent:` / `Thread:` 行里的作者线程。
+- `--ran` 必填；写进 `## Ran`，不接受空字符串。
+- 写回字段：`Reviewed-head: <head>`、`Reviewed-by: <thread>`、`## Ran`；`--broke` / `--not-tried`
+  省略时保留已有段落，没有就写“未由 reviewer 报告/列出”，不伪造内容。
+- 签名前检查：PR 打开、head 精确匹配、除 `reviewed-head` 之外的 check 全绿、作者线程可解析且与
+  `--by` 不同。任一不满足 exit 4，不写 body。
+- 任何 push（包括 update-branch）都会换 head，旧签名失效，必须重新签。
+
+作者线程来自 PR body 中一行可解析的 `Agent:` 或 `Thread:`，例如：
+
+```
+Agent: Capy / deepseek-v4 / thread MAGP-22
+```
+
+退出码：`0` 已签；`2` 参数/线程格式/本地配置；`4` 条件不满足；`5` `gh` 缺失、未登录或 GitHub API 失败。
+
+---
+
+## 10. `ratchet merge`
+
+只在五类事实同时成立时 squash-merge，并把 head 锁进 `--match-head-commit`：
+
+```
+ratchet merge <pr> [--dry-run] [--json]
+```
+
+检查顺序：
+
+1. PR 是 `OPEN`，base 是 `default_branch`；
+2. 当前 head 上**所有** check（包括 `reviewed-head`）都绿；
+3. `Reviewed-head` 等于当前 head；
+4. `Reviewed-by` 存在、是线程号，且不等于 body 的 `Agent:` 作者线程；
+5. `## Ran` 非空。
+
+`--dry-run` 跑完全部检查，打印 `mergeable:`，不调用 merge。真正合并执行：
+
+```
+gh pr merge <pr> --repo <owner/name> --squash --match-head-commit <current-head>
+```
+
+`gh` 在 head 变化时拒绝合并，因此检查和合并之间换 head 不会合错树。退出码：`0` 已合并/可合并；
+`2` 参数/配置；`4` 任一条件不满足；`5` `gh` 缺失、权限/分支保护拒绝或 API 失败。
+
+---
+
+## 11. `ratchet version`
 
 ```
 ratchet version [--json] [--check]
@@ -1194,7 +1251,7 @@ JSON：`{"version","commit","built_at","schema_version","supported_schema_versio
 
 ---
 
-## 10. CI 用法示例
+## 12. CI 用法示例
 
 ### 10.1 PR 门禁（`ratchet-gate.yml` 的核心步骤）
 
@@ -1250,7 +1307,7 @@ ratchet audit --strict \
 
 ---
 
-## 11. 退出码 × 命令矩阵
+## 13. 退出码 × 命令矩阵
 
 | 命令 | 0 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1268,6 +1325,8 @@ ratchet audit --strict \
 | `audit` | 报告生成 | 参数 | 配置/账本不可读 | strict 失败 | API 错误 | — |
 | `break-glass open` | 创建 | 参数 | — | 自批/到期超限/理由不足 | — | ID 冲突/dirty |
 | `break-glass close` | 关闭 | 参数 | 不存在 | — | — | 已关闭/dirty |
+| `review sign` | 已签 | 参数/线程格式/配置 | — | head/check/作者条件不满足 | gh 缺失/未登录/API 失败 | — |
+| `merge` | 已合并/可合并 | 参数/配置 | — | 任一门禁条件不满足 | gh 缺失/权限/分支保护/API 失败 | — |
 | `version` | 总是 | — | — | — | — | — |
 
 `ratchet code`（v0.4）的退出码与全局表同一套：
@@ -1282,7 +1341,7 @@ ratchet audit --strict \
 
 ---
 
-## 12. 实现顺序（给工程师）
+## 14. 实现顺序（给工程师）
 
 1. `version` + `doctor`（无网络路径）：先把配置、账本读取、错误渲染跑通。
 2. `gate verify`：先做负例表（cancelled/skipped/neutral/旧 SHA/非祖先/已存在 tag），再接真实 API。

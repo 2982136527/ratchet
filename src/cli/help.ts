@@ -1,6 +1,6 @@
 import { VERSION } from "../version";
 
-export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit" | "studio" | "code";
+export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit" | "studio" | "code" | "review sign" | "merge";
 
 const HEADER = `ratchet ${VERSION} — process-native guardrails for agent-written code`;
 
@@ -20,6 +20,8 @@ const COMMANDS = `COMMANDS
   audit                Recompute release, red-on-main, tick, ledger, and guard metrics
   studio build|serve   Render the ledger as one offline HTML page (or serve it locally)
   code [prompt]        Start a coding session that cannot ship what it cannot prove
+  review sign          Record a second thread's review on the exact PR head
+  merge <pr>           Squash-merge a PR only after every review condition holds
   version              Print the version
   help                 Show this help`;
 
@@ -116,6 +118,26 @@ const CODE_OPTIONS = `CODE OPTIONS
   Provider: code.provider (openai-compatible | anthropic), code.model; fake provider: RATCHET_CODE_PROVIDER=fake RATCHET_FAKE_SCRIPT=<file>
   Keys: OPENAI_API_KEY (+ optional OPENAI_BASE_URL) or ANTHROPIC_API_KEY; keys never enter the repository.`;
 
+const REVIEW_OPTIONS = `REVIEW SIGN OPTIONS
+  --pr <n>             Pull request number (required)
+  --head <40 hex>      Exact head SHA the reviewer checked (required)
+  --by <thread>        Reviewing thread code, e.g. MAGP-22 (required; must differ from the author)
+  --ran "<commands>"   Commands the reviewer actually ran (required; newlines allowed)
+  --broke "<text>"     What the reviewer changed or deleted to exercise a failure path
+  --not-tried "<text>" What the reviewer did not run, and why
+  --json               JSON envelope
+
+The command checks the head is green (excluding the reviewed-head check itself), then writes
+Reviewed-head, Reviewed-by, and ## Ran into the PR body. A push changes the head and voids the signature.`;
+
+const MERGE_OPTIONS = `MERGE OPTIONS
+  --dry-run            Check every condition; print mergeable without merging
+  --json               JSON envelope
+
+merge refuses unless: the PR is open against the default branch; every check is green;
+Reviewed-head equals the current head; Reviewed-by exists and differs from the author thread;
+and ## Ran is non-empty. It merges with gh pr merge --squash --match-head-commit <head>.`;
+
 const EXIT_CODES = `EXIT CODES
   0  OK            1  INTERNAL       2  USAGE        3  DATA
   4  POLICY        5  EXTERNAL       6  CONFLICT`;
@@ -140,6 +162,8 @@ export const HELP = [
   AUDIT_OPTIONS,
   STUDIO_OPTIONS,
   CODE_OPTIONS,
+  REVIEW_OPTIONS,
+  MERGE_OPTIONS,
   EXIT_CODES,
   GATE_NOTE,
   DOCS,
@@ -191,6 +215,16 @@ const TOPICS: Record<HelpTopic, TopicHelp> = {
     summary: "Start a coding session that cannot ship what it cannot prove",
     usage: "ratchet code [prompt] [options]",
     options: CODE_OPTIONS,
+  },
+  "review sign": {
+    summary: "Record a second thread's review on the exact PR head",
+    usage: "ratchet review sign --pr <n> --head <sha> --by <thread> --ran \"<commands>\" [options]",
+    options: REVIEW_OPTIONS,
+  },
+  merge: {
+    summary: "Squash-merge a PR only after every review condition holds",
+    usage: "ratchet merge <pr> [--dry-run]",
+    options: MERGE_OPTIONS,
   },
 };
 

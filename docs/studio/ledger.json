@@ -3,7 +3,7 @@
   "repo": "2982136527/ratchet",
   "generated_by": "ratchet 0.4.0",
   "config": {
-    "review_mode": "self-signed",
+    "review_mode": "agent-pair",
     "default_branch": "main",
     "ledger_dir": "docs/ledger",
     "budget": {
