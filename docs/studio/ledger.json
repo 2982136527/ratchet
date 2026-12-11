@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repo": "2982136527/ratchet",
-  "generated_by": "ratchet 0.3.0",
+  "generated_by": "ratchet 0.4.0",
   "config": {
     "review_mode": "self-signed",
     "default_branch": "main",
@@ -132,6 +132,10 @@
           "number": null,
           "tag": "v0.1.3",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T22:52:14Z"
         },
         {
@@ -141,6 +145,10 @@
           "number": 18,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T23:03:39Z"
         },
         {
@@ -150,6 +158,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T23:03:38Z"
         },
         {
@@ -159,6 +171,10 @@
           "number": null,
           "tag": null,
           "run_id": "48668668380",
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T23:03:46Z"
         }
       ],
@@ -187,6 +203,10 @@
           "number": null,
           "tag": "v0.1.0",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T21:06:45Z"
         },
         {
@@ -196,6 +216,10 @@
           "number": 8,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T21:04:09Z"
         },
         {
@@ -205,6 +229,10 @@
           "number": 11,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T21:38:52Z"
         },
         {
@@ -214,6 +242,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T21:38:51Z"
         }
       ],
@@ -242,6 +274,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T22:45:24Z"
         },
         {
@@ -251,6 +287,10 @@
           "number": null,
           "tag": null,
           "run_id": "48665616022",
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T22:45:31Z"
         },
         {
@@ -260,6 +300,10 @@
           "number": null,
           "tag": null,
           "run_id": "48665689284",
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T22:45:56Z"
         },
         {
@@ -269,6 +313,10 @@
           "number": 16,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T22:46:43Z"
         }
       ],
@@ -297,6 +345,10 @@
           "number": 6,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T20:27:37Z"
         },
         {
@@ -306,6 +358,10 @@
           "number": 7,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T20:53:30Z"
         }
       ],
@@ -334,6 +390,10 @@
           "number": 974,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-06T06:20:10Z"
         },
         {
@@ -343,6 +403,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T15:02:02Z"
         }
       ],
@@ -371,6 +435,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T17:37:44Z"
         },
         {
@@ -380,6 +448,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-07T21:10:45Z"
         }
       ],
@@ -408,6 +480,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T15:02:02Z"
         }
       ],
@@ -436,6 +512,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-11-15T23:31:12Z"
         },
         {
@@ -445,6 +525,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-11-30T10:13:20Z"
         },
         {
@@ -454,6 +538,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T15:02:02Z"
         }
       ],
@@ -482,6 +570,10 @@
           "number": null,
           "tag": "v0.1.880",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T16:10:15Z"
         },
         {
@@ -491,6 +583,10 @@
           "number": null,
           "tag": "v0.1.1049",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T23:54:00Z"
         },
         {
@@ -500,6 +596,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T19:56:52Z"
         }
       ],
@@ -528,6 +628,10 @@
           "number": null,
           "tag": "v0.1.1049",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T23:54:00Z"
         },
         {
@@ -537,6 +641,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-11-15T23:31:12Z"
         },
         {
@@ -546,6 +654,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-11-30T10:13:20Z"
         }
       ],
@@ -574,6 +686,10 @@
           "number": null,
           "tag": "v0.1.1049",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T23:54:00Z"
         },
         {
@@ -583,6 +699,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T15:02:02Z"
         }
       ],
@@ -611,6 +731,10 @@
           "number": null,
           "tag": "v0.1.880",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T16:10:15Z"
         },
         {
@@ -620,6 +744,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T17:37:44Z"
         },
         {
@@ -629,6 +757,10 @@
           "number": null,
           "tag": "v0.1.1049",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T23:54:00Z"
         }
       ],
@@ -657,6 +789,10 @@
           "number": null,
           "tag": null,
           "run_id": "48638748355",
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T20:20:19Z"
         },
         {
@@ -666,6 +802,10 @@
           "number": null,
           "tag": null,
           "run_id": "48638802662",
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T20:20:35Z"
         },
         {
@@ -675,6 +815,10 @@
           "number": null,
           "tag": null,
           "run_id": "48639633574",
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T20:24:49Z"
         },
         {
@@ -684,6 +828,10 @@
           "number": 6,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T20:27:37Z"
         },
         {
@@ -693,6 +841,10 @@
           "number": 5,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T20:23:08Z"
         }
       ],
@@ -721,6 +873,10 @@
           "number": 823,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-04T18:23:10Z"
         },
         {
@@ -730,6 +886,10 @@
           "number": 834,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-04T21:15:37Z"
         },
         {
@@ -739,6 +899,10 @@
           "number": null,
           "tag": "v0.1.919",
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-05T05:09:00Z"
         }
       ],
@@ -767,6 +931,10 @@
           "number": 1524,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-10T15:37:52Z"
         },
         {
@@ -776,6 +944,10 @@
           "number": null,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-10T21:26:14Z"
         },
         {
@@ -785,6 +957,10 @@
           "number": 1794,
           "tag": null,
           "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-10-12T11:09:21Z"
         }
       ],
@@ -813,6 +989,10 @@
           "number": null,
           "tag": null,
           "run_id": "48632704078",
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
           "observed_at": "2026-12-10T19:49:49Z"
         }
       ],

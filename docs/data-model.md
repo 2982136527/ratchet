@@ -273,6 +273,7 @@ v0.1 的 `L-<shard>-<4 位>` 旧 ID **永久合法**，`ledger lint` 两种都�
 | `cross_refs` | id[] | 否 | 指向其他分片的 active entry；不得自引用 | `[]` |
 | `created_by` | string | 是 | 人类 GitHub handle：`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`；不能是 `bot:`；用于复核独立性 | `alice` |
 | `author_agent` | string\|null | 否 | 已登记在 `agents.yaml` 的 key；agent 写入时必填；与 `created_by` 并存 | `capy-ai` |
+| `source` | string\|null | 否 | 只允许 `session:<id>`（`^session:[a-z0-9-]{1,64}$`）；只有 `ratchet code` 的 `note` 写入；不改变 `created_by`，也不代表已复核 | `session:20261211t085225z-fa95` |
 | `attested_at_commit` | string\|null | 否 | 完整 40 位小写 commit SHA；指向包含这次账本写入的提交；缺失不报错 | `9f2c1e0b…` |
 | `promoted` | object\|null | 条件 | `state=promoted` 时必填；`rule_id/at/by/review_basis` 必填，`reviewed_by`（仅 second-party）、`verified_by`（仅 agent）；`pr` 可读旧数据，CLI 晋升必填 | 见 4.7 |
 | `retired` | object\|null | 条件 | `state=retired` 时必填；见 4.7 | `null` |
@@ -290,19 +291,25 @@ v0.1 的 `L-<shard>-<4 位>` 旧 ID **永久合法**，`ledger lint` 两种都�
 
 | 字段 | 类型 | 必填 | 约束 |
 | --- | --- | --- | --- |
-| `type` | enum | 是 | `commit` \| `pr` \| `issue` \| `release` \| `check_run` |
+| `type` | enum | 是 | `commit` \| `pr` \| `issue` \| `release` \| `check_run` \| `file` \| `command` |
 | `repo` | string | 是 | `owner/name`；跨仓证据必须写 |
 | `sha` | string | 条件 | `type=commit`：40 位小写 hex |
 | `number` | int | 条件 | `type=pr/issue`：≥1 |
 | `tag` | string | 条件 | `type=release`：非空；不要求 semver（可能是预发布） |
 | `run_id` | string | 条件 | `type=check_run`：数字字符串 |
+| `path` | string | 条件 | `type=file`：仓库相对路径；不得以 `/` 开头或含 `..`；lint 检查文件存在 |
+| `line` | int | 条件 | `type=file`：≥0 的整数行号 |
+| `command` | string | 条件 | `type=command`：非空命令原文；由 agent 自报运行 |
+| `exit_code` | int | 条件 | `type=command`：整数退出码 |
 | `url` | string | 否 | 可解析的 `https://github.com/...` 链接；host 必须是 github.com，且路径指向同一个对象（commit sha / PR 或 issue 编号 / tag / run id）。`ledger lint` 离线校验结构与一致性，不请求网络 |
 | `observed_at` | datetime | 是 | UTC；事件发生时间，不是录入时间 |
 | `note` | string | 否 | ≤200 字符；说明这条证据证明了什么 |
 
 约束：
 
-- 恰好一个类型专属字段非空；其他类型字段必须为 `null` 或缺省。
+- `commit`/`pr`/`issue`/`release`/`check_run` 恰好一个类型专属字段非空；其他类型字段必须为 `null` 或缺省。
+- `file` 必须同时有 `path` 与 `line`，且文件在仓库里存在；`command` 必须同时有 `command` 与整数 `exit_code`。
+- `command` 是**自报**证据：它只说明「agent 说它运行过」，不说明有人看着它运行。含 `command` 的 entry 必须另有 `commit`/`file`/`check_run`/`pr` 证据，否则 lint 报 `evidence.unpinned`；`ledger verify` 把 command 计入 `self_reported`，永不计入已核实。
 - `observed_at` 不得晚于今天（UTC）；证据可以晚于 entry 的 `created_at`，因为 tick 会追加新观察。
 - 同一 `(type, repo, 引用)` 不得重复出现；需去重。
 - `repo` 不在账本仓库时，`--online` lint 只检查可访问性，不要求同仓。
@@ -336,6 +343,8 @@ v0.1 的 `L-<shard>-<4 位>` 旧 ID **永久合法**，`ledger lint` 两种都�
 | `dates[]` 中某日期无对应 evidence | `evidence.date_without_evidence` | 日期必须可追溯 |
 | 两条 active entry 同 `class_key` | `class.duplicate` | 一类一条 |
 | `seen` 日期相同但证据不同 | 允许（同一日期只计一次） | `observe` 返回 `counted=false` |
+| 含 `command` 且无 `commit`/`file`/`check_run`/`pr` | `evidence.unpinned` | 自报命令不能单独支撑一条规则 |
+| `source` 不是 `session:<id>` | `source.invalid` | 会话来源必须可追溯 |
 
 **为什么必须分开**：调研对象里一个挂了 90 天的 Windows race 问题按天记 `Seen`，时间越久越像「反复发生」，最后晋升出的规则是「这个 bug 很重要」而不是可执行动作。分开表示后，90 天只说明「还没修」，不构成晋升条件；晋升要靠 3 个独立事件或 1 个 S1。
 
@@ -430,7 +439,8 @@ agents:
 
 `attested_at_commit` 是写入证明的指针，不是签名：`ratchet ledger verify` 用 GitHub API 重查
 evidence 是否仍存在、该 commit 是否存在且为默认分支祖先、commit 作者是否等于
-`author_agent ?? created_by`。退出码与错误码见 [cli.md §5.3](cli.md) 与 §10.2。
+`author_agent ?? created_by`。`command` 证据不发起网络请求，只计入报告的 `self_reported`，
+不算「已核实」。退出码与错误码见 [cli.md §5.3](cli.md) 与 §10.2。
 
 ---
 

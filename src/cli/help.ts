@@ -1,6 +1,6 @@
 import { VERSION } from "../version";
 
-export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit" | "studio";
+export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit" | "studio" | "code";
 
 const HEADER = `ratchet ${VERSION} — process-native guardrails for agent-written code`;
 
@@ -19,6 +19,7 @@ const COMMANDS = `COMMANDS
   tick run             Scan merged work by watermark; write candidates, never promote
   audit                Recompute release, red-on-main, tick, ledger, and guard metrics
   studio build|serve   Render the ledger as one offline HTML page (or serve it locally)
+  code [prompt]        Start a coding session that cannot ship what it cannot prove
   version              Print the version
   help                 Show this help`;
 
@@ -106,6 +107,15 @@ const STUDIO_OPTIONS = `STUDIO OPTIONS
 Studio reads ratchet.yaml, docs/ledger/**, and docs/ticks/*.json; it never writes them.
 Every number is computed by the same functions as \`ratchet audit\` and \`ratchet ledger lint\`.`;
 
+const CODE_OPTIONS = `CODE OPTIONS
+  --print              Non-interactive: final text on stdout, diagnostics on stderr, asks fail closed
+  --brief              Print the deterministic <=2 KB process brief and exit
+  --resume <id>        Resume a session by id
+  --last               Resume the newest session
+  --no-color           Disable ANSI colors
+  Provider: code.provider (openai-compatible | anthropic), code.model; fake provider: RATCHET_CODE_PROVIDER=fake RATCHET_FAKE_SCRIPT=<file>
+  Keys: OPENAI_API_KEY (+ optional OPENAI_BASE_URL) or ANTHROPIC_API_KEY; keys never enter the repository.`;
+
 const EXIT_CODES = `EXIT CODES
   0  OK            1  INTERNAL       2  USAGE        3  DATA
   4  POLICY        5  EXTERNAL       6  CONFLICT`;
@@ -129,6 +139,7 @@ export const HELP = [
   TICK_OPTIONS,
   AUDIT_OPTIONS,
   STUDIO_OPTIONS,
+  CODE_OPTIONS,
   EXIT_CODES,
   GATE_NOTE,
   DOCS,
@@ -175,6 +186,11 @@ const TOPICS: Record<HelpTopic, TopicHelp> = {
     summary: "Render the ledger as one offline HTML page, or serve it locally",
     usage: "ratchet studio <build|serve> [options]",
     options: STUDIO_OPTIONS,
+  },
+  code: {
+    summary: "Start a coding session that cannot ship what it cannot prove",
+    usage: "ratchet code [prompt] [options]",
+    options: CODE_OPTIONS,
   },
 };
 

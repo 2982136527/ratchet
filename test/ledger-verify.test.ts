@@ -28,6 +28,7 @@ function entry(overrides: Partial<Entry> = {}): Entry {
     cross_refs: [],
     created_by: "alice",
     author_agent: null,
+    source: null,
     attested_at_commit: ATTESTED,
     promoted: {
       rule_id: "R-release-0001",

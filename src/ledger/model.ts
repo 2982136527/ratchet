@@ -1,7 +1,7 @@
 export type Severity = "S1" | "S2" | "S3";
 export type EntryKind = "seen" | "open_since";
 export type EntryState = "candidate" | "promoted" | "retired";
-export type EvidenceType = "commit" | "pr" | "issue" | "release" | "check_run";
+export type EvidenceType = "commit" | "pr" | "issue" | "release" | "check_run" | "file" | "command";
 export type RetireReason = "sunset" | "merged" | "superseded" | "rejected" | "duplicate";
 export type RuleStatus = "active" | "retired";
 export type GuardStatus = "active" | "quarantined" | "retired";
@@ -15,6 +15,10 @@ export interface Evidence {
   tag?: string | null;
   run_id?: string | null;
   url?: string | null;
+  path?: string | null;
+  line?: number | null;
+  command?: string | null;
+  exit_code?: number | null;
   observed_at: string;
   note?: string | null;
 }
@@ -73,6 +77,7 @@ export interface Entry {
   cross_refs: string[];
   created_by: string;
   author_agent: string | null;
+  source: string | null;
   attested_at_commit: string | null;
   promoted: Promoted | null;
   retired: Retired | null;
@@ -219,7 +224,7 @@ export interface WatermarksDoc {
 }
 
 export const SEVERITIES: Severity[] = ["S1", "S2", "S3"];
-export const EVIDENCE_TYPES: EvidenceType[] = ["commit", "pr", "issue", "release", "check_run"];
+export const EVIDENCE_TYPES: EvidenceType[] = ["commit", "pr", "issue", "release", "check_run", "file", "command"];
 export const RETIRE_REASONS: RetireReason[] = ["sunset", "merged", "superseded", "rejected", "duplicate"];
 export const GUARD_TYPES: GuardType[] = ["unit", "static", "lint", "schema", "ci_job"];
 export const WATERMARK_SOURCES = ["commits", "prs", "issues", "releases", "checks"] as const;
@@ -243,6 +248,7 @@ export function emptyEntry(id: string, shard: string, owner: string): Entry {
     cross_refs: [],
     created_by: "",
     author_agent: null,
+    source: null,
     attested_at_commit: null,
     promoted: null,
     retired: null,

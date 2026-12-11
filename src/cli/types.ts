@@ -24,4 +24,5 @@ export interface GlobalOptions {
   quiet: boolean;
   config: string | null;
   repo: string | null;
+  noColor?: boolean;
 }

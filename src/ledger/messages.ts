@@ -76,7 +76,7 @@ const REMEDIES: Record<string, Remedy> = {
   },
   "evidence.empty": {
     why: "An entry with 0 incident links is an opinion: promotion, sunset, and review all depend on a commit, PR, issue, release, or check that can be opened by the next reader.",
-    what: "Add at least 1 evidence item: --evidence commit:<owner/repo>@<40-hex>, --evidence pr:<owner/repo>#<n>, or --from <file> with a non-empty evidence[].",
+    what: "Add at least 1 evidence item: --evidence commit:<owner/repo>@<40-hex>, --evidence pr:<owner/repo>#<n>, or --from <file> with a non-empty evidence[] (file evidence needs path + line; command evidence needs command + exit_code and must be paired with pinned evidence).",
     how: "ratchet ledger lint",
   },
   "evidence.sha_short": {
@@ -86,7 +86,17 @@ const REMEDIES: Record<string, Remedy> = {
   },
   "evidence.ref_missing": {
     why: "Evidence without its type-specific ref cannot be opened or deduplicated; 1 broken ref makes the whole entry unauditable.",
-    what: "Use commit:owner/repo@<40-hex>, pr:owner/repo#<n>, issue:owner/repo#<n>, release:owner/repo@<tag>, or check:owner/repo@<run id>.",
+    what: "Use commit:owner/repo@<40-hex>, pr:owner/repo#<n>, issue:owner/repo#<n>, release:owner/repo@<tag>, check:owner/repo@<run id>, or --from YAML with file {path,line} / command {command,exit_code}.",
+    how: "ratchet ledger lint",
+  },
+  "evidence.unpinned": {
+    why: "A command is only the agent's word that it ran; 1 self-reported command can carry a rule that no commit, file, check, or PR backs, and reviewers cannot reproduce it.",
+    what: "Add commit, file, check_run, or pr evidence that pins the same claim; command evidence only supplements a pinned event.",
+    how: "ratchet ledger lint",
+  },
+  "source.invalid": {
+    why: "A session source that does not name a real session cannot be traced back; 1 invented session id makes the note's origin unauditable.",
+    what: "Use source: session:<session-id> with 1-64 lowercase letters, digits, or hyphens; omit source for human-written entries.",
     how: "ratchet ledger lint",
   },
   "evidence.date_without_evidence": {
