@@ -1,6 +1,6 @@
 # Adopting Ratchet in an existing repository
 
-> Written against `ratchet 0.3.0` (tag `v0.3.0`).
+> Written against `ratchet 0.4.0` (tag `v0.4.0`).
 > Scope: one GitHub repository that already uses GitHub Actions. Private repositories work with a token.
 > Time: about five minutes for the two-command path. Nothing here is destructive; you can stop after
 > any step and inspect what changed.
@@ -42,7 +42,7 @@ ratchet version
 Expected output:
 
 ```text
-0.3.0
+0.4.0
 ```
 
 Windows:
@@ -65,7 +65,7 @@ Without a global install, prefix every command with `npx @ratchet-dev/cli`.
 ```bash
 git clone https://github.com/2982136527/ratchet.git "$HOME/src/ratchet"
 cd "$HOME/src/ratchet"
-git checkout 29d1e3bd768e48f900b607f4b246347bcfd5d4c3
+git checkout 933614647e2a9b788ca78efbd9f45869c4f9c2f5
 bun install
 bun run build
 export PATH="$HOME/src/ratchet/dist:$PATH"
@@ -110,7 +110,7 @@ registry's `github_handles` are also what `ledger promote` reads to decide wheth
 agent; the older `ledger.promotion.agent_handles` in `ratchet.yaml` still parses but only warns. See
 [crew-mode.md](crew-mode.md) for the registry format and the extra `doctor` checks.
 
-Expected output (the file list is stable in v0.3.0):
+Expected output (the file list is stable in v0.4.0):
 
 ```text
 Ratchet init · you/repo · github
@@ -192,7 +192,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.3.0
+Ratchet doctor · you/repo · ratchet 0.4.0
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
@@ -390,7 +390,7 @@ completed green `ci` push run. The root commit is a good first try because CI of
 
 ```bash
 ROOT="$(git rev-list --max-parents=0 HEAD)"
-ratchet gate verify --sha "$ROOT" --tag v0.3.0
+ratchet gate verify --sha "$ROOT" --tag v0.4.0
 ```
 
 Expected: exit 4, and a four-part message:
@@ -411,10 +411,10 @@ If the root commit happens to have a green run, pick another commit without one.
 Now pick the current head of the default branch after its `ci` push run is green:
 
 ```bash
-ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.3.0
+ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.4.0
 ```
 
-Expected: exit 0, with the successful run's URL, `ancestor ok`, and `tag v0.3.0 absent`.
+Expected: exit 0, with the successful run's URL, `ancestor ok`, and `tag v0.4.0 absent`.
 
 If the first command exits 5 instead of 4, the token is missing or cannot read Actions; read the
 four-part message. Exit 5 is not a pass.
@@ -423,7 +423,7 @@ The same verification runs in `ratchet-gate.yml` on `workflow_dispatch`. Use a d
 
 ```bash
 gh workflow run ratchet-gate.yml \
-  -f sha="$(git rev-parse HEAD)" -f tag=v0.3.0 -f dry_run=true
+  -f sha="$(git rev-parse HEAD)" -f tag=v0.4.0 -f dry_run=true
 gh run watch
 ```
 
