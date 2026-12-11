@@ -1,6 +1,6 @@
 # Adopting Ratchet in an existing repository
 
-> Written against `ratchet 0.1.5` (tag `v0.1.5`).
+> Written against `ratchet 0.2.0` (tag `v0.2.0`).
 > Scope: one GitHub repository that already uses GitHub Actions. Private repositories work with a token.
 > Time: about five minutes for the two-command path. Nothing here is destructive; you can stop after
 > any step and inspect what changed.
@@ -42,7 +42,7 @@ ratchet version
 Expected output:
 
 ```text
-0.1.5
+0.2.0
 ```
 
 Windows:
@@ -65,7 +65,7 @@ Without a global install, prefix every command with `npx @ratchet-dev/cli`.
 ```bash
 git clone https://github.com/2982136527/ratchet.git "$HOME/src/ratchet"
 cd "$HOME/src/ratchet"
-git checkout e47df786084719a4af294f3f1787fa21f9f5cb9c
+git checkout 0d985309c13b046fd28e032efb41d77ad4733c60
 bun install
 bun run build
 export PATH="$HOME/src/ratchet/dist:$PATH"
@@ -104,12 +104,13 @@ skeleton if they do not exist yet.
 | `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |
 
 Adding `--crew` implies `--github` and also writes `docs/ledger/agents.yaml`,
-`.github/CODEOWNERS`, and `.github/workflows/ratchet-budget.yml` (post-merge `ledger lint --strict`;
-the shared v0.1.5 pin predates `--budget`, but full lint still fails on an over-budget shard). The registry's `github_handles` are also what `ledger promote` reads to decide whether a reviewer is an
+`.github/CODEOWNERS`, and `.github/workflows/ratchet-budget.yml` (post-merge
+`ledger lint --budget --strict`, so an over-budget shard is red on the default branch). The
+registry's `github_handles` are also what `ledger promote` reads to decide whether a reviewer is an
 agent; the older `ledger.promotion.agent_handles` in `ratchet.yaml` still parses but only warns. See
 [crew-mode.md](crew-mode.md) for the registry format and the extra `doctor` checks.
 
-Expected output (the file list is stable in v0.1.5):
+Expected output (the file list is stable in v0.2.0):
 
 ```text
 Ratchet init · you/repo · github
@@ -188,7 +189,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.1.5
+Ratchet doctor · you/repo · ratchet 0.2.0
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml

@@ -34,7 +34,7 @@ concurrency:
 
 env:
   # Pin the gate implementation. Bump this deliberately, in its own PR.
-  RATCHET_REF: e47df786084719a4af294f3f1787fa21f9f5cb9c
+  RATCHET_REF: 0d985309c13b046fd28e032efb41d77ad4733c60
 
 jobs:
   ratchet-gate:

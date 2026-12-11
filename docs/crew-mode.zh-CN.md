@@ -6,7 +6,7 @@ Crew mode 面向一个仓库有多个 agent 和至少一个人类同时写入的
 2026-12-11 的 v0.2 设计草案（机器租约、claimed/bound 身份、审计配额）保留在
 [crew-mode-spec.md](crew-mode-spec.md)，用于追溯被否决的方案与理由；本文只描述实际发布的东西。
 
-Crew mode 属于尚未打 tag 的 v0.2；v0.1 的二进制会拒绝 `--crew`。`init --crew` 打开这些文件，
+Crew mode 属于 v0.2.0；v0.1 的二进制会拒绝 `--crew`。`init --crew` 打开这些文件，
 隐含 `--github`，所以缺少 gate、reviewed-head、tick、PR 模板和账本骨架时也会一并生成。
 
 ```bash
@@ -135,11 +135,10 @@ jobs:
   ratchet-budget:
     if: github.ref_name == github.event.repository.default_branch
     steps:
-      - run: ratchet ledger lint --strict
+      - run: ratchet ledger lint --budget --strict
 ```
 
-模板 pin 的是共享的 v0.1.5 ref，还没有 `--budget`；全量 strict lint 仍会在分片超预算时失败。
-等共享 ref 带上该 flag 后，在 pin-bump PR 里把命令改成 `--budget --strict`。分片超预算会让默认分支变红，消息点名分片、超出量，以及拆到 `shards/<name>-2.yaml` 的做法。
+模板 pin 的是 v0.2.0，跑 `ledger lint --budget --strict`。分片超预算会让默认分支变红，消息点名分片、超出量，以及拆到 `shards/<name>-2.yaml` 的做法。
 job 由 `RATCHET_REF` 固定；workflow 漂移时 `doctor` 报 `doctor.crew_budget_missing` 或
 `doctor.crew_budget_unpinned`。
 
