@@ -164,7 +164,7 @@ export async function runGateVerify(command: GateCommand, global: GlobalOptions)
   if (token === null) {
     const problem: GateProblem = tokenProblem ?? {
       code: "gate.token_missing",
-      message: "no GitHub token found in RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+      message: "no GitHub token: the env vars are unset and `gh auth token` returned nothing",
     };
     return finish(
       {

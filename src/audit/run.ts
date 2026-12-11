@@ -177,7 +177,7 @@ class RestAuditReader implements AuditReader {
   constructor(config: RatchetConfig, maxCalls: number) {
     const token = resolveGitHubToken();
     if (token === null) {
-      throw new TickApiError("audit.api_error", "no GitHub token: set RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN", false);
+      throw new TickApiError("audit.api_error", "no GitHub token: set RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN, or log in with `gh auth token` (RATCHET_NO_KEYRING=1 disables the fallback)", false);
     }
     this.reader = new GitHubTickReader({ repo: config.repo, token: token.token, maxApiCalls: maxCalls });
     this.workflows = config.gate.required_workflows;
