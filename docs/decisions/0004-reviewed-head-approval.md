@@ -25,7 +25,9 @@ GitHub 不允许作者 approve 自己的 PR。因此**非作者 APPROVED review*
 - `self-signed`：保留 body 签名校验，用于只有一个写权限账号的仓库。工作流必须打印
   `::warning::`，说明这只能证明“审过的树 = 要合的树”，不能证明独立性。
 
-配置缺失时按 `self-signed` 读取，避免老仓库升级后直接变红；新 `init` 写 `approval`。
+配置缺失时按 `self-signed` 读取，避免老仓库升级后直接变红。新 `init --github` 能读协作者列表时
+按写权限人数选：>1 写 `approval`，1 写 `self-signed` 并打印原因，读不到写 `approval`（安全默认）。
+已存在的 `ratchet.yaml` 不被改写。
 
 `doctor` 读取 `/repos/{owner}/{repo}/collaborators`，只有一个写权限账号时提示：当前仓库只能
 `self-signed`，没有第二双眼睛，并给出修改 `review.mode` 的位置。

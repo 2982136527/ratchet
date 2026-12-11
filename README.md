@@ -148,10 +148,10 @@ is a conflict (exit 6) until you rerun with `--force`. `doctor` checks git, the 
 workflows, the template, the ledger, and the branch's required checks. Errors exit non-zero; warnings
 (admin rights, a missing token, a single-writer repository) exit 0 until you add `--strict`. Without `--offline` it also calls GitHub and checks the token's scopes.
 
-`init --github` writes `review.mode: approval`: the reviewed-head check requires an APPROVED review
-from a different GitHub account whose review body or PR comment names the current head. If
-`ratchet doctor` finds only 1 account with write access, set `review.mode: self-signed`; the workflow
-then warns that independence is unproven instead of pretending a second person reviewed it.
+`init --github` reads the collaborator list and writes `review.mode`: more than 1 writer → `approval`
+(the reviewed-head check requires an APPROVED review from a different account whose review body or PR
+comment names the current head); exactly 1 → `self-signed`, with an explanation that no second pair of
+eyes exists; unreadable → `approval` as the safe default. An existing `ratchet.yaml` is never changed.
 
 The gate itself is still one command. Ask it about a short SHA:
 

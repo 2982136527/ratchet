@@ -109,7 +109,7 @@ audit:
 | `default_branch` | string | 非空；必须存在于远端（`doctor --online` 校验） | `main` |
 | `gate.required_workflows` | string[] | ≥1；每项是 workflow `name`（不是文件名） | `[ci]` |
 | `gate.release_tag_pattern` | regex | 必须锚定 `^...$`；必须能匹配 `v0.0.1` | 见上 |
-| `review.mode` | enum | `approval` 要求非作者 APPROVED review + 当前 head 签名；`self-signed` 只有 body 签名并打 warning | init 写 `approval`；旧配置缺省 `self-signed` |
+| `review.mode` | enum | `approval` 要求非作者 APPROVED review + 当前 head 签名；`self-signed` 只有 body 签名并打 warning | `init --github` 按写权限人数选（>1 approval，1 self-signed，读不到 approval）；旧配置缺省 `self-signed` |
 | `ledger.dir` | path | 仓库内相对路径；不能是 `..` | `docs/ledger` |
 | `ledger.budget.*` | int | 正整数；`evidence_max` 1..5；`session_max_bytes` ≥ `shard_max_bytes` | 见上 |
 | `ledger.sunset_days` | int | 30..365 | 180 |
