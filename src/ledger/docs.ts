@@ -1,4 +1,6 @@
 import type {
+  AgentRegistration,
+  AgentsDoc,
   Entry,
   Evidence,
   EvidenceType,
@@ -59,6 +61,8 @@ const ENTRY_KEYS = [
   "shard",
   "cross_refs",
   "created_by",
+  "author_agent",
+  "attested_at_commit",
   "promoted",
   "retired",
   "supersedes",
@@ -422,6 +426,8 @@ export function parseEntry(
     shard: text(value, "shard", path, report, id || entryIdHint, !lenient),
     cross_refs: stringList(value, "cross_refs", path, report, id || entryIdHint),
     created_by: text(value, "created_by", path, report, id || entryIdHint, !lenient),
+    author_agent: optionalText(value, "author_agent", path, report, id || entryIdHint),
+    attested_at_commit: optionalText(value, "attested_at_commit", path, report, id || entryIdHint),
     promoted: parsePromoted(value.promoted, `${path}.promoted`, report, id || entryIdHint),
     retired: parseRetired(value.retired, `${path}.retired`, report, id || entryIdHint),
     supersedes: stringList(value, "supersedes", path, report, id || entryIdHint),
@@ -658,6 +664,40 @@ export function parseGuards(raw: unknown, path: string, report: Report): GuardsD
   return { schema_version: 1, updated_at: text(value, "updated_at", path, report, null), guards };
 }
 
+export function parseAgents(raw: unknown, path: string, report: Report): AgentsDoc | null {
+  const value = record(raw, path, report, null);
+  if (value === null) return null;
+  checkKeys(value, ["agents"], path, report, null);
+  if (!Array.isArray(value.agents)) {
+    report("agent.invalid", `${path}: agents must be an array`, { path });
+    return { agents: [] };
+  }
+  const agents: AgentRegistration[] = [];
+  const seen = new Set<string>();
+  value.agents.forEach((rawAgent, index) => {
+    const item = record(rawAgent, `${path}.agents[${index}]`, report, null);
+    if (item === null) return;
+    checkKeys(item, ["key", "kind", "owner", "scopes", "added_at"], `${path}.agents[${index}]`, report, null);
+    const key = text(item, "key", `${path}.agents[${index}]`, report, null);
+    if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(key)) {
+      report("agent.invalid", `${key || `agents[${index}]`}: key must be a lowercase handle`, { path, entryId: key || null });
+    }
+    if (seen.has(key)) report("agent.duplicate", `duplicate agent key: ${key}`, { path, entryId: key });
+    seen.add(key);
+    const kind = enumValue(item, "kind", ["agent"] as const, `${path}.agents[${index}]`, report, null, "agent");
+    const owner = text(item, "owner", `${path}.agents[${index}]`, report, null);
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner)) {
+      report("agent.invalid", `${key || `agents[${index}]`}: owner must be a GitHub handle`, { path, entryId: key || null });
+    }
+    const scopes = stringList(item, "scopes", `${path}.agents[${index}]`, report, null);
+    if (scopes.length === 0) report("agent.invalid", `${key || `agents[${index}]`}: scopes must not be empty`, { path, entryId: key || null });
+    const addedAt = text(item, "added_at", `${path}.agents[${index}]`, report, null);
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(addedAt)) report("agent.invalid", `${key || `agents[${index}]`}: added_at must be a timestamp`, { path, entryId: key || null });
+    agents.push({ key, kind, owner, scopes, added_at: addedAt });
+  });
+  return { agents };
+}
+
 export function parseWatermarks(raw: unknown, path: string, report: Report): WatermarksDoc | null {
   const value = record(raw, path, report, null);
   if (value === null) return null;
@@ -802,6 +842,8 @@ export function serializeEntry(entry: Entry, indent = "  "): string[] {
   field("shard", yamlScalar(entry.shard));
   if (entry.cross_refs.length > 0) field("cross_refs", yamlStringList(entry.cross_refs));
   field("created_by", yamlScalar(entry.created_by));
+  if (entry.author_agent !== null) field("author_agent", yamlScalar(entry.author_agent));
+  if (entry.attested_at_commit !== null) field("attested_at_commit", yamlScalar(entry.attested_at_commit));
   if (entry.promoted === null) {
     // nothing to write; parseEntry treats a missing key as null
   } else {

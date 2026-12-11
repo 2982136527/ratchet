@@ -1,11 +1,13 @@
 import gateWorkflow from "../../docs/adopt/workflows/ratchet-gate.yml" with { type: "text" };
 import reviewedHeadWorkflow from "../../docs/adopt/workflows/ratchet-reviewed-head.yml" with { type: "text" };
 import tickWorkflow from "../../docs/adopt/workflows/ratchet-tick.yml" with { type: "text" };
+import budgetWorkflow from "../../docs/adopt/workflows/ratchet-budget.yml" with { type: "text" };
 import pullRequestTemplate from "../../docs/adopt/pull_request_template.md" with { type: "text" };
 
 export const GATE_WORKFLOW = gateWorkflow;
 export const REVIEWED_HEAD_WORKFLOW = reviewedHeadWorkflow;
 export const TICK_WORKFLOW = tickWorkflow;
+export const BUDGET_WORKFLOW = budgetWorkflow;
 export const PR_TEMPLATE = pullRequestTemplate;
 
 export interface ManagedFile {
@@ -18,6 +20,13 @@ export const MANAGED_FILES: ManagedFile[] = [
   { path: ".github/workflows/ratchet-reviewed-head.yml", content: REVIEWED_HEAD_WORKFLOW },
   { path: ".github/workflows/ratchet-tick.yml", content: TICK_WORKFLOW },
 ];
+
+export const CREW_MANAGED_FILES: ManagedFile[] = [
+  { path: ".github/workflows/ratchet-budget.yml", content: BUDGET_WORKFLOW },
+];
+
+export const CREW_BUDGET_WORKFLOW = ".github/workflows/ratchet-budget.yml";
+export const CODEOWNERS_PATH = ".github/CODEOWNERS";
 
 export const PR_TEMPLATE_PATH = ".github/pull_request_template.md";
 

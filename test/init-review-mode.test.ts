@@ -55,6 +55,7 @@ async function init(repo: string) {
       ownerHandle: "alice",
       preset: "minimal",
       github: true,
+      crew: false,
       force: false,
       dryRun: false,
     },

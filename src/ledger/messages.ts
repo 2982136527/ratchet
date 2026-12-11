@@ -294,6 +294,81 @@ const REMEDIES: Record<string, Remedy> = {
     what: "Omit --reviewed-by to record review_basis self. In review.mode: approval, rerun with --online so GitHub proves the reviewer is not the PR author; in self-signed mode, set review.mode: approval first if you want a second party.",
     how: "ratchet ledger lint",
   },
+  "verify.token_missing": {
+    why: "Without a token verify cannot read evidence or attestation commits; assuming they exist would turn the one online check into a silent pass.",
+    what: "Set RATCHET_GITHUB_TOKEN (or GH_TOKEN/GITHUB_TOKEN) with public repository read access, then rerun.",
+    how: "RATCHET_GITHUB_TOKEN=... ratchet ledger verify --strict",
+  },
+  "verify.api_error": {
+    why: "An unreadable GitHub response cannot prove evidence exists; treating 401/403/5xx as success would hide deleted runs and rewritten commits.",
+    what: "Check the token scope and rate limit, then rerun; verify fails closed on network and permission errors.",
+    how: "ratchet ledger verify --strict",
+  },
+  "verify.evidence_missing": {
+    why: "A promoted rule rests on evidence a reviewer can open; a deleted run, PR, or tag leaves the rule supported only by memory.",
+    what: "Restore the referenced object, or add new evidence and a superseding entry rather than editing history.",
+    how: "ratchet ledger verify --strict",
+  },
+  "verify.evidence_incomplete": {
+    why: "Evidence without its type-specific ref names no object; verify cannot prove a run, PR, tag, or commit exists.",
+    what: "Fill sha/number/tag/run_id for that evidence item, or remove it.",
+    how: "ratchet ledger verify --strict",
+  },
+  "verify.attestation_missing": {
+    why: "Without a commit pointer the entry cannot be tied to the bytes and author that wrote it; a deleted commit proves nothing either.",
+    what: "Set attested_at_commit to the full 40-character commit SHA that contains the ledger write.",
+    how: "ratchet ledger verify --strict",
+  },
+  "verify.attestation_invalid": {
+    why: "A short or malformed pointer makes verify read the wrong object or nothing at all.",
+    what: "Write the full 40-character lowercase commit SHA.",
+    how: "ratchet ledger verify --strict",
+  },
+  "verify.attestation_not_ancestor": {
+    why: "A commit outside the default branch is not part of the reviewed history; the write can disappear with a force-push.",
+    what: "Point attested_at_commit at a commit that is on the default branch.",
+    how: "ratchet ledger verify --strict",
+  },
+  "verify.author_mismatch": {
+    why: "If the commit author differs from the entry author, the pointer does not prove who wrote the entry.",
+    what: "Use the commit that actually contains the write, or correct author_agent/created_by.",
+    how: "ratchet ledger verify --strict",
+  },
+  "verify.author_unknown": {
+    why: "A commit with no author login or name cannot be matched to the entry author.",
+    what: "Ensure the attestation commit carries an author login or name.",
+    how: "ratchet ledger verify --strict",
+  },
+  "agent.invalid": {
+    why: "A malformed agent key, owner, scope, or timestamp makes the registry unreadable at exactly the moment someone needs to know who wrote an entry.",
+    what: "Use a lowercase key of 2-64 characters, kind: agent, a GitHub handle owner, at least 1 scope glob, and an ISO-8601 added_at.",
+    how: "ratchet ledger lint",
+  },
+  "agent.unregistered": {
+    why: "An entry whose author_agent is not in agents.yaml names an identity nobody can look up; the write looks attributed but proves nothing.",
+    what: "Add the agent key, owner, scopes, and added_at to docs/ledger/agents.yaml in the same PR, or correct author_agent on the entry.",
+    how: "ratchet ledger lint",
+  },
+  "agent.duplicate": {
+    why: "Two registry rows for one key disagree about owner and scope; 1 key then resolves to 2 different automation identities.",
+    what: "Keep exactly 1 row per key; merge the scopes into that row and delete the duplicate.",
+    how: "ratchet ledger lint",
+  },
+  "agent.self_review": {
+    why: "An agent that signed verified_by for its own entry checked its own work; that is review_basis: self, and calling it agent review makes the independence claim false.",
+    what: "Record review_basis: self, or name a different agent or human in verified_by who re-read the evidence.",
+    how: "ratchet ledger lint",
+  },
+  "agent.dual_role": {
+    why: "An agent listed as both author_agent and reviewed_by claims to be the second human; no automation can be the independent reviewer of its own write.",
+    what: "Remove reviewed_by or name a different GitHub login; a second-party review still needs a different human handle proven online.",
+    how: "ratchet ledger lint",
+  },
+  "attestation.invalid": {
+    why: "A short or malformed attested_at_commit cannot pin the exact bytes and author; 1 typo makes ledger verify check the wrong object or nothing at all.",
+    what: "Write the full 40-character lowercase commit SHA that contains the ledger write.",
+    how: "ratchet ledger verify --strict",
+  },
   "promotion.self_review": {
     why: "Self-review defeats the only independence check in the promotion gate; 1 self-approved rule is indistinguishable from an opinion.",
     what: "Name a second human handle that differs from by, created_by, and the PR author, and pass --online so GitHub proves it; otherwise record review_basis: self.",

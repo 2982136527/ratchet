@@ -15,6 +15,7 @@ import {
   findGitRoot,
 } from "../../config/git";
 import {
+  CREW_MANAGED_FILES,
   MANAGED_FILES,
   PR_TEMPLATE,
   PR_TEMPLATE_PATH,
@@ -104,11 +105,13 @@ export async function runInit(
     ]);
   }
 
+  const github = command.github || command.crew;
+  const flag = command.crew ? "--crew" : "--github";
   const config = existing.config ?? defaultConfig(repo, branch, ledger);
-  const review = await decideReviewMode(root, command.github, config.review.mode, config.repo);
+  const review = await decideReviewMode(root, github, config.review.mode, config.repo);
   config.review.mode = review.mode;
   const repoForLedger = config.repo;
-  const shards = resolveShards(root, ledger, command.shards, command.github);
+  const shards = resolveShards(root, ledger, command.shards, github);
   const now = new Date().toISOString();
   const indexExists = existsSync(join(root, ledger, "index.yaml"));
   const handle = command.ownerHandle ?? (indexExists ? null : resolveHandle(originRepo, global.repo));
@@ -159,11 +162,20 @@ export async function runInit(
   addOnce(plan, root, join(ledger, "state", "break-glass.yaml"), `schema_version: 1\nupdated_at: "${now}"\nrecords: []\n`, "data");
   addOnce(plan, root, join(ledger, "README.md"), ledgerReadme());
 
-  if (command.github) {
+  if (github) {
     for (const file of MANAGED_FILES) {
       addManaged(plan, root, file.path, file.content, command.force);
     }
     addPullRequestTemplate(plan, root);
+  }
+  if (command.crew) {
+    const owners = resolveShardOwners(root, ledger, shards, handle);
+    const owner = firstOwner(owners) ?? handle ?? "ratchet-owner";
+    addOnce(plan, root, join(ledger, "agents.yaml"), agentsYaml(owner, ledger, now));
+    addCodeowners(plan, root, ledger, shards, owners);
+    for (const file of CREW_MANAGED_FILES) {
+      addManaged(plan, root, file.path, file.content, command.force);
+    }
   }
 
   const counts = countActions(plan);
@@ -171,7 +183,7 @@ export async function runInit(
 
   if (!global.json && !global.quiet) {
     console.log(
-      `Ratchet init · ${repoForLedger} · ${command.github ? "github" : `preset=${command.preset}`}${command.dryRun ? " · dry-run" : ""}`,
+      `Ratchet init · ${repoForLedger} · ${command.crew ? "crew" : github ? "github" : `preset=${command.preset}`}${command.dryRun ? " · dry-run" : ""}`,
     );
     if (command.github) console.log(`Review mode: ${review.mode} — ${review.reason}`);
     console.log("");
@@ -189,7 +201,7 @@ export async function runInit(
         `${item.path} exists and differs from the v${VERSION} template`,
         "Silently overwriting a customized workflow or template discards work you cannot recover from git; leaving it silently stale makes the required check run an older predicate than ratchet.yaml promises.",
         item.path,
-        `Review the diff against docs/adopt/${item.path.replace(/^\.github\//, "")}, then rerun \`ratchet init --github --force\` to overwrite it (the run lists every overwritten file).`,
+        `Review the diff against docs/adopt/${item.path.replace(/^\.github\//, "")}, then rerun \`ratchet init ${flag} --force\` to overwrite it (the run lists every overwritten file).`,
         "ratchet init --github --dry-run",
       ),
     );
@@ -199,7 +211,7 @@ export async function runInit(
       `${conflicts.length} generated file(s) differ from the templates; nothing was ${command.dryRun ? "would be " : ""}written.`,
       planData(repoForLedger, command, ledger, plan, counts, existing.error, review),
       errors,
-      [`ratchet init --github --force`],
+      [`ratchet init ${flag} --force`],
       humanNextSteps(command, ledger),
     );
   }
@@ -300,6 +312,90 @@ function addManaged(plan: PlanItem[], root: string, path: string, content: strin
     content,
     note: force ? "--force" : "differs; rerun with --force",
   });
+}
+
+function agentsYaml(owner: string, ledger: string, now: string): string {
+  return `# Automation identities allowed to write the ledger.
+# An entry written by one of these records author_agent: <key> next to created_by.
+# Add a key here before an agent writes; ledger lint rejects unknown authors.
+agents:
+  - key: capy-ai
+    kind: agent
+    owner: "${owner}"
+    scopes:
+      - "${ledger}/**"
+    added_at: "${now}"
+`;
+}
+
+function resolveShardOwners(
+  root: string,
+  ledger: string,
+  shards: string[],
+  fallback: string | null,
+): Map<string, string | null> {
+  const owners = new Map<string, string | null>();
+  for (const shard of shards) owners.set(shard, fallback);
+  const index = join(root, ledger, "index.yaml");
+  if (!existsSync(index)) return owners;
+  try {
+    const document = parseYaml(readFileSync(index, "utf8")) as {
+      shards?: Array<{ name?: unknown; owner?: unknown }>;
+      owners?: Array<{ role?: unknown; handle?: unknown }>;
+    };
+    const byRole = new Map<string, string>();
+    for (const owner of document.owners ?? []) {
+      if (typeof owner.role === "string" && typeof owner.handle === "string") byRole.set(owner.role, owner.handle);
+    }
+    for (const shard of document.shards ?? []) {
+      if (typeof shard.name !== "string") continue;
+      const role = typeof shard.owner === "string" ? shard.owner : `role:${shard.name}-owner`;
+      owners.set(shard.name, byRole.get(role) ?? fallback);
+    }
+  } catch {
+    // A broken index.yaml is ledger lint's and doctor's job; init must not guess.
+  }
+  return owners;
+}
+
+function firstOwner(owners: Map<string, string | null>): string | null {
+  for (const owner of owners.values()) {
+    if (owner !== null) return owner;
+  }
+  return null;
+}
+
+function codeownersHeader(): string {
+  return "# Ledger shard owners. Generated by ratchet init --crew; doctor checks these lines.\n# A pull request touching a shard needs its owner's review.\n";
+}
+
+function codeownersLines(ledger: string, shards: string[], owners: Map<string, string | null>): string[] {
+  return shards.map((shard) => `${ledger}/shards/${shard}.yaml @${owners.get(shard) ?? "ratchet-owner"}`);
+}
+
+function addCodeowners(
+  plan: PlanItem[],
+  root: string,
+  ledger: string,
+  shards: string[],
+  owners: Map<string, string | null>,
+): void {
+  const path = ".github/CODEOWNERS";
+  const lines = codeownersLines(ledger, shards, owners);
+  const absolute = join(root, path);
+  if (!existsSync(absolute)) {
+    plan.push({ path, action: "create", managed: "managed", content: codeownersHeader() + lines.join("\n") + "\n", note: null });
+    return;
+  }
+  const existing = readFileSync(absolute, "utf8");
+  const present = new Set(existing.split("\n").map((line) => line.trim().split(/\s+/)[0]).filter(Boolean));
+  const missing = lines.filter((line) => !present.has(line.split(/\s+/)[0] ?? ""));
+  if (missing.length === 0) {
+    plan.push({ path, action: "skip", managed: "managed", content: existing, note: "shard owner lines present" });
+    return;
+  }
+  const content = existing.replace(/\s+$/, "") + "\n\n# ratchet: crew shard owners (appended by ratchet init --crew)\n" + missing.join("\n") + "\n";
+  plan.push({ path, action: "append", managed: "managed", content, note: `added ${missing.length} shard owner line(s)` });
 }
 
 function addPullRequestTemplate(plan: PlanItem[], root: string): void {
@@ -446,7 +542,8 @@ function planData(
     review_mode: review.mode,
     review_reason: review.reason,
     preset: command.preset,
-    github: command.github,
+    github: command.github || command.crew,
+    crew: command.crew,
     ledger_dir: ledger,
     applied: !command.dryRun,
     plan: plan.map(({ path, action, managed, note }) => ({ path, action, managed, note })),

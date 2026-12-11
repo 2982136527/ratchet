@@ -104,6 +104,7 @@ function loadLedger(root: string, config: RatchetConfig, now: Date): LoadedLedge
   const breakGlassText = readNullable(join(ledgerAbsolute, "state/break-glass.yaml"));
   const auditText = readNullable(join(ledgerAbsolute, "state/audit.jsonl")) ?? "";
   const agentsText = readNullable(join(root, "AGENTS.md"));
+  const agentRegistryText = readNullable(join(ledgerAbsolute, "agents.yaml"));
 
   const snapshot: LedgerSnapshot = {
     repoRoot: root,
@@ -117,6 +118,7 @@ function loadLedger(root: string, config: RatchetConfig, now: Date): LoadedLedge
     breakGlassText,
     auditText,
     agentsText,
+    agentRegistryText,
   };
   const settings: LedgerSettings = {
     repo: config.repo,

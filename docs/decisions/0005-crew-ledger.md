@@ -5,7 +5,7 @@
 - Owner：Captain（magpie调研团长）
 - 决策原文：`handoffs/ratchet-v0.2-crew-design.md`（Captain scope）
 - 关联：SWO-109（母 issue）、SWO-110（A：D1/D2/D5）、SWO-111（B：D3/D4）、
-  [data-model.md §4.3.1](../data-model.md)、[cli.md §5.7](../cli.md)、[gates.md §3](../gates.md)
+  [data-model.md §4.3.1](../data-model.md)、[cli.md](../cli.md)、[gates.md §3](../gates.md)
 
 ## 背景
 
@@ -37,13 +37,16 @@ PR 里的 `ledger lint` 保留快速结论；权威检查是 `main` 上的 `ratc
 ### D3 每次写入署作者，agent 要登记（MAGP-23 实现）
 
 `docs/ledger/agents.yaml` 登记所有可写账本的自动化身份；条目记 `author_agent`；未登记的 agent、
-agent 给自己写 `verified_by`、`review_basis: second-party` 都要各自报错。
+agent 给自己写 `verified_by`、`review_basis: second-party` 都要各自报错。实现：`init --crew`
+写登记表与 CODEOWNERS；`ledger add --author-agent` 写条目字段；lint 用独立错误码
+`agent.unregistered` / `agent.self_review` / `agent.dual_role` / `agent.invalid` / `agent.duplicate`。
 
 ### D4 证明是指针（MAGP-23 实现）
 
 每次写账本就是一次 git commit，commit sha 就是证明；条目事后记 `attested_at_commit`，
 `ratchet ledger verify` 重算证据是否仍存在、提交是否是默认分支祖先、提交作者是否与条目作者一致。
-v0.2 不引入密码学签名。
+v0.2 不引入密码学签名。实现：`attested_at_commit` 缺失是 warning（`--strict` 下 exit 4），格式错是
+`attestation.invalid`；verify 的错误码见 [data-model.md §10.2](../data-model.md)。
 
 ### D5 tick 跨机器幂等（本 ADR 已实现）
 
@@ -70,4 +73,6 @@ v0.2 不引入密码学签名。
 - 两台机器对同一事件的 `first_evidence_id` 若有分歧（例如一台多看到一条证据），ID 会不同 →
   合并后是两条而不是一条。扫描器的证据顺序由代码决定，所以当前实现一致；新的 scanner 必须保持
   "主事件固定在第一项"。
-- `agents.yaml` 与 `ledger verify`（D3/D4）还没落地，所以"哪个 agent 写的"目前只到 `created_by`。
+- `ledger verify` 依赖 GitHub API 可读；没有 token 或 401/403 时 fail closed（exit 5），不能当成通过。
+- `attested_at_commit` 允许后补，所以它证明的是"这条写入在某个 commit 里"，不是"写入时就写了指针"；
+  force-push 掉该 commit 会让 verify 报 `verify.attestation_not_ancestor` 或 `verify.attestation_missing`。
