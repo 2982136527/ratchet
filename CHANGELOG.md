@@ -43,6 +43,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Two writers could mint the same counted entry id for different events, so a merge produced
   `id.duplicate` for two entries that were both legitimate.
+- `ledger promote` without `--rule-id` derived `R-<shard>-<12 hex>` from the entry id, then rejected it
+  as `id.invalid` because rule ids only accepted four digits. Rule and guard ids now accept the same
+  legacy and content forms as entry ids, so the derived id is legal and distinct per entry.
 
 ## [0.1.5] - 2026-12-11
 

@@ -32,3 +32,22 @@ export function entryIdForm(id: string, shard: string): EntryIdForm | null {
 export function isLegacyEntryId(id: string): boolean {
   return entryIdForm(id, "") === "legacy";
 }
+
+function promotedIdForm(id: string, letter: "R" | "G"): EntryIdForm | null {
+  const generic = /^([RG])-[a-z][a-z0-9-]*-([0-9]{4}|[0-9a-f]{12})(?:-[a-z0-9][a-z0-9-]*)?$/.exec(id);
+  if (generic === null || generic[1] !== letter) return null;
+  return /^[0-9]{4}$/.test(generic[2] ?? "") ? "legacy" : "content";
+}
+
+export function ruleIdForm(id: string): EntryIdForm | null {
+  return promotedIdForm(id, "R");
+}
+
+export function guardIdForm(id: string): EntryIdForm | null {
+  return promotedIdForm(id, "G");
+}
+
+export function promotedId(entryId: string, letter: "R" | "G"): string {
+  const rest = entryId.replace(/^L-/, "");
+  return `${letter}-${rest}`;
+}
