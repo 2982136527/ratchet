@@ -56,7 +56,7 @@ const CASES: Array<{ topic: string; argv: string[]; contains: string[]; excludes
   {
     topic: "tick run",
     argv: ["tick", "run"],
-    contains: ["--max-api-calls", "--report-dir", "--source"],
+    contains: ["--max-api-calls", "--report-dir", "--source", "--issues"],
     excludes: ["--offline", "--owner-handle", "--period", "--workflow", "--statement", "--releases"],
   },
   {

@@ -20,6 +20,7 @@ export async function runTickCommand(command: TickCommand, global: GlobalOptions
     reportDir: command.reportDir,
     maxApiCalls: command.maxApiCalls,
     allowDirty: command.allowDirty,
+    issues: command.issues,
     now: new Date(),
   });
   return {

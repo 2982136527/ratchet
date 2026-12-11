@@ -33,6 +33,7 @@ function fixture(): string {
   const init = Bun.spawnSync({
     cmd: [process.execPath, cli, "init", "--github", "--repo", "acme/app", "--owner-handle", "alice"],
     cwd: dir,
+    env: { ...process.env, RATCHET_NO_KEYRING: "1" },
   });
   if (init.exitCode !== 0) throw new Error(init.stderr.toString());
   git(["add", "-A"]);
@@ -41,11 +42,11 @@ function fixture(): string {
   return dir;
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status });
+function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
-function mockGitHub(required: string[], observed: string[], writers = 2): void {
+function mockGitHub(required: string[], observed: string[], writers = 2, scopes?: string): void {
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input);
     if (url.includes("/collaborators")) {
@@ -70,7 +71,7 @@ function mockGitHub(required: string[], observed: string[], writers = 2): void {
     if (url.includes("/commits/pr-head/check-runs")) return json({ check_runs: observed.map((name) => ({ name })) });
     if (url.includes("/commits/pr-head/status")) return json({ statuses: [] });
     if (url.includes("/actions/runs")) return json({ workflow_runs: [] });
-    if (url.includes("/repos/acme/app")) return json({ full_name: "acme/app" });
+    if (url.includes("/repos/acme/app")) return json({ full_name: "acme/app" }, 200, scopes === undefined ? {} : { "x-oauth-scopes": scopes });
     return json({}, 404);
   }) as typeof fetch;
 }
@@ -124,6 +125,36 @@ test("doctor is ok when two collaborators can write", async () => {
   const check = checks.find((entry) => entry.id === "review.writers");
   expect(check?.status).toBe("ok");
   expect(check?.detail).toContain("2 collaborators with write access");
+});
+
+test("doctor reports issues:write from classic token scopes", async () => {
+  const repo = fixture();
+  mockGitHub(["ratchet-reviewed-head", "ci"], ["ci", "ratchet-reviewed-head"], 2, "repo");
+  const result = await doctor(repo);
+  const checks = result.data.checks as Array<{ id: string; status: string; detail: string }>;
+  const check = checks.find((entry) => entry.id === "token.issues");
+  expect(check?.status).toBe("ok");
+  expect(check?.detail).toContain("issues:write implied");
+});
+
+test("doctor warns when a classic token lacks repo scope", async () => {
+  const repo = fixture();
+  mockGitHub(["ratchet-reviewed-head", "ci"], ["ci", "ratchet-reviewed-head"], 2, "read:org");
+  const result = await doctor(repo);
+  const checks = result.data.checks as Array<{ id: string; status: string; detail: string }>;
+  const check = checks.find((entry) => entry.id === "token.issues");
+  expect(check?.status).toBe("warn");
+  expect(check?.detail).toContain("do not include repo/public_repo");
+});
+
+test("doctor warns that a fine-grained token cannot prove issues:write from headers", async () => {
+  const repo = fixture();
+  mockGitHub(["ratchet-reviewed-head", "ci"], ["ci", "ratchet-reviewed-head"], 2);
+  const result = await doctor(repo);
+  const checks = result.data.checks as Array<{ id: string; status: string; detail: string }>;
+  const check = checks.find((entry) => entry.id === "token.issues");
+  expect(check?.status).toBe("warn");
+  expect(check?.detail).toContain("fine-grained token");
 });
 
 test("missingRequiredContexts keeps order and ignores reported names", async () => {
