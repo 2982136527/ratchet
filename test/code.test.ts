@@ -10,6 +10,7 @@ import { runLoop } from "../src/code/loop";
 import { FakeProvider } from "../src/code/fake";
 import type { Message } from "../src/code/provider";
 import { compactMessages, estimateTokens, loadSession } from "../src/code/session";
+import { askUserKeyAction, decodeKeys } from "../src/code/terminal";
 import { globToRegExp, runTool, TOOL_SPECS, type ToolRuntime } from "../src/code/tools";
 
 const cli = join(import.meta.dir, "..", "src", "cli", "index.ts");
@@ -223,6 +224,51 @@ describe("note", () => {
     const sessionText = readFileSync(lastSession(repo), "utf8");
     const noteMessage = sessionText.split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line)).find((record) => record.type === "message" && record.message.role === "tool");
     expect(noteMessage?.message.content).toContain("not a rule, not promoted");
+  });
+});
+
+describe("ask_user", () => {
+  test("Esc and Ctrl-C deny instead of hanging, and the model receives the denial", async () => {
+    const escape = decodeKeys("\x1b")[0];
+    const ctrlC = decodeKeys("\x03")[0];
+    expect(askUserKeyAction(escape as never, "", 0)).toEqual({ type: "deny", value: "[denied] ask_user: user_denied (Esc)" });
+    expect(askUserKeyAction(ctrlC as never, "", 0)).toEqual({ type: "deny", value: "[denied] ask_user: user_denied (Ctrl-C)" });
+
+    const root = temp("ratchet-code-ask-");
+    const provider = new FakeProvider([
+      [{ type: "tool_call", id: "c1", name: "ask_user", args: { question: "ship it?" } }, { type: "done", stop: "tool_calls" }],
+      [{ type: "text_delta", text: "stopped" }, { type: "done", stop: "end" }],
+    ]);
+    const denial = askUserKeyAction(escape as never, "", 0);
+    const config = defaultCodeConfig();
+    const runtime: ToolRuntime = {
+      root,
+      repo: "acme/app",
+      defaultBranch: "main",
+      config,
+      sessionId: "ask-user",
+      permission: { permissions: config.permissions, interactive: true, ask: async () => "deny" },
+      sessionAllowed: new Set(),
+      askUser: async () => (denial?.type === "deny" ? denial.value : "no answer"),
+      gate: async () => ({ exit_code: 0, output: "", head: "" }),
+      note: async () => ({ ok: true, text: "" }),
+    };
+    const result = await runLoop({
+      root,
+      sessionId: "ask-user",
+      provider,
+      system: "s",
+      messages: [{ role: "user", content: "ask" }],
+      specs: TOOL_SPECS,
+      runTool: (call) => runTool(call, runtime),
+      maxTurns: 3,
+      compactAt: 100000,
+      signal: new AbortController().signal,
+    });
+    expect(result.stop).toBe("end");
+    const toolMessage = result.messages.find((message) => message.role === "tool");
+    expect(toolMessage?.content).toContain("user_denied (Esc)");
+    expect(provider.requests[1]?.messages.some((message) => message.role === "tool" && message.content.includes("user_denied (Esc)"))).toBe(true);
   });
 });
 

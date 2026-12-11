@@ -171,7 +171,8 @@ States are `IDLE`, `STREAM`, `TOOL`, `ASK`, and `GATE REFUSED`, with `BUDGET EXH
 
 `Ctrl-C` aborts the in-flight provider request or child tool and keeps the session resumable; at the
 idle prompt it prints the resume command and exits 0. Permission answers are single keystrokes: `y`
-allow once, `s` allow this tool for the session, `n` or `Esc` deny. Gated commands never prompt.
+allow once, `s` allow this tool for the session, `n` or `Esc` deny. While `ask_user` is waiting, `Esc` or
+`Ctrl-C` returns `user_denied` to the model instead of hanging. Gated commands never prompt.
 
 Every message is appended to `.ratchet/local/sessions/<id>.jsonl`. When the transcript exceeds
 `code.compact_at` estimated tokens (characters / 4), older tool results are replaced by their first and

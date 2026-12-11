@@ -12,7 +12,7 @@ import { FakeProvider } from "../../code/fake";
 import { ProviderConfigError, type Message, type ToolCall } from "../../code/provider";
 import { createProvider } from "../../code/providers";
 import { appendMessage, createSession, latestSessionId, loadSession, newSessionId, sessionPath } from "../../code/session";
-import { Terminal, KeyPump, type Key } from "../../code/terminal";
+import { Terminal, KeyPump, askUserKeyAction, type Key } from "../../code/terminal";
 import { runTool, TOOL_SPECS, type NoteInput, type NoteResult, type ToolOutcome, type ToolRuntime } from "../../code/tools";
 import type { Command } from "../args";
 import type { GlobalOptions } from "../types";
@@ -456,25 +456,21 @@ export async function runCodeCommand(command: CodeCommand, global: GlobalOptions
       return;
     }
     if (askUserResolver !== null) {
-      const resolve = askUserResolver;
-      if (key.type === "enter") {
-        askUserResolver = null;
-        const value = editBuffer;
-        editBuffer = "";
-        editCursor = 0;
-        terminalHandle.unlock();
-        terminalHandle.setInput("", 0);
-        resolve(value);
-      } else if (key.type === "backspace" && editCursor > 0) {
-        editBuffer = editBuffer.slice(0, editCursor - 1) + editBuffer.slice(editCursor);
-        editCursor -= 1;
+      const action = askUserKeyAction(key, editBuffer, editCursor);
+      if (action === null) return;
+      if (action.type === "edit") {
+        editBuffer = action.buffer;
+        editCursor = action.cursor;
         terminalHandle.lock(`answer (Enter to send): ${editBuffer}`);
-      } else if (key.type === "char") {
-        editBuffer = editBuffer.slice(0, editCursor) + key.value + editBuffer.slice(editCursor);
-        editCursor += 1;
-        terminalHandle.lock(`answer (Enter to send): ${editBuffer}`);
+        return;
       }
-      void resolve;
+      const resolve = askUserResolver;
+      askUserResolver = null;
+      editBuffer = "";
+      editCursor = 0;
+      terminalHandle.unlock();
+      terminalHandle.setInput("", 0);
+      resolve(action.value);
       return;
     }
     if (running) {

@@ -158,7 +158,8 @@ command 证据必须与 `commit`、`file`、`check_run` 或 `pr` 证据配对，
 轮次耗尽时额外显示 `BUDGET EXHAUSTED`。
 
 `Ctrl-C` 中止进行中的 provider 请求或子工具，并保持会话可恢复；在空闲提示符下则打印恢复命令并以
-0 退出。权限回答是单键：`y` 本次允许、`s` 本会话允许该工具、`n` 或 `Esc` 拒绝。受控命令从不询问。
+0 退出。权限回答是单键：`y` 本次允许、`s` 本会话允许该工具、`n` 或 `Esc` 拒绝。`ask_user` 等待回答时，`Esc` 或
+`Ctrl-C` 会把 `user_denied` 返回给模型，而不是挂住。受控命令从不询问。
 
 每条消息追加到 `.ratchet/local/sessions/<id>.jsonl`。转录超过 `code.compact_at` 估算 token
 （字符数 / 4）时，较早的工具结果会被替换为前 20 行、后 20 行和指向会话文件的指针。压缩是确定性的，

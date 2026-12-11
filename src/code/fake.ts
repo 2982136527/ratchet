@@ -3,6 +3,7 @@ import type { ModelEvent, Provider, ProviderRequest } from "./provider";
 
 export class FakeProvider implements Provider {
   readonly id = "fake";
+  readonly requests: ProviderRequest[] = [];
   private turn = 0;
 
   constructor(private readonly script: ModelEvent[][]) {}
@@ -22,7 +23,8 @@ export class FakeProvider implements Provider {
     return new FakeProvider(turns);
   }
 
-  async *stream(_req: ProviderRequest): AsyncIterable<ModelEvent> {
+  async *stream(req: ProviderRequest): AsyncIterable<ModelEvent> {
+    this.requests.push(req);
     const events = this.script[this.turn] ?? [{ type: "error", message: `fake provider has no scripted turn ${this.turn + 1}` }];
     this.turn += 1;
     for (const event of events) yield event;

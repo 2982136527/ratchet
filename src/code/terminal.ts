@@ -208,6 +208,30 @@ export function decodeKeys(chunk: string): Key[] {
   return keys;
 }
 
+export type AskUserAction =
+  | { type: "answer"; value: string }
+  | { type: "deny"; value: string }
+  | { type: "edit"; buffer: string; cursor: number };
+
+export function askUserKeyAction(key: Key, buffer: string, cursor: number): AskUserAction | null {
+  if (key.type === "escape") return { type: "deny", value: "[denied] ask_user: user_denied (Esc)" };
+  if (key.type === "ctrl_c") return { type: "deny", value: "[denied] ask_user: user_denied (Ctrl-C)" };
+  if (key.type === "enter") return { type: "answer", value: buffer };
+  if (key.type === "backspace" && cursor > 0) return { type: "edit", buffer: buffer.slice(0, cursor - 1) + buffer.slice(cursor), cursor: cursor - 1 };
+  if (key.type === "delete" && cursor < buffer.length) return { type: "edit", buffer: buffer.slice(0, cursor) + buffer.slice(cursor + 1), cursor };
+  if (key.type === "left" && cursor > 0) return { type: "edit", buffer, cursor: cursor - 1 };
+  if (key.type === "right" && cursor < buffer.length) return { type: "edit", buffer, cursor: cursor + 1 };
+  if (key.type === "home" || key.type === "ctrl_a") return { type: "edit", buffer, cursor: 0 };
+  if (key.type === "end" || key.type === "ctrl_e") return { type: "edit", buffer, cursor: buffer.length };
+  if (key.type === "ctrl_u") return { type: "edit", buffer: buffer.slice(cursor), cursor: 0 };
+  if (key.type === "ctrl_w") {
+    const before = buffer.slice(0, cursor).replace(/\s*\S+\s*$/, "");
+    return { type: "edit", buffer: before + buffer.slice(cursor), cursor: before.length };
+  }
+  if (key.type === "char") return { type: "edit", buffer: buffer.slice(0, cursor) + key.value + buffer.slice(cursor), cursor: cursor + 1 };
+  return null;
+}
+
 export class KeyPump {
   private handler: ((key: Key) => void) | null = null;
   private started = false;
