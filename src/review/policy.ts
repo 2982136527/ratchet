@@ -20,15 +20,23 @@ export function greenChecks(checks: CheckInfo[], options: { includeReviewCheck: 
   const relevant = checks.filter((check) => options.includeReviewCheck || !REVIEW_CHECK.test(check.name));
   if (relevant.length === 0) return ["no completed checks are recorded for the current head"];
   const missing: string[] = [];
+  // GitHub gives a job-level `if` skip the conclusion `skipped` (gh's bucket:
+  // skipping). It satisfies a required check the same way GitHub does, but a
+  // set made only of skips has not proven that anything ran.
+  const accepted = ["success", "pass", "skipping", "skipped", "neutral"];
+  let sawSuccess = false;
   for (const check of relevant) {
     const conclusion = check.conclusion.toLowerCase();
     const status = check.status.toLowerCase();
     if (status !== "completed" && status !== "success") {
       missing.push(`${check.name} is ${status || "pending"}`);
-    } else if (!["success", "pass", "skipping", "neutral"].includes(conclusion)) {
+    } else if (!accepted.includes(conclusion)) {
       missing.push(`${check.name} is ${conclusion || "not successful"}`);
+    } else if (conclusion === "success" || conclusion === "pass") {
+      sawSuccess = true;
     }
   }
+  if (!sawSuccess) missing.push("no non-skipped successful check is recorded for the current head");
   return missing;
 }
 

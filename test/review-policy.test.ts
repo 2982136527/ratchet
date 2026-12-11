@@ -65,6 +65,16 @@ test("greenChecks ignores the review check when signing but not when merging", (
   expect(greenChecks(redReview, { includeReviewCheck: true })).toEqual(["reviewed-head is failure"]);
   expect(greenChecks([{ name: "ci", status: "pending", conclusion: "" }], { includeReviewCheck: false })[0]).toContain("pending");
   expect(greenChecks([], { includeReviewCheck: false })[0]).toContain("no completed checks");
+
+  const skippedBudget: CheckInfo[] = [
+    { name: "ci", status: "completed", conclusion: "success" },
+    { name: "budget", status: "completed", conclusion: "skipped" },
+  ];
+  expect(greenChecks(skippedBudget, { includeReviewCheck: true })).toEqual([]);
+  expect(greenChecks([{ name: "budget", status: "completed", conclusion: "skipping" }], { includeReviewCheck: true })).toEqual([
+    "no non-skipped successful check is recorded for the current head",
+  ]);
+  expect(greenChecks([{ name: "ci", status: "completed", conclusion: "failure" }, { name: "budget", status: "completed", conclusion: "skipped" }], { includeReviewCheck: true })).toContain("ci is failure");
 });
 
 test("signConditions refuses a same-thread reviewer and a red head", () => {
