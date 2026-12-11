@@ -32,7 +32,7 @@ gh run watch
 
 ## 2. 守卫（按顺序，任一失败即红，不发布）
 
-1. tag 形如 `vX.Y.Z`；拒绝 prerelease tag（`v0.2.0-rc.1` 之类不能占据 `latest`）。
+1. tag 形如 `vX.Y.Z`；拒绝 prerelease tag（`v0.3.0-rc.1` 之类不能占据 `latest`）。
 2. checkout 出来的 `HEAD` 必须等于 `refs/tags/<tag>^{commit}`（annotated tag 会解引用）。
 3. 该 commit 必须是 `main` 的祖先（tag 不能打在侧分支上）。
 4. `npm/package.json` 的 `name` 必须是 `@ratchet-dev/cli`：`v0.1.2` 的树还叫 `@ratchet/cli`，
