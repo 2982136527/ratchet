@@ -157,7 +157,7 @@ CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lin
 v0.1.2 **不实现** `--with-workflows`、`--with-rulesets`、`--apply`、`--upgrade`：使用任一参数
 exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt.md`。
 
-新 `ratchet.yaml` 写 `review.mode: approval`；已有配置没有 `review` 键时按 `self-signed` 读取（升级不变红）。
+新 `ratchet.yaml` 的 `review.mode` 由 `init --github` 按写权限人数选择：>1 → `approval`，1 → `self-signed` 并打印原因，读不到 → `approval`（安全默认）；已有配置没有 `review` 键时按 `self-signed` 读取（升级不变红）。
 
 `--github` 生成的四个受管文件与 `docs/adopt/` 下的模板逐字节相同（CLI 构建时内嵌这些文件）：
 
@@ -184,6 +184,7 @@ exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt
 
 ```text
 Ratchet init · owner/repo · github
+Review mode: self-signed — only 1 account has write access; no second pair of eyes
 
 PLAN
   create    ratchet.yaml
@@ -277,6 +278,8 @@ How to verify: ratchet init --github --dry-run
     "overwritten": [],
     "conflicts": [],
     "counts": {"create": 17, "skip": 0, "append": 0, "overwrite": 0, "conflict": 0},
+    "review_mode": "self-signed",
+    "review_reason": "only 1 account has write access; approval would block every PR, so init chose self-signed. ...",
     "config_error": null
   },
   "errors": [],

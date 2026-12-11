@@ -107,6 +107,7 @@ Expected output (the file list is stable in v0.1.4):
 
 ```text
 Ratchet init · you/repo · github
+Review mode: self-signed — only 1 account has write access; no second pair of eyes
 
 PLAN
   create    ratchet.yaml
@@ -160,11 +161,11 @@ Review the diff before you push. Four things are worth a look:
   "Required checks match the job name" before you paste the JSON.
 - The tick cron in `ratchet-tick.yml` is `17 3 * * *`. Change the hour if that collides with backups
   or another scheduled job; the comment in the file says so.
-- `review.mode` is `approval` in a fresh `ratchet.yaml`: the reviewed-head check wants an APPROVED
-  review from a different GitHub account, whose review body or PR comment carries the current head.
-  GitHub does not let an author approve their own PR, so the PR body signature alone is not enough.
-  If `ratchet doctor` reports only 1 collaborator with write access, set `review.mode: self-signed`;
-  the workflow then accepts the body signature and prints a warning that independence is unproven.
+- `review.mode` is chosen while `init --github` can read the collaborator list: more than 1 write
+  access → `approval` (an APPROVED review from a different account, whose review body or PR comment
+  names the current head); exactly 1 → `self-signed` with an explanation that no second pair of eyes
+  exists; unreadable (no token, offline, 403) → `approval` as the safe default and a hint. An existing
+  `ratchet.yaml` is never changed; `ratchet doctor` repeats the warning when only 1 writer remains.
 
 Commit and push:
 

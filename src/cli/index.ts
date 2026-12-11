@@ -57,7 +57,7 @@ async function main(): Promise<number> {
       console.log(VERSION);
       return 0;
     case "init": {
-      const value = runInit(command, global);
+      const value = await runInit(command, global);
       printResult(value, global);
       return value.exitCode;
     }

@@ -103,6 +103,7 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 
 ```text
 Ratchet init · you/repo · github
+Review mode: self-signed — only 1 account has write access; no second pair of eyes
 
 PLAN
   create    ratchet.yaml
@@ -151,10 +152,10 @@ push 之前值得看的四个地方：
   （是 workflow 的 `name:`，不是文件名），改这里。下面的 ruleset 是另一套命名：required status
   checks 匹配的是 **job** 名，不是 workflow 名。粘贴 JSON 前先看「Required checks 匹配 job 名」。
 - `ratchet-tick.yml` 的 cron 是 `17 3 * * *`。和备份或其他定时任务撞车就改小时；文件里的注释写了。
-- 新 `ratchet.yaml` 的 `review.mode` 是 `approval`：reviewed-head 要求另一个 GitHub 账号的
-  APPROVED review，并在 review body 或 PR 评论里写当前 head。GitHub 不允许作者 approve 自己的
-  PR，所以只改 PR body 不算数。`ratchet doctor` 报只有 1 个写权限协作者时，把 `review.mode` 改成
-  `self-signed`；workflow 会接受 body 签名并打印 warning，说明独立性未被证明。
+- `init --github` 能读协作者列表时会替你选 `review.mode`：>1 个写权限账号 → `approval`（另一个账号
+  的 APPROVED review + review body/PR 评论里的当前 head）；正好 1 个 → `self-signed`，并说明没有
+  第二双眼睛；读不到（没 token、离线、403）→ `approval` 安全默认并提示。已有的 `ratchet.yaml`
+  不会被改写；只剩 1 个 writer 时 `ratchet doctor` 会再次提示。
 
 提交并推送：
 

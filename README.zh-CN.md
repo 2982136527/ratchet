@@ -118,9 +118,9 @@ ratchet doctor --offline
 required checks。error 非 0 退出；warning（需要 admin、缺 token、仓库只有一个写权限账号）默认 exit 0，加 `--strict` 才变 4。
 不加 `--offline` 时还会调 GitHub 验证 token 的权限。
 
-`init --github` 写的是 `review.mode: approval`：reviewed-head 要求另一个 GitHub 账号 APPROVED，
-并在 review body 或 PR 评论里写当前 head。`ratchet doctor` 发现只有 1 个写权限账号时，把
-`review.mode` 改成 `self-signed`；workflow 会打印 warning，明确说明独立性未被证明，而不是假装有第二个人。
+`init --github` 会读协作者列表来决定 `review.mode`：>1 个写权限账号 → `approval`（reviewed-head
+要求另一个账号 APPROVED，并在 review body 或 PR 评论里写当前 head）；正好 1 个 → `self-signed`，
+并说明没有第二双眼睛；读不到 → `approval` 安全默认。已有的 `ratchet.yaml` 不会被改写。
 
 门禁本身还是一条命令。先拿短 SHA 问它：
 

@@ -6,6 +6,7 @@ import {
   loadConfig,
   serializeConfig,
   type RatchetConfig,
+  type ReviewMode,
 } from "../../config";
 import { parseYaml } from "../../config/yaml";
 import {
@@ -25,6 +26,8 @@ import { error, result } from "../output";
 import type { Command } from "../args";
 import { spawnSync } from "../../runtime";
 import { VERSION } from "../../version";
+import { GITHUB_API_BASE, GITHUB_API_VERSION } from "../../gate/github";
+import { resolveGitHubToken } from "../../github/token";
 
 type InitCommand = Extract<Command, { kind: "init" }>;
 
@@ -38,10 +41,10 @@ interface PlanItem {
   note: string | null;
 }
 
-export function runInit(
+export async function runInit(
   command: InitCommand,
   global: GlobalOptions,
-): CommandResult {
+): Promise<CommandResult> {
   const requested = resolve(command.dir);
   if (!existsSync(requested)) {
     return result("init", 3, `directory does not exist: ${requested}`, {}, [
@@ -102,6 +105,8 @@ export function runInit(
   }
 
   const config = existing.config ?? defaultConfig(repo, branch, ledger);
+  const review = await decideReviewMode(root, command.github, config.review.mode, config.repo);
+  config.review.mode = review.mode;
   const repoForLedger = config.repo;
   const shards = resolveShards(root, ledger, command.shards, command.github);
   const now = new Date().toISOString();
@@ -168,6 +173,7 @@ export function runInit(
     console.log(
       `Ratchet init · ${repoForLedger} · ${command.github ? "github" : `preset=${command.preset}`}${command.dryRun ? " · dry-run" : ""}`,
     );
+    if (command.github) console.log(`Review mode: ${review.mode} — ${review.reason}`);
     console.log("");
     console.log("PLAN");
     for (const item of plan) {
@@ -191,7 +197,7 @@ export function runInit(
       "init",
       6,
       `${conflicts.length} generated file(s) differ from the templates; nothing was ${command.dryRun ? "would be " : ""}written.`,
-      planData(repoForLedger, command, ledger, plan, counts, existing.error),
+      planData(repoForLedger, command, ledger, plan, counts, existing.error, review),
       errors,
       [`ratchet init --github --force`],
       humanNextSteps(command, ledger),
@@ -214,7 +220,7 @@ export function runInit(
     "init",
     0,
     summaryLine(command.dryRun, counts, plan),
-    planData(repoForLedger, command, ledger, plan, counts, existing.error),
+    planData(repoForLedger, command, ledger, plan, counts, existing.error, review),
     [],
     nextSteps(command, ledger),
     humanNextSteps(command, ledger),
@@ -322,6 +328,78 @@ function addPullRequestTemplate(plan: PlanItem[], root: string): void {
   });
 }
 
+interface ReviewDecision {
+  mode: ReviewMode;
+  reason: string;
+}
+
+async function decideReviewMode(
+  root: string,
+  github: boolean,
+  current: ReviewMode,
+  repo: string,
+): Promise<ReviewDecision> {
+  if (existsSync(join(root, "ratchet.yaml"))) {
+    return { mode: current, reason: "existing ratchet.yaml; review.mode unchanged" };
+  }
+  if (!github) {
+    return { mode: current, reason: "init without --github; kept the template default" };
+  }
+
+  let token: string | null = null;
+  try {
+    token = resolveGitHubToken()?.token ?? null;
+  } catch (caught) {
+    const message = caught instanceof Error ? caught.message : String(caught);
+    return { mode: "approval", reason: `could not read a GitHub token (${message}); kept approval as the safe default` };
+  }
+  if (token === null) {
+    return {
+      mode: "approval",
+      reason: "could not read collaborators (no GitHub token); kept approval as the safe default",
+    };
+  }
+
+  const count = await countWriteCollaborators(repo, token);
+  if (typeof count !== "number") {
+    return { mode: "approval", reason: `could not read collaborators (${count}); kept approval as the safe default` };
+  }
+  if (count > 1) {
+    return { mode: "approval", reason: `${count} accounts have write access; approval requires a second person` };
+  }
+  if (count === 1) {
+    return {
+      mode: "self-signed",
+      reason:
+        "only 1 account has write access; approval would block every PR, so init chose self-signed. It checks the tree matches the head but does not prove a second person reviewed it. Add a writer, then set review.mode: approval.",
+    };
+  }
+  return { mode: "approval", reason: "the collaborators API returned 0 accounts; kept approval as the safe default" };
+}
+
+async function countWriteCollaborators(repo: string, token: string): Promise<number | string> {
+  try {
+    const response = await fetch(`${GITHUB_API_BASE}/repos/${repo}/collaborators?affiliation=all&per_page=100`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": GITHUB_API_VERSION,
+        "User-Agent": `ratchet/${VERSION}`,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return `HTTP ${response.status}`;
+    const body: unknown = await response.json();
+    if (!Array.isArray(body)) return "malformed response";
+    return body.filter((entry) => {
+      const permissions = (entry as { permissions?: Record<string, boolean> }).permissions ?? {};
+      return permissions.admin === true || permissions.maintain === true || permissions.push === true;
+    }).length;
+  } catch (caught) {
+    return caught instanceof Error ? caught.message : "network error";
+  }
+}
+
 interface ActionCounts {
   create: number;
   skip: number;
@@ -361,9 +439,12 @@ function planData(
   plan: PlanItem[],
   counts: ActionCounts,
   configError: string | null,
+  review: ReviewDecision,
 ): Record<string, unknown> {
   return {
     repo,
+    review_mode: review.mode,
+    review_reason: review.reason,
     preset: command.preset,
     github: command.github,
     ledger_dir: ledger,
