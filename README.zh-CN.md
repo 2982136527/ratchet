@@ -39,6 +39,14 @@ ratchet ledger retire L-release-0001 --reason sunset --by alice
 ratchet ledger list --shard release --json
 ```
 
+### Crew：多个写者，一个账本
+
+`init --crew` 把自动化身份登记到 `docs/ledger/agents.yaml`，把每个分片映射到
+`.github/CODEOWNERS` 里的 owner，并加一个合并后的预算 workflow。agent 写的条目记录
+`author_agent`；lint 会拒绝未登记的 key、给自己签 `verified_by` 的 agent，以及同时充当作者和
+独立评审的 agent。条目可以钉 `attested_at_commit`，`ratchet ledger verify` 重新读 GitHub，
+检查证据是否还在、commit 是否在默认分支上、作者是否与条目一致。登记表格式与错误码见 [docs/crew-mode.zh-CN.md](docs/crew-mode.zh-CN.md)。
+
 ### Tick：按钟点评审已经合并的工作
 
 定时评审从水位线开始，读窗口内所有已合并的改动，写出候选教训和 `docs/ticks/<tick_id>.md`。四个确定性扫描器（revert、同一问题反复修、main 变红、发布后修复）不调用任何模型。每个源有自己的 `(at, id)` 水位线；同一窗口重跑字节级一致；源读不到时 fail closed，不假装窗口是空的。报告里的 `window` 行和 `tick_id` 是真正扫描的区间——每个源都会从水位线再往前退 `overlap_hours`——所以回填时 `--since` 只是事件下界，不是扫描起点。tick 可以补证据、提规则建议；不能晋升规则、不能改 workflow、不能合并自己的产物。时钟在 CI 里，不需要谁记得去跑。
@@ -57,7 +65,7 @@ ratchet audit --period 2026-Q4 --json
 
 ## Ratchet 在什么位置
 
-Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门禁、放在 git 里的账本，以及按钟点评审已合并工作的 tick；任何编排器——人工评审队列、CI，或「船长/船员」式的多 agent 团队——都坐在它上面调用这些操作，Ratchet 自己不调度 agent、不派活、也不决定谁审谁。v0.1 是 CLI + CI，尚不支持船长/船员拓扑，桌面客户端要到 v0.3。v0.2 才会设计多写者共用账本的语义（见路线图）。
+Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门禁、放在 git 里的账本，以及按钟点评审已合并工作的 tick；任何编排器——人工评审队列、CI，或「船长/船员」式的多 agent 团队——都坐在它上面调用这些操作，Ratchet 自己不调度 agent、不派活、也不决定谁审谁。v0.1 是 CLI + CI；v0.2 加上多写者共用一个账本的 crew 语义，但仍然没有调度器。桌面客户端要到 v0.3。
 
 ## 30 秒快速开始
 
@@ -270,8 +278,9 @@ Ratchet 不替代 CI、review 或 issue tracker。它把这三者接到一条在
   `scripts/install.ps1`。v0.1 的命令面（gate、ledger、确定性 `tick run` S1-S4、`audit`）已经实现；
   生成 workflow 与 preset 是下一步。
 - **v0.2 — 加固。** 带红证明的守卫测试、账本查询命令、merge queue 集成、第一次季度审计。
-  - **Crew mode（未发布）。** 多个 agent 共用一本账本与同一套门禁：每个条目记 actor（谁写的）、
-    claim/lease（谁在改，超时释放）、独立审计（不能自己审自己），以及「issue 不是状态机」的教训。
+  - **Crew mode（v0.2，未发布）。** 多个 agent 共用一本账本与同一套门禁：内容寻址的条目 ID、
+    合并后的预算强制、自动化身份登记表、每条 agent 写入都记 `author_agent`，以及用
+    `ledger verify` 重查证据与证明。没有 claim/lease，也没有调度器；git 仍是唯一的协调原语。
 - **v0.3 — Studio（未发布）。** 面向不写 CI 的人的桌面客户端：打开仓库、跑 gate、看账本、跑 tick。
   形态对齐 OpenCode/Capy 这类客户端，但定位是「闭环的工作台」，不是又一个聊天窗口。
 - **1.0 — 之后。** 多仓库账本、用 App 创建 tag、从 git 重建的审计面板。

@@ -1,4 +1,5 @@
 import type {
+  AgentsDoc,
   Entry,
   Evidence,
   Guard,
@@ -12,6 +13,7 @@ import type {
 import { RETIRE_REASONS, SEVERITIES } from "./model";
 import { entryIdForm, guardIdForm, isLegacyEntryId, ruleIdForm, shardPrefix } from "./ids";
 import {
+  parseAgents,
   parseArchive,
   parseBreakGlass,
   parseGuards,
@@ -79,6 +81,7 @@ export interface LedgerSnapshot {
   breakGlassText: string | null;
   auditText: string;
   agentsText: string | null;
+  agentRegistryText: string | null;
 }
 
 export interface EntryRecord {
@@ -116,6 +119,7 @@ export interface SessionStat {
 
 export interface Analysis {
   index: IndexDoc | null;
+  agents: AgentsDoc | null;
   rulesDoc: RulesDoc;
   guardsDoc: GuardsDoc;
   watermarks: WatermarksDoc | null;
@@ -143,6 +147,7 @@ export interface ValidateContext {
   activeEntries: Entry[];
   archivedEntries: Entry[];
   guardIds: Set<string>;
+  agents: AgentsDoc | null;
   archived: boolean;
 }
 
@@ -335,6 +340,17 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
     }
   }
 
+  if (entry.author_agent !== null) {
+    if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(entry.author_agent)) {
+      push("agent.invalid", `${id}: author_agent must be a lowercase registry key`);
+    } else if (ctx.agents === null || !ctx.agents.agents.some((agent) => agent.key === entry.author_agent)) {
+      push("agent.unregistered", `${id}: author_agent ${entry.author_agent} is not registered in docs/ledger/agents.yaml`);
+    }
+  }
+  if (entry.attested_at_commit !== null && !/^[0-9a-f]{40}$/.test(entry.attested_at_commit)) {
+    push("attestation.invalid", `${id}: attested_at_commit must be a full 40-character lowercase SHA`);
+  }
+
   if (entry.state === "candidate") {
     if (entry.promoted !== null) push("promotion.incomplete", `${id}: candidate must not carry a promoted block`);
     if (entry.retired !== null) push("retire.incomplete", `${id}: candidate must not carry a retired block`);
@@ -374,6 +390,15 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
         if (entry.promoted.reviewed_by !== null) push("promotion.self_review", `${id}: a self review must not claim reviewed_by`);
         if (entry.promoted.verified_by !== null && entry.promoted.verified_by.trim().length > 0) {
           push("promotion.incomplete", `${id}: a self review must not carry verified_by`);
+        }
+      }
+      if (entry.author_agent !== null) {
+        const verifier = entry.promoted.verified_by;
+        if (basis === "agent" && verifier !== null && (verifier === entry.author_agent || verifier.startsWith(`${entry.author_agent}:`))) {
+          push("agent.self_review", `${id}: ${entry.author_agent} authored the entry and signed verified_by; an agent cannot verify its own work`);
+        }
+        if (entry.promoted.reviewed_by !== null && entry.promoted.reviewed_by.toLowerCase() === entry.author_agent.toLowerCase()) {
+          push("agent.dual_role", `${id}: ${entry.author_agent} is both author_agent and reviewed_by; an agent cannot be the second human`);
         }
       }
       const rule = ctx.rules.find((candidate) => candidate.id === entry.promoted?.rule_id);
@@ -534,6 +559,15 @@ export function validateRule(rule: Rule, ctx: ValidateContext): Violation[] {
     }
     if (rule.status === "active" && rule.promotion.review_basis_legacy !== true) {
       push("promotion.self_recorded", `${rule.id}: review_basis self — no second party reviewed this rule`, { severity: "warning" });
+    }
+  }
+  const authorAgent = promotedEntry?.author_agent ?? null;
+  if (authorAgent !== null) {
+    if (rule.promotion.review_basis === "agent" && rule.promotion.verified_by !== null && (rule.promotion.verified_by === authorAgent || rule.promotion.verified_by.startsWith(`${authorAgent}:`))) {
+      push("agent.self_review", `${rule.id}: ${authorAgent} authored the entry and signed verified_by; an agent cannot verify its own work`);
+    }
+    if (rule.promotion.reviewed_by !== null && rule.promotion.reviewed_by.toLowerCase() === authorAgent.toLowerCase()) {
+      push("agent.dual_role", `${rule.id}: ${authorAgent} is both author_agent and reviewed_by; an agent cannot be the second human`);
     }
   }
   if (!isTimestamp(rule.promotion.at)) push("promotion.incomplete", `${rule.id}: promotion.at is not a timestamp`);
@@ -808,6 +842,16 @@ export function analyzeLedger(snapshot: LedgerSnapshot, settings: LedgerSettings
     }
   }
 
+  let agents: AgentsDoc | null = null;
+  if (snapshot.agentRegistryText !== null) {
+    agents = parseYamlSafely(
+      snapshot.agentRegistryText,
+      `${snapshot.ledgerDir}/agents.yaml`,
+      report,
+      (value, path) => parseAgents(value, path, report),
+    );
+  }
+
   const allIds = new Set(entries.map((record) => record.entry.id));
   const archivedIds = new Set(archived.map((record) => record.entry.id));
   const guardIds = new Set(guardsDoc.guards.map((guard) => guard.id));
@@ -819,6 +863,7 @@ export function analyzeLedger(snapshot: LedgerSnapshot, settings: LedgerSettings
     activeEntries: entries.map((record) => record.entry),
     archivedEntries: archived.map((record) => record.entry),
     guardIds,
+    agents,
   };
 
   const seenIds = new Set<string>();
@@ -931,6 +976,7 @@ export function analyzeLedger(snapshot: LedgerSnapshot, settings: LedgerSettings
 
   return {
     index,
+    agents,
     rulesDoc,
     guardsDoc,
     watermarks,

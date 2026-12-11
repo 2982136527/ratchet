@@ -76,6 +76,7 @@ async function main(): Promise<number> {
     case "ledger-add":
     case "ledger-promote":
     case "ledger-retire":
+    case "ledger-verify":
     case "ledger-list": {
       const value = await runLedger(command, global);
       printResult(value, global);

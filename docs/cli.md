@@ -116,12 +116,13 @@ How to verify: go test ./internal/usage -run TestRowSourceKeyMovesOnPurpose
 
 CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lint。
 
-### 1.5 证据参数语法（`ledger add/observe/verify`）
+### 1.5 证据参数语法（`ledger add/observe`）
 
 `--from <file|->` 是规范形式，按命令有两种文档：
 
 - `ledger add --from`：完整 YAML entry（见 data-model §4.3），`state` 必须是 `candidate` 或缺省。
-- `ledger observe|verify --from`：证据文档 `{evidence: [<evidence>, ...]}`，每条自带 `observed_at`；不接受修改 entry 其他字段。
+- `ledger observe --from`：证据文档 `{evidence: [<evidence>, ...]}`，每条自带 `observed_at`；不接受修改 entry 其他字段。
+- `ledger verify` 不再接收 evidence：它按 `docs/ledger/agents.yaml` 与 `attested_at_commit` 重查已晋升条目（§5.3）。
 
 其余参数是「单人单证据」的糖；超过一条证据时必须用 `--from`。`--replace <ref>` 的 `ref` 用同一套规范字符串（如 `pr:acme/app#1188`）。
 
@@ -149,6 +150,7 @@ CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lin
 | `--shards <a,b,c>` | `core`；`--github` 时为 `release,verification,process` | 初始分片名；`index.yaml` 已存在时按其中的登记保留 |
 | `--owner-handle <handle>` | `gh` → origin owner → `--repo` owner | 写入 `index.yaml` 的 owner handle；`index.yaml` 已存在时不需要 |
 | `--github` | 关 | 额外生成三个 workflow 与 PR 模板（见 2.2） |
+| `--crew` | 关 | 隐含 `--github`，并写 `agents.yaml`、`.github/CODEOWNERS`、合并后预算 workflow（见 2.2） |
 | `--force` | 关 | 覆盖与模板不一致的 workflow；PR 模板始终只追加缺失段；不覆盖 `ratchet.yaml`、`index.yaml`、账本数据 |
 | `--preset minimal\|standard` | `minimal` | 兼容保留；只有 `--github` 生成 workflow |
 | `--dry-run` | 关 | 只打印计划，不写文件 |
@@ -168,13 +170,23 @@ exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt
 | `.github/workflows/ratchet-tick.yml` | 每日 `ratchet tick run`（cron `17 3 * * *`） |
 | `.github/pull_request_template.md` | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` |
 
+`--crew` 另写三个 crew 文件（已存在时不覆盖；CODEOWNERS 只追加缺少的分片行）：
+
+| 路径 | 作用 |
+| --- | --- |
+| `docs/ledger/agents.yaml` | 自动化身份登记；条目的 `author_agent` 必须在这里 |
+| `.github/CODEOWNERS` | 每个分片一行 `docs/ledger/shards/<name>.yaml @<owner>`；已有其他规则保留 |
+| `.github/workflows/ratchet-budget.yml` | push 到默认分支时跑 `ratchet ledger lint --strict`（v0.1.5 pin 没有 `--budget`，全量 lint 仍检查预算），`RATCHET_REF` 与 adopt 模板同一个 40 位 SHA |
+
+详见 [crew-mode.md](crew-mode.md)。
+
 ### 2.2 所有权模式
 
 | 模式 | 文件 | init 行为 |
 | --- | --- | --- |
 | `once` | `ratchet.yaml`、`index.yaml`、账本 `README.md` | 不存在才创建；存在则 `skip`，永不改写 |
 | `data` | 分片、`rules.yaml`、`guards.yaml`、`state/**` | 不存在才创建空骨架；存在则 `skip`；绝不覆盖 |
-| `managed` | 三个 workflow、PR 模板 | workflow：不存在 `create`，相同 `skip`，不同 `conflict`（exit 6），`--force` 时 `overwrite`；PR 模板：不存在 `create`，缺段 `append`，齐全 `skip`，永不覆盖 |
+| `managed` | 三个 workflow、PR 模板；`--crew` 另加预算 workflow 与 CODEOWNERS | workflow：不存在 `create`，相同 `skip`，不同 `conflict`（exit 6），`--force` 时 `overwrite`；PR 模板：不存在 `create`，缺段 `append`，齐全 `skip`，永不覆盖；CODEOWNERS：不存在 `create`，缺分片行 `append`，齐全 `skip` |
 
 受管文件的冲突是**整次运行不写任何文件**：要么全部按计划落盘，要么先解决冲突。
 
@@ -315,6 +327,9 @@ How to verify: ratchet init --github --dry-run
 | `workflow.reviewed_head` | `ratchet-reviewed-head.yml` 存在 | 缺失 → 4 |
 | `workflow.tick` | `ratchet-tick.yml` 存在，且 `RATCHET_REF` 是 40 位 SHA | 缺失 → 4；未 pin → `warn` |
 | `template.reviewed_head` | PR 模板含 `Reviewed-head:` 与负空间三段 | 缺失 → 4 |
+| `crew.agents` | `agents.yaml` 存在且可解析 | 存在即 ok；schema 由 `ledger.lint` 判 |
+| `crew.codeowners` | CODEOWNERS 的每个分片行与 `index.yaml` owner 一致 | 缺失/不一致 → 4 |
+| `crew.budget_workflow` | 预算 workflow 存在、`RATCHET_REF` 固定、跑 `ledger lint --strict`（或 `--budget --strict`） | 缺失 → 4；未固定/未跑 strict → `warn` |
 | `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`；线上还会回退 `gh auth token`（`RATCHET_NO_KEYRING=1` 关闭） | 缺失 → `warn`（`--offline` 时只看环境变量） |
 | `token.scopes` | `GET /repos/{repo}` 与 `/actions/runs?per_page=1` | 401/网络 → 5；403/404 → `warn`；`--offline` → `skip` |
 | `review.writers` | `GET /repos/{repo}/collaborators?affiliation=all` 里 admin/maintain/push 的人数 | 只有 1 个 → `warn`（`doctor.single_writer`，说明只能 self-signed）；无 token/`--offline` → `skip` |
@@ -524,7 +539,7 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
 账本子命令。所有写操作默认检查工作树：目标账本文件有未提交改动时 exit 6（`ledger.dirty_tree`），`--allow-dirty` 可覆盖（只建议本地实验）。
 
 > **v0.1 实现状态（2026-12-11）**：`lint`、`add`、`promote`、`retire`、`list` 已实现并由 CLI 测试覆盖；
-> `observe` / `verify` 仍是本节契约但尚未接线。在它们落地前，给已存在条目补证据的做法是：
+> `verify` 已在 v0.2 crew mode 接线（重查证据与 attestation，见 §5.3）；`observe` 仍是本节契约但尚未接线。在它们落地前，给已存在条目补证据的做法是：
 > 直接编辑分片的 `evidence[]`、`dates[]`、`last_verified`，然后跑 `ratchet ledger lint`。
 > `ledger lint --online` 未接 GitHub，按 fail-closed 返回 exit 5（`ledger.online_unavailable`）。
 >
@@ -542,7 +557,8 @@ ratchet ledger add (--from <file|-> | --statement S --why W --kind seen|open_sin
                     --evidence <spec> --observed-at <ISO8601>)
                   [--shard NAME] [--owner role:NAME] [--id ID]
                   [--date YYYY-MM-DD]... [--since YYYY-MM-DD]
-                  [--by <handle>] [--allow-dirty] [--dry-run] [--json]
+                  [--by <handle>] [--author-agent <key>]
+                  [--allow-dirty] [--dry-run] [--json]
 ```
 
 | 参数 | 说明 |
@@ -560,8 +576,11 @@ ratchet ledger add (--from <file|-> | --statement S --why W --kind seen|open_sin
 | `--date` | 仅 `seen`；可重复；每个日期必须等于某条 evidence 的 `observed_at` 日期 |
 | `--since` | 仅 `open_since`；缺省取最早 evidence 日期 |
 | `--by` | 记录 `created_by`（GitHub handle）；缺省顺序：`RATCHET_USER` > `gh api user --jq .login` > `git config user.name`（必须匹配 handle 形态，否则 exit 3） |
+| `--author-agent` | 记录 `author_agent`；key 必须先在 `docs/ledger/agents.yaml` 登记，否则 add 直接 exit 4（`agent.unregistered`） |
 
 自动填写：`state=candidate`、`version=1`、`created_at`/`updated_at`、`last_evidence_at`。`budget`/`sunset_at` 是派生值，不落盘（见 data-model §9.1）。
+
+`attested_at_commit` 没有 add 参数：它指向**包含这次写入**的提交，所以先提交，再编辑分片补 40 位 SHA 并跑 `ledger lint`；`--from` 的 YAML 也可以直接带这个字段。
 
 **前置校验**：
 
@@ -612,25 +631,36 @@ updated L-runtime-0042  Seen 3× (2026-10-05, 2026-10-12, 2026-10-20) · last ev
 
 ### 5.3 `ratchet ledger verify`
 
-确认一个 `open_since` 条目**今天仍然存在**。**不增加 Seen**。
+对每个 **promoted** 条目重查 GitHub：证据是否仍存在，`attested_at_commit` 是否指向默认分支上的、
+作者与条目一致的 commit。**不修改账本**，只读。
 
 ```
-ratchet ledger verify <entry-id> (--from <file|-> | --evidence <spec> --observed-at <ISO8601>)
-                     [--replace <ref>] [--by <handle>] [--dry-run] [--json]
+ratchet ledger verify [--path <dir>] [--strict] [--json]
 ```
 
-- entry 必须 `kind=open_since`；否则 exit 3，消息要求用 `observe`。
-- `last_verified` 更新为 `observed_at` 日期；必须 ≥ 原值且 ≤ 今天（未来日期 exit 3）。
-- `dates[]` 永远保持空；成功输出显式打印 `Seen 0×`。
-- 证据预算与替换规则同 `observe`。
+- 只检查 `state=promoted`；candidate 与 retired 跳过。
+- token：`RATCHET_GITHUB_TOKEN` / `GH_TOKEN` / `GITHUB_TOKEN`，否则回退 `gh auth token`
+  （`RATCHET_NO_KEYRING=1` 关闭回退）。没有 token → exit 5，不猜。
+- 每条 promoted 条目检查：
+  1. evidence 的 run / PR / issue / release tag / commit 仍存在（`verify.evidence_missing`）；
+     evidence 缺该类型的 ref 是 `verify.evidence_incomplete`。
+  2. `attested_at_commit` 是 40 位小写 SHA；缺失 → warning `verify.attestation_missing`，
+     格式错 → `verify.attestation_invalid`，commit 不存在 → `verify.attestation_missing`。
+  3. commit 作者等于 `author_agent`（有则比它）或 `created_by`；GitHub App 的 `name[bot]`
+     与登记键 `name` 视为同一人；否则 `verify.author_mismatch`。
+  4. commit 是默认分支的祖先；否则 `verify.attestation_not_ancestor`。
+- 401/403/5xx/网络错误是 fail closed 的 exit 5（`verify.api_error`），不把读不到当通过。
+- `--strict`：`verify.attestation_missing` 警告也导致 exit 4；默认只打印 warning。
 
 ```
-updated L-ci-0007  Open since 2026-09-11 (91d) · last verified 2026-12-11 · Seen 0×
-  evidence +1 → check:acme/app@1849201
-  note: 持续存在不构成晋升条件；S1 或机械化才是出口。
+verify: acme/app @ main
+WARN verify.attestation_missing L-release-0001: no attested_at_commit; the entry cannot be tied to a commit
+1 promoted entries checked · 0 failed · 1 warnings
 ```
 
-退出码同 `observe`。
+退出码：`0` 全部通过（默认允许 attestation warning）；`2` 参数；`3` 账本/配置不可读；
+`4` 有 failure，或 `--strict` 下有 warning；`5` 无 token / GitHub 错误 / evidence 不完整。
+错误码目录见 [data-model.md §10.2](data-model.md)。
 
 ### 5.4 `ratchet ledger list`
 
@@ -770,7 +800,9 @@ retired L-ci-0007  reason=sunset  by=alice
 ratchet ledger lint [--path <dir>] [--budget] [--strict] [--online] [--json] [--no-color]
 ```
 
-- 默认离线：schema、ID、日期、状态、预算、守卫注册、禁用字段、审计事件完整性。
+- 默认离线：schema、ID、日期、状态、预算、守卫注册、禁用字段、审计事件完整性；crew mode 下还校验
+  `agents.yaml`（`agent.unregistered` / `agent.self_review` / `agent.dual_role`）与
+  `attested_at_commit` 的格式。
 - `--online`：额外解析证据链接（sha 是否还在、PR/issue 是否存在、tag 是否存在）；失败标 `stale_evidence`，不删除条目。
 - `--strict`：`warning` 也导致 exit 4（用于季度审计，不用于每个 PR）。
 - `--budget`：只报预算类违规（`shard.over_budget`、`session.over_budget`、`promotion.rules_over_budget`），
@@ -1221,7 +1253,7 @@ ratchet audit --strict \
 | `gate verify` | green | 短 SHA/非法事件/PR 号缺失 | 缺配置/仓库非法/workflow 名未知 | not green/not ancestor/bad tag | 无 token/认证/限流/网络/证据不全 | tag/release 已存在 |
 | `ledger add` | 创建 | 参数混用 | 分片/owner/ID/日期非法 | 预算/证据约束 | — | 同类已存在/ID 冲突/dirty |
 | `ledger observe` | 追加/幂等 | 参数 | 条目/kind/证据非法 | 证据预算 | — | 版本冲突/dirty |
-| `ledger verify` | 更新/幂等 | 参数 | 条目/kind/日期非法 | 证据预算 | — | 版本冲突/dirty |
+| `ledger verify` | 全部通过（默认允许 attestation warning） | 参数 | 账本/配置不可读 | 有 failure/strict warning | 无 token/GitHub 错误 | — |
 | `ledger list` | 有结果（含空） | 参数 | 分片/引用不存在 | — | — | — |
 | `ledger promote` | 晋升 | 参数 | 条目/rule 不存在 | 条件/预算/自审 | — | 状态冲突/dirty |
 | `ledger retire` | 退役 | 参数 | 条目不存在 | 理由不足 | — | 状态冲突/dirty |

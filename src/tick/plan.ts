@@ -280,6 +280,8 @@ export function applyProposals(
         shard: shard.name,
         cross_refs: [],
         created_by: shard.handle,
+        author_agent: null,
+        attested_at_commit: null,
         promoted: null,
         retired: null,
         supersedes: [],

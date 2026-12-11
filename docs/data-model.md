@@ -1,6 +1,6 @@
 # Ratchet 数据模型（v0.1）
 
-> 状态：v0.1 冻结（2026-12-11）
+> 状态：v0.1 冻结（2026-12-11）；v0.2 crew mode 的 `agents.yaml`、`author_agent`、`attested_at_commit` 见 §4.8 与 §10.2
 > 本文定义**落盘结构**：字段、类型、约束、示例、状态机、校验错误码。行为契约见 [cli.md](cli.md)，用户故事见 [prd-v0.1.md](prd-v0.1.md)。
 > 设计依据：`reports/process-as-product.md` §3（实体）、§4（门禁）、§5（tick）、§6（守卫）、§7（审计）、§8（预算/退役）。
 
@@ -28,6 +28,7 @@ ratchet.yaml                              # 工具配置（gate/ledger/tick/audi
 docs/ledger/
   README.md                               # 政策：不是工作队列、预算、晋升/退役
   index.yaml                              # 分片目录 + owner 角色
+  agents.yaml                             # 自动化身份登记（crew mode）
   shards/<name>.yaml                      # entry 快照（active；按分片切）
   rules.yaml                              # 晋升后的规则（active + retired）
   guards.yaml                             # 规则↔守卫测试登记
@@ -255,7 +256,7 @@ v0.1 的 `L-<shard>-<4 位>` 旧 ID **永久合法**，`ledger lint` 两种都�
 
 | 字段 | 类型 | 必填 | 约束 | 示例 |
 | --- | --- | --- | --- | --- |
-| `id` | string | 是 | `^L-[a-z][a-z0-9-]*-[0-9]{4}$`；全局唯一（含 archive）；永不复用 | `L-runtime-0042` |
+| `id` | string | 是 | `L-<shard 首段>-<12 hex>`（内容寻址，可带 slug 后缀）或旧的 `L-<shard>-<4 位>`；全局唯一（含 archive）；永不复用 | `L-runtime-a1b2c3d4e5f6` |
 | `statement` | string | 是 | 1..200 字符；祈使句；只讲一个动作；避免「注意」「小心」这类不可执行的空话（复核人判断，不进 lint） | `改 rowSource …` |
 | `why` | string | 是 | 1..500 字符；必须含成本标记（见 4.6） | `否则每个用户…` |
 | `kind` | enum | 是 | `seen` \| `open_since` | `seen` |
@@ -271,6 +272,8 @@ v0.1 的 `L-<shard>-<4 位>` 旧 ID **永久合法**，`ledger lint` 两种都�
 | `shard` | string | 是 | 必须存在；等于所在分片 | `runtime/queue` |
 | `cross_refs` | id[] | 否 | 指向其他分片的 active entry；不得自引用 | `[]` |
 | `created_by` | string | 是 | 人类 GitHub handle：`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`；不能是 `bot:`；用于复核独立性 | `alice` |
+| `author_agent` | string\|null | 否 | 已登记在 `agents.yaml` 的 key；agent 写入时必填；与 `created_by` 并存 | `capy-ai` |
+| `attested_at_commit` | string\|null | 否 | 完整 40 位小写 commit SHA；指向包含这次账本写入的提交；缺失不报错 | `9f2c1e0b…` |
 | `promoted` | object\|null | 条件 | `state=promoted` 时必填；`rule_id/at/by/review_basis` 必填，`reviewed_by`（仅 second-party）、`verified_by`（仅 agent）；`pr` 可读旧数据，CLI 晋升必填 | 见 4.7 |
 | `retired` | object\|null | 条件 | `state=retired` 时必填；见 4.7 | `null` |
 | `supersedes` | id[] | 否 | 被本条合并/取代的旧 ID（v0.1 只允许指向 retired） | `[]` |
@@ -386,6 +389,42 @@ retired:
 **旧账本**：缺少 `review_basis` 的记录按 `self` 读取，报 `promotion.review_basis_legacy` warning（不是
 error），升级路径是写明 `review_basis: self` 或用已证明的复核重新 promote；写了不认识的取值仍是
 `promotion.review_basis_invalid` error。旧记录里的 `reviewed_by` 不再被当作 second-party 证据。
+
+---
+
+#### 4.8 `agents.yaml`（crew mode）
+
+登记所有可以写账本的自动化身份。顶层只接受 `agents`，没有 `schema_version`；未知键会被 lint 拒绝。
+
+```yaml
+agents:
+  - key: capy-ai
+    kind: agent
+    owner: "2982136527"
+    scopes: ["docs/ledger/**"]
+    added_at: "2026-12-11T00:00:00Z"
+```
+
+| 字段 | 类型 | 必填 | 约束 |
+| --- | --- | --- | --- |
+| `key` | string | 是 | `^[a-z0-9][a-z0-9-]{1,63}$`；条目用 `author_agent` 引用 |
+| `kind` | enum | 是 | 只能是 `agent`；人类不登记在这里 |
+| `owner` | string | 是 | 负责任的 GitHub handle，形态同 `created_by` |
+| `scopes` | string[] | 是 | 仓库相对 glob，至少 1 条 |
+| `added_at` | datetime | 是 | UTC 时间戳 |
+
+规则：
+
+- 条目有 `author_agent` 时必须在登记表里；否则 `agent.unregistered`。
+- `review_basis: agent` 的 `verified_by` 不能点名写这条的 agent；否则 `agent.self_review`。
+- `reviewed_by` 不能与 `author_agent` 是同一个人；否则 `agent.dual_role`。
+- 登记行不合法或重复分别是 `agent.invalid` / `agent.duplicate`。
+- `review_basis: second-party` 仍然要求两个不同的 GitHub 登录并在线证明；两个 agent 共用一个
+  登录不能产生 second-party。
+
+`attested_at_commit` 是写入证明的指针，不是签名：`ratchet ledger verify` 用 GitHub API 重查
+evidence 是否仍存在、该 commit 是否存在且为默认分支祖先、commit 作者是否等于
+`author_agent ?? created_by`。退出码与错误码见 [cli.md §5.3](cli.md) 与 §10.2。
 
 ---
 
@@ -778,7 +817,7 @@ records:
 | `kind.seen_with_open_fields` | error | seen 带 since/last_verified | 删除这两个字段 |
 | `kind.dates_on_open_since` | error | open_since 带 dates | 删除 dates；持续不是复发 |
 | `kind.open_since_without_since` | error | 缺 since | 写首次观察日 |
-| `kind.open_since_without_verification` | error | 缺 last_verified | 跑 `ledger verify` |
+| `kind.open_since_without_verification` | error | 缺 last_verified | 写最近一次确认缺陷仍存在的 UTC 日期 |
 | `kind.verified_before_since` | error | last_verified < since | 修正日期 |
 | `kind.dates_unsorted` | error | dates 重复/未升序 | 去重排序 |
 | `why.no_cost_marker` | error | why 无数字/链接/代价词 | 写具体代价（用户/发布/数据） |
@@ -870,6 +909,32 @@ records:
 
 **`retired.at` 的日期来源**：`ledger retire --date YYYY-MM-DD`（默认今天，UTC）；写入
 `YYYY-MM-DDT00:00:00Z`。`reason=sunset` 要求该日期 ≥ 派生 `sunset_at`。
+
+### 10.2 v0.2 crew 错误码
+
+`ledger lint` 与 `ledger verify` 在 crew mode 下新增以下 code：
+
+| 错误码 | 来源 | 触发 | 修复指令（What 的要点） |
+| --- | --- | --- | --- |
+| `agent.invalid` | lint | `agents.yaml` 的 key/owner/scopes/added_at 不合法 | 按 §4.8 修正该行；key 用小写字母数字与连字符 |
+| `agent.unregistered` | lint / add | 条目的 `author_agent` 不在登记表 | 在同一 PR 登记该 agent，或改正 `author_agent` |
+| `agent.duplicate` | lint | 登记表里同一 key 出现两次 | 合并成一行，scope 取并集 |
+| `agent.self_review` | lint | `review_basis: agent` 且 `verified_by` 点名作者 agent | 改成 `review_basis: self`，或换一个真正复核的 agent/人类 |
+| `agent.dual_role` | lint | `reviewed_by` 与 `author_agent` 相同 | 换一个 GitHub handle；second-party 仍是人类且需在线证明 |
+| `attestation.invalid` | lint | `attested_at_commit` 不是 40 位小写 hex | 写包含这次写入的完整 commit SHA |
+| `verify.evidence_missing` | verify | 引用的 run/PR/issue/release/commit 已不存在 | 恢复对象，或补新证据并用新条目取代 |
+| `verify.evidence_incomplete` | verify | evidence 缺少该类型的 ref | 补 `sha`/`number`/`tag`/`run_id` |
+| `verify.attestation_missing` | verify | 未写 `attested_at_commit`（warning），或该 commit 不存在（error） | 指向包含这次写入的 commit |
+| `verify.attestation_invalid` | verify | 指针不是 40 位小写 hex | 写完整 SHA |
+| `verify.attestation_not_ancestor` | verify | commit 不在默认分支历史上 | 指向默认分支上的 commit |
+| `verify.author_mismatch` | verify | commit 作者 ≠ `author_agent ?? created_by` | 换正确的 commit，或修正作者字段 |
+| `verify.author_unknown` | verify | commit 没有 author login/name | 保证 attestation commit 有作者 |
+| `verify.api_error` | verify | GitHub 401/403/5xx 或网络错误 | 检查 token 与限流；verify 不把读不到当通过 |
+
+`ledger verify` 的 `--strict` 让 `verify.attestation_missing` 也以 exit 4 失败；默认运行只报警告，
+便于逐条补指针。
+
+---
 
 ## 11. 状态机
 
