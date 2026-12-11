@@ -5,3 +5,12 @@
 /ratchet.yaml @2982136527
 /docs/ledger/guards.yaml @2982136527
 /docs/ledger/rules.yaml @2982136527
+
+# One owner line per ledger shard, matching docs/ledger/index.yaml.
+docs/ledger/shards/release.yaml @2982136527
+docs/ledger/shards/verification-ci.yaml @2982136527
+docs/ledger/shards/verification-release.yaml @2982136527
+docs/ledger/shards/verification-discipline.yaml @2982136527
+docs/ledger/shards/process.yaml @2982136527
+docs/ledger/shards/merge.yaml @2982136527
+docs/ledger/shards/artifact.yaml @2982136527
