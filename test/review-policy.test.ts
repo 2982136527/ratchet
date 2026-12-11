@@ -75,6 +75,12 @@ test("greenChecks ignores the review check when signing but not when merging", (
     "no non-skipped successful check is recorded for the current head",
   ]);
   expect(greenChecks([{ name: "ci", status: "completed", conclusion: "failure" }, { name: "budget", status: "completed", conclusion: "skipped" }], { includeReviewCheck: true })).toContain("ci is failure");
+
+  // GitHub can leave status=in_progress after the conclusion is written.
+  expect(greenChecks([{ name: "ci", status: "in_progress", conclusion: "success" }], { includeReviewCheck: true })).toEqual([]);
+  const pending = greenChecks([{ name: "ci", status: "in_progress", conclusion: "" }], { includeReviewCheck: true });
+  expect(pending[0]).toBe("ci is in_progress");
+  expect(pending).toContain("no non-skipped successful check is recorded for the current head");
 });
 
 test("signConditions refuses a same-thread reviewer and a red head", () => {

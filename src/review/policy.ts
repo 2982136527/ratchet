@@ -23,15 +23,20 @@ export function greenChecks(checks: CheckInfo[], options: { includeReviewCheck: 
   // GitHub gives a job-level `if` skip the conclusion `skipped` (gh's bucket:
   // skipping). It satisfies a required check the same way GitHub does, but a
   // set made only of skips has not proven that anything ran.
+  //
+  // `conclusion` is the only signal that a check has a verdict. GitHub writes
+  // it when the run finishes, but `status` can remain `in_progress` long after
+  // (observed with completed_at set and every step successful), so trusting
+  // `status` would block a real success forever.
   const accepted = ["success", "pass", "skipping", "skipped", "neutral"];
   let sawSuccess = false;
   for (const check of relevant) {
     const conclusion = check.conclusion.toLowerCase();
     const status = check.status.toLowerCase();
-    if (status !== "completed" && status !== "success") {
+    if (conclusion.length === 0) {
       missing.push(`${check.name} is ${status || "pending"}`);
     } else if (!accepted.includes(conclusion)) {
-      missing.push(`${check.name} is ${conclusion || "not successful"}`);
+      missing.push(`${check.name} is ${conclusion}`);
     } else if (conclusion === "success" || conclusion === "pass") {
       sawSuccess = true;
     }
