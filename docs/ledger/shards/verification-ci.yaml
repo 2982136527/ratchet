@@ -1,4 +1,25 @@
 schema_version: 1
 shard: verification/ci
-updated_at: "2026-12-11T13:03:11.092Z"
-entries: []
+updated_at: "2026-12-11T13:30:20.000Z"
+entries:
+  - id: L-verification-3c07836b9ca3
+    statement: "ci was cancelled on merged PRs #20, #23, #40, #49 (cancelled) and no later run on ef4c358c6467 succeeded; that tree was never verified."
+    why: "A cancelled run is not green and not red: it proves nothing about the tree. 4 cancelled runs on ef4c358c6467 with no later success means the merged tree shipped without a completed check, so reviewers and the release gate cannot claim it passed."
+    kind: seen
+    class_key: unverified-ci-cancelled
+    severity: S3
+    evidence:
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48680391758", url: https://github.com/2982136527/ratchet/actions/runs/48680391758, observed_at: "2026-12-11T00:18:29Z", note: cancelled without a later green run on b9798201b32a; tick:T-2982136527_ratchet-20261211T1330Z}
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48703741063", url: https://github.com/2982136527/ratchet/actions/runs/48703741063, observed_at: "2026-12-11T03:10:04Z", note: cancelled without a later green run on 2acbe8b1cc4d; tick:T-2982136527_ratchet-20261211T1330Z}
+      - {type: check_run, repo: 2982136527/ratchet, run_id: "48753227412", url: https://github.com/2982136527/ratchet/actions/runs/48753227412, observed_at: "2026-12-11T09:20:57Z", note: cancelled without a later green run on 409911382522; tick:T-2982136527_ratchet-20261211T1330Z}
+      - {type: pr, repo: 2982136527/ratchet, number: 49, url: https://github.com/2982136527/ratchet/pull/49, observed_at: "2026-12-11T09:43:43Z", note: PR merged without a verified run; tick:T-2982136527_ratchet-20261211T1330Z}
+      - {type: pr, repo: 2982136527/ratchet, number: 40, url: https://github.com/2982136527/ratchet/pull/40, observed_at: "2026-12-11T03:16:23Z", note: PR merged without a verified run; tick:T-2982136527_ratchet-20261211T1330Z}
+    dates: ["2026-12-11"]
+    last_evidence_at: "2026-12-11T09:43:43Z"
+    state: candidate
+    owner: role:verification-owner
+    shard: verification/ci
+    created_by: "2982136527"
+    version: 1
+    created_at: "2026-12-11T13:30:20.000Z"
+    updated_at: "2026-12-11T13:30:20.000Z"
