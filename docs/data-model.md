@@ -590,7 +590,7 @@ history_rewritten:
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
 | `tick_id` | string | `^T-[a-z0-9_.-]+-[0-9]{8}T[0-9]{4}Z$`；由 repo（`/`→`_`）与窗口结束时间决定 |
-| `status` | enum | `complete` \| `partial` \| `failed` |
+| `status` | enum | `complete` \| `partial` \| `failed`；只描述**扫描**完整性（源是否读全、覆盖率），候选被跳过不改变它，看 `warnings` 与退出码 |
 | `window.from/to` | datetime | UTC；实际扫描窗口；`to ≤ now - lag` |
 | `window.manual` | bool | `--since` 触发时为 true |
 | `watermarks` | object | 每源 `{before, after}`；未处理的源不出现 |
@@ -603,10 +603,11 @@ history_rewritten:
 | `findings[]` | array | `signal` ∈ `S1..S4`；`proposal` ∈ `new_candidate|add_evidence|verify_open|propose_promotion|none`；`proposed_promotion` 仅 `propose_promotion` 时非空：`{scope: [glob]}`；S2 的 evidence 可以早于 `window.from`（回看 `repeat_window_days`）；被跳过的候选 `entry_id` 为 `null`，见 `skipped[]` |
 | `stats.skipped_candidates` | int | 因单条候选 lint/渲染失败而被跳过的数量；不等于 `findings` 的失败数 |
 | `skipped[]` | array | `{signal, class_key, entry_id, proposal, violations[{code,message}]}`；必须点名每一条被跳过的候选；空数组表示没有跳过 |
+| `warnings[]` | array | `{code, codes[], class_key, entry_id, message, what, how}`；每条被跳过的候选一条，`code` 是第一条违规码、`codes` 是全部去重码；非空时 CLI 的 `exit_code` 必为 4 |
 | `errors[]` | array | `{source, code, message, retryable}`；不允许吞错 |
 | `cost` | object | v0.1 `model=null`、token 0；`api_calls` 必填 |
 
-**硬校验**：`classified_prs + excluded_prs == merged_prs`；`coverage == (classified+excluded)/merged`；`findings` 中 `new_candidate` 必须带完整 entry 草稿（`statement/why/kind/class_key/severity/evidence/shard/owner`），被跳过的候选除外；`skipped[]` 必须为每条被跳过的候选给出至少一个 `violations[]`。
+**硬校验**：`classified_prs + excluded_prs == merged_prs`；`coverage == (classified+excluded)/merged`；`findings` 中 `new_candidate` 必须带完整 entry 草稿（`statement/why/kind/class_key/severity/evidence/shard/owner`），被跳过的候选除外；`skipped[]` 必须为每条被跳过的候选给出至少一个 `violations[]`；`warnings[]` 非空时 CLI `exit_code` 为 4（文件仍会写，因为成功的那部分已经进账本）。
 
 ### 7.2 `<report-dir>/<tick_id>.md`（人读；默认 `docs/ticks/`）
 
@@ -715,6 +716,9 @@ records:
 
 - 一个分片渲染 ≤150 行；一条 entry ≤8 行。
 - 行序：`S1` → `S3`，同 severity 按 `sunset_at` 升序，再按 `id`。
+- 写回 YAML 时**省略空的可选字段**：`since`、`last_verified`、`cross_refs`、`promoted`、`retired`、
+  `supersedes`、`legacy` 为 `null` 或空数组时不写，读取时按 `null`/`[]` 处理。每条 entry 因此少 7 行——
+  中文条目每条约 0.8KB，8KB 的分片预算要靠这点才装得下 3–4 条并留出候选的位置。
 - 每条必须显示：ID、severity、state、shard、owner、计数行、statement、why、rule/guard 状态。
 - `seen` 与 `open_since` 的计数行**格式不同**，不允许省略 `Seen 0×`（open_since）或 `Open since` 为空（seen）。
 - 不渲染证据全文，只渲染 `type:repo#ref`；完整证据在 YAML。

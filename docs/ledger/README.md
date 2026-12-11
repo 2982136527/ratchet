@@ -30,13 +30,18 @@ docs/ledger/
 | 分片 | 作用域 | Owner | 条目 |
 | --- | --- | --- | --- |
 | `release` | 发布、tag、CI 绿、回滚 | `role:release-owner` | 3 |
-| `verification` | 测试、复现、flake、手工验证 | `role:verification-owner` | 3 |
+| `verification/ci` | CI 红跑、复现纪律 | `role:verification-owner` | 2 |
+| `verification/release` | 发布/verify 路径的红跑 | `role:verification-owner` | 1 |
+| `verification/discipline` | 修类、flake 这类非流水线的验证纪律 | `role:verification-owner` | 2 |
 | `process` | 评审、合并、head、报告负空间、计数 | `role:rules-owner` | 4 |
 | `merge` | 本仓库自己的合并时机、head 机制、PR 规模 | `role:rules-owner` | 2 |
 | `artifact` | 发布产物本身可不可用：npm 可安装、默认下载能跑 | `role:release-owner` | 2 |
 
 一个分片一个 YAML 文件，只放 active 条目；退役条目移到 `archive/`，不要留在分片里。
 分片预算：`<=150` 行、`<=40` 条、`<=8KB`；超限先合并同类项或退役，不提高预算。
+
+分片名可以带命名空间（`verification/ci`），ID 前缀只取第一段（`L-verification-*`），文件名由
+`index.yaml` 的 `path` 决定（`shards/verification-ci.yaml`）。拆片因此不需要改任何已有 ID。
 
 `merge` 和 `artifact` 是 2026-12-11 按作用域拆出来的：`process`、`release` 再加两条就撞 150 行
 上限，而撞上限的后果不是报错，是 **tick 静默跳过候选**（`SKIPPED CANDIDATES` + `shard.over_budget`）。

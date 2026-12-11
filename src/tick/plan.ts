@@ -155,18 +155,32 @@ export function planProposals(
 }
 
 export function entryIdFor(shard: string, used: Set<string>): string {
+  // A shard name may be namespaced (`verification/ci`); the id prefix stays the
+  // first segment, so splitting a shard never renames an existing entry.
+  const prefix = shard.split("/")[0] ?? shard;
   let max = 0;
   for (const id of used) {
-    const match = new RegExp(`^L-${shard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d{4})$`).exec(id);
+    const match = new RegExp(`^L-${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d{4})$`).exec(id);
     if (match?.[1]) max = Math.max(max, Number(match[1]));
   }
   let next = max + 1;
-  let id = `L-${shard}-${String(next).padStart(4, "0")}`;
+  let id = `L-${prefix}-${String(next).padStart(4, "0")}`;
   while (used.has(id)) {
     next += 1;
-    id = `L-${shard}-${String(next).padStart(4, "0")}`;
+    id = `L-${prefix}-${String(next).padStart(4, "0")}`;
   }
   return id;
+}
+
+/**
+ * Which pipeline a red check belongs to. Namespaced shards (`verification/ci`,
+ * `verification/release`) are only useful if a new candidate lands in the half
+ * that owns the failing check, so the check name decides, not the signal.
+ */
+export function pipelineOf(finding: Finding): string | null {
+  const check = typeof finding.detail.check === "string" ? finding.detail.check : "";
+  if (check.length === 0) return null;
+  return /publish|release|verify|tag/i.test(check) ? "release" : "ci";
 }
 
 export function chooseShard(
@@ -180,9 +194,12 @@ export function chooseShard(
     S3: ["verification", "release"],
     S4: ["release"],
   };
+  const pipeline = pipelineOf(finding);
   for (const hint of hints[finding.signal]) {
-    const match = shards.find((shard) => shard.name.toLowerCase().includes(hint));
-    if (match) return match;
+    const candidates = shards.filter((shard) => shard.name.toLowerCase().includes(hint));
+    if (candidates.length === 0) continue;
+    const narrowed = pipeline === null ? undefined : candidates.find((shard) => shard.name.toLowerCase().includes(pipeline));
+    return narrowed ?? candidates[0] ?? null;
   }
   return shards.slice().sort((left, right) => left.name.localeCompare(right.name))[0] ?? null;
 }

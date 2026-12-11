@@ -841,9 +841,9 @@ tick 不能因为一条候选写不进去就丢掉整轮发现。应用 proposal
 
 1. 在内存账本副本上加入这一条，跑一次离线 lint。
 2. 只把**这一条引入的新 error**（与加入这批候选之前的 lint 结果比较）算作失败；账本原有的错误不算到候选头上。
-3. 失败就跳过这一条：在 `--json` 的 `data.skipped`、Markdown 报告的 `Skipped candidates`、人类输出的 `SKIPPED CANDIDATES` 里点名（class_key、signal、本来会分配的 entry id、错误码和消息），不混进 `FINDINGS` 清单。
+3. 失败就跳过这一条：在 `--json` 的 `data.skipped` 与 `data.warnings`、Markdown 报告的 `Warnings: candidates not written`、人类输出的 `WARNINGS` 里点名（class_key、signal、本来会分配的 entry id、错误码和消息），不混进 `FINDINGS` 清单。
 4. 其余候选照写；被跳过的候选不占 entry id，也不写 audit 事件。水位线照常推进，因为窗口已经处理，报告里留有记录。
-5. 退出码：部分候选被跳过 = `0`（完成，带 warning）；**所有**候选都被跳过 = `4`（`tick.lint_failed`，不写任何文件）；源读不到、覆盖率不足、`--strict` 的既有规则不变。
+5. 退出码：**只要有候选被跳过就是 `4`**——文件照写（成功的那部分已经在账本里），但「窗口发现了、账本没记下」不能算绿：`summary` 写 `complete with N warnings`，`data.warnings[]` 与 `errors[]` 点名，Markdown 报告的标题带 `exit 4`。**所有**候选都被跳过 = `4`（`tick.lint_failed`，不写任何文件）。源读不到、覆盖率不足、`--strict` 的既有规则不变。
 
 隔离只针对候选级 lint 错误。如果账本自身在 tick 前就不合法，最终校验仍会失败，不会被静默吞掉。
 
@@ -877,9 +877,11 @@ FINDINGS 3 (1 new candidate, 1 observation, 1 promotion proposal, 1 skipped)
   S3 red-on-main (new)           new_candidate    ci/windows-race  12h
   S4 hotfix      L-release-0002  add_evidence     v1.4.3 ← v1.4.2
 
-SKIPPED CANDIDATES
+WARNINGS 1 (candidate not written; exit 4)
   S4 hotfix      L-release-0003  hotfix-v0-1-0-v0-1-1
     schema.invalid: L-release-0003: invalid class_key …
+    fix: write a class_key that matches ^[a-z][a-z0-9-]{2,63}$
+    check: ratchet ledger lint
 
 WROTE
   docs/ledger/shards/runtime-queue.yaml
@@ -910,7 +912,7 @@ Next:
 | 全部源失败 | 4 | `tick.failed` |
 | 覆盖率 < 目标 | 4 | `tick.coverage_low` |
 | 全部候选被跳过，或账本既有错误 | 4 | `tick.lint_failed` |
-| 部分候选被跳过 | 0（报告 `skipped`，文件已写） | — |
+| 部分候选被跳过 | 4（文件已写，`summary` 带 `warnings`，`data.warnings[]` 点名） | 触发跳过的那条 lint 错误码，如 `shard.over_budget` |
 | 认证/网络/限流 | 5 | `tick.api_error` |
 
 `tick.source_failed` 的人类消息必须列出失败源、已推进源、未推进源，并给补跑命令：
@@ -930,8 +932,8 @@ How to verify: ratchet tick run --source issues --dry-run --json
 
 ```json
 {
-  "schema_version": 1, "command": "tick run", "ok": true, "exit_code": 0,
-  "summary": "complete: 12/12 PRs classified, 3 findings",
+  "schema_version": 1, "command": "tick run", "ok": false, "exit_code": 4,
+  "summary": "complete: with 1 warning: 12/12 PRs classified, 3 findings · 1 candidate skipped",
   "data": {
     "tick_id": "T-owner_repo-20261211T0200Z",
     "repo": "owner/repo",
@@ -950,7 +952,12 @@ How to verify: ratchet tick run --source issues --dry-run --json
                  "entry_id": "L-release-0003", "proposal": "new_candidate",
                  "violations": [{"code": "schema.invalid",
                                  "message": "L-release-0003: invalid class_key …"}]}],
-    "errors": [],
+    "warnings": [{"code": "schema.invalid", "codes": ["schema.invalid"],
+                  "class_key": "hotfix-v0-1-0-v0-1-1", "entry_id": "L-release-0003",
+                  "message": "L-release-0003: invalid class_key …",
+                  "what": "write a class_key that matches ^[a-z][a-z0-9-]{2,63}$",
+                  "how": "ratchet ledger lint"}],
+    "errors": [{"code": "schema.invalid", "message": "hotfix-v0-1-0-v0-1-1: L-release-0003: invalid class_key …"}],
     "paths": ["docs/ledger/ticks/T-owner_repo-20261211T0200Z.json"]
   },
   "errors": [],
