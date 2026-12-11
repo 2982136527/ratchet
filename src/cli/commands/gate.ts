@@ -8,7 +8,7 @@ import {
   failureFor,
   normalizeFullSha,
   problemFrom,
-  resolveToken,
+  resolveGitHubToken,
   runGate,
   type FailureContext,
   type GateFailure,
@@ -156,7 +156,7 @@ export async function runGateVerify(command: GateCommand, global: GlobalOptions)
   let token: { token: string; source: string } | null = null;
   let tokenProblem: GateProblem | null = null;
   try {
-    token = resolveToken(process.env);
+    token = resolveGitHubToken();
   } catch (caught) {
     tokenProblem = problemFrom(caught);
   }
@@ -164,7 +164,7 @@ export async function runGateVerify(command: GateCommand, global: GlobalOptions)
   if (token === null) {
     const problem: GateProblem = tokenProblem ?? {
       code: "gate.token_missing",
-      message: "no GitHub token found in RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+      message: "no GitHub token: the env vars are unset and `gh auth token` returned nothing",
     };
     return finish(
       {

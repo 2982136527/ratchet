@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { ConfigError, loadConfig, type RatchetConfig } from "../../config";
 import { findGitRoot, runGit } from "../../config/git";
+import { resolveGitHubToken } from "../../gate/github";
 import {
   analyzeLedger,
   derivedSunsetAt,
@@ -214,11 +215,11 @@ function backupReviewers(context: Context): Set<string> {
 }
 
 function githubToken(): string | null {
-  for (const name of ["RATCHET_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]) {
-    const value = process.env[name];
-    if (value !== undefined && value.trim().length > 0) return value.trim();
+  try {
+    return resolveGitHubToken()?.token ?? null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function liveGitHubTransport(token: string): GitHubTransport {
@@ -965,7 +966,7 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     const token = githubToken();
     if (token === null) {
       return failureResult(commandName, 5, [
-        ledgerFailure("promotion.online_auth", "online verification needs RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN", {
+        ledgerFailure("promotion.online_auth", "online verification needs a GitHub token: RATCHET_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN, or `gh auth token`", {
           path: "the environment",
           where: "RATCHET_GITHUB_TOKEN (docs/cli.md §5.5)",
           what: "Export a token with repo read access, or rerun without --online and register the reviewer as a backup.",

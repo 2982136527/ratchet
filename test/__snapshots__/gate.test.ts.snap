@@ -72,12 +72,21 @@ What to write: Pass the current PR head SHA, or advance the PR to the SHA you in
 How to verify: gh pr view 7 --repo 2982136527/ratchet --json headRefOid --jq .headRefOid"
 `;
 
+exports[`failure messages are repair instructions shape and snapshot: gate gate.git_missing git-missing: gate gate.git_missing git-missing 1`] = `
+"[ratchet:gate.git_missing] git is required to locate the repository; install git or pass --no-require-ancestor
+
+Why it is expensive: Without git, gate verify cannot locate the repository root; 1 wrong root reads the wrong ratchet.yaml, checks the wrong repository, and turns an unsafe SHA into a green verdict.
+Where to fix: PATH (the git executable) and ratchet.yaml at the repository root
+What to write: Install git and put it on PATH, then rerun; if this environment cannot have git, pass --no-require-ancestor to skip the ancestor precondition.
+How to verify: git --version"
+`;
+
 exports[`failure messages are repair instructions shape and snapshot: gate gate.token_missing token-missing: gate gate.token_missing token-missing 1`] = `
 "[ratchet:gate.token_missing] no GitHub token found in RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN
 
 Why it is expensive: Without a token the gate cannot read workflow runs; treating an authentication failure as 0 runs is exactly how a release gate becomes a rubber stamp.
-Where to fix: RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN (docs/cli.md §4.6)
-What to write: Export a token with contents:read, actions:read, checks:read, metadata:read, for example: export GH_TOKEN=<token>. Never commit it or print it in a workflow log.
+Where to fix: RATCHET_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN, or a logged-in \`gh\` CLI (docs/cli.md §4.6)
+What to write: Export a token with contents:read, actions:read, checks:read, metadata:read, for example: export GH_TOKEN=<token>, or run \`gh auth login\`. Set RATCHET_NO_KEYRING=1 in CI so a missing token cannot fall back implicitly. Never commit a token or print it in a workflow log.
 How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c"
 `;
 
@@ -142,13 +151,4 @@ Why it is expensive: The run or workflow list cannot be classified deterministic
 Where to fix: https://github.com/2982136527/ratchet/actions?query=workflow%3Aci
 What to write: Narrow the query with --workflow/--event, rename the duplicate workflow, or inspect the runs manually; tag only after the evidence is unique.
 How to verify: gh api "repos/2982136527/ratchet/actions/runs?head_sha=9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2c" --jq '.total_count'"
-`;
-
-exports[`failure messages are repair instructions shape and snapshot: gate gate.git_missing git-missing: gate gate.git_missing git-missing 1`] = `
-"[ratchet:gate.git_missing] git is required to locate the repository; install git or pass --no-require-ancestor
-
-Why it is expensive: Without git, gate verify cannot locate the repository root; 1 wrong root reads the wrong ratchet.yaml, checks the wrong repository, and turns an unsafe SHA into a green verdict.
-Where to fix: PATH (the git executable) and ratchet.yaml at the repository root
-What to write: Install git and put it on PATH, then rerun; if this environment cannot have git, pass --no-require-ancestor to skip the ancestor precondition.
-How to verify: git --version"
 `;

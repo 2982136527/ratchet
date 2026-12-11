@@ -20,8 +20,8 @@
 - Admin permission if you want to make the new checks required. The workflows still run without it.
 - [Bun](https://bun.sh) ≥ 1.4 locally and in CI.
 - A token that can read Actions, checks, issues, and pull requests (`GH_TOKEN`,
-  `GITHUB_TOKEN`, or `RATCHET_GITHUB_TOKEN`). The CLI reads only the environment, so export it:
-  `export GH_TOKEN="$(gh auth token)"`. `ratchet doctor` can also use gh's keyring on its own.
+  `GITHUB_TOKEN`, or `RATCHET_GITHUB_TOKEN`). Every command falls back to `gh auth token`, so a
+  logged-in `gh` is enough locally; in CI set `RATCHET_NO_KEYRING=1` and pass the token explicitly.
 
 If you want to see the finished state before touching your own repository, read
 [`2982136527/ratchet-example`](https://github.com/2982136527/ratchet-example): it has the ledger,
