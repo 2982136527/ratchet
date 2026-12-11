@@ -242,10 +242,22 @@ check("ledger entries satisfy the v0.1 schema", () => {
 
       if (entry.state === "promoted") {
         const promoted = asRecord(entry.promoted, `${id}.promoted`);
-        for (const field of ["rule_id", "at", "by", "reviewed_by"]) {
+        for (const field of ["rule_id", "at", "by", "review_basis"]) {
           asString(promoted[field], `${id}.promoted.${field}`);
         }
-        expect(promoted.reviewed_by !== promoted.by, `${id}: promotion needs a second reviewer`);
+        const basis = asString(promoted.review_basis, `${id}.promoted.review_basis`);
+        if (basis === "second-party") {
+          asString(promoted.reviewed_by, `${id}.promoted.reviewed_by`);
+          expect(promoted.reviewed_by !== promoted.by, `${id}: a second-party promotion needs a different reviewer`);
+          expect(promoted.verified_by == null, `${id}: a second-party promotion must not carry verified_by`);
+        } else if (basis === "agent") {
+          asString(promoted.verified_by, `${id}.promoted.verified_by`);
+          expect(promoted.reviewed_by == null, `${id}: an agent promotion must not claim reviewed_by`);
+        } else {
+          expect(basis === "self", `${id}: review_basis must be second-party, agent, or self`);
+          expect(promoted.reviewed_by == null, `${id}: a self promotion must not claim reviewed_by`);
+          expect(promoted.verified_by == null, `${id}: a self promotion must not carry verified_by`);
+        }
       }
       total += 1;
     }

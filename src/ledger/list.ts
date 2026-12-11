@@ -105,7 +105,13 @@ function ruleLine(entry: Entry, context: ListContext): string {
       : rule.guard_waiver !== null
         ? `waiver until ${rule.guard_waiver.expires_at}`
         : "none";
-  return `Rule ${rule.id} · guard${guards.length === 1 ? "" : "s"} ${guardText} · version ${entry.version}`;
+  const basis =
+    rule.promotion.review_basis === "second-party"
+      ? `reviewed by ${rule.promotion.reviewed_by}`
+      : rule.promotion.review_basis === "agent"
+        ? "agent-verified"
+        : "self-recorded";
+  return `Rule ${rule.id} · ${basis} · guard${guards.length === 1 ? "" : "s"} ${guardText} · version ${entry.version}`;
 }
 
 export function renderEntryCard(entry: Entry, context: ListContext): string[] {

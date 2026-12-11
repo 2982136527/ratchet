@@ -55,6 +55,7 @@ export interface LedgerSettings {
   promotion: {
     min_distinct_dates: number;
     allow_s1_single_event: boolean;
+    agent_handles: string[];
   };
   pathExists?: (relativePath: string) => boolean;
 }
@@ -347,14 +348,31 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
       }
       if (!isTimestamp(entry.promoted.at)) push("promotion.incomplete", `${id}: promoted.at is not a timestamp`);
       if (!isHandle(entry.promoted.by)) push("promotion.incomplete", `${id}: promoted.by is not a handle`);
-      if (!isHandle(entry.promoted.reviewed_by)) push("promotion.incomplete", `${id}: promoted.reviewed_by is not a handle`);
       const ownerHandle = ctx.index?.owners.find((owner) => owner.role === entry.owner)?.handle;
-      if (
-        entry.promoted.by === entry.promoted.reviewed_by ||
-        entry.promoted.reviewed_by === entry.created_by ||
-        (ownerHandle !== undefined && entry.promoted.reviewed_by === ownerHandle)
-      ) {
-        push("promotion.self_review", `${id}: reviewed_by must differ from by, created_by, and the shard owner`);
+      const basis = entry.promoted.review_basis;
+      if (basis === "second-party") {
+        if (entry.promoted.reviewed_by === null || !isHandle(entry.promoted.reviewed_by)) {
+          push("promotion.incomplete", `${id}: second-party needs a reviewed_by handle`);
+        } else if (
+          entry.promoted.by === entry.promoted.reviewed_by ||
+          entry.promoted.reviewed_by === entry.created_by ||
+          (ownerHandle !== undefined && entry.promoted.reviewed_by === ownerHandle)
+        ) {
+          push("promotion.self_review", `${id}: second-party reviewed_by must differ from by, created_by, and the shard owner`);
+        }
+        if (entry.promoted.verified_by !== null && entry.promoted.verified_by.trim().length > 0) {
+          push("promotion.incomplete", `${id}: second-party must not carry verified_by`);
+        }
+      } else if (basis === "agent") {
+        if (entry.promoted.reviewed_by !== null) push("promotion.self_review", `${id}: an agent review must not claim reviewed_by`);
+        if (entry.promoted.verified_by === null || entry.promoted.verified_by.trim().length === 0) {
+          push("promotion.incomplete", `${id}: agent review needs verified_by (what was checked)`);
+        }
+      } else {
+        if (entry.promoted.reviewed_by !== null) push("promotion.self_review", `${id}: a self review must not claim reviewed_by`);
+        if (entry.promoted.verified_by !== null && entry.promoted.verified_by.trim().length > 0) {
+          push("promotion.incomplete", `${id}: a self review must not carry verified_by`);
+        }
       }
       const rule = ctx.rules.find((candidate) => candidate.id === entry.promoted?.rule_id);
       if (rule === undefined) {
@@ -479,8 +497,40 @@ export function validateRule(rule: Rule, ctx: ValidateContext): Violation[] {
     }
   }
   if (!isHandle(rule.promotion.by)) push("promotion.incomplete", `${rule.id}: promotion.by is not a handle`);
-  if (!isHandle(rule.promotion.reviewed_by)) push("promotion.incomplete", `${rule.id}: promotion.reviewed_by is not a handle`);
-  if (rule.promotion.by === rule.promotion.reviewed_by) push("promotion.self_review", `${rule.id}: reviewed_by equals by`);
+  const promotedEntry = rule.entry_ids.length === 1
+    ? ctx.activeEntries.find((candidate) => candidate.id === rule.entry_ids[0]) ??
+      ctx.archivedEntries.find((candidate) => candidate.id === rule.entry_ids[0])
+    : undefined;
+  const ownerHandle = promotedEntry === undefined
+    ? undefined
+    : ctx.index?.owners.find((owner) => owner.role === promotedEntry.owner)?.handle;
+  if (rule.promotion.review_basis === "second-party") {
+    if (rule.promotion.reviewed_by === null || !isHandle(rule.promotion.reviewed_by)) {
+      push("promotion.incomplete", `${rule.id}: second-party needs a reviewed_by handle`);
+    } else {
+      const forged =
+        rule.promotion.by === rule.promotion.reviewed_by ||
+        (promotedEntry !== undefined && promotedEntry.created_by === rule.promotion.reviewed_by) ||
+        (ownerHandle !== undefined && ownerHandle === rule.promotion.reviewed_by);
+      if (forged) push("promotion.self_review", `${rule.id}: second-party reviewed_by is the author or the operator (forged independence)`);
+    }
+    if (rule.promotion.verified_by !== null && rule.promotion.verified_by.trim().length > 0) {
+      push("promotion.incomplete", `${rule.id}: second-party must not carry verified_by`);
+    }
+  } else if (rule.promotion.review_basis === "agent") {
+    if (rule.promotion.reviewed_by !== null) push("promotion.self_review", `${rule.id}: an agent review must not claim reviewed_by`);
+    if (rule.promotion.verified_by === null || rule.promotion.verified_by.trim().length === 0) {
+      push("promotion.incomplete", `${rule.id}: agent review needs verified_by (what was checked)`);
+    }
+  } else {
+    if (rule.promotion.reviewed_by !== null) push("promotion.self_review", `${rule.id}: a self review must not claim reviewed_by`);
+    if (rule.promotion.verified_by !== null && rule.promotion.verified_by.trim().length > 0) {
+      push("promotion.incomplete", `${rule.id}: a self review must not carry verified_by`);
+    }
+    if (rule.status === "active") {
+      push("promotion.self_recorded", `${rule.id}: review_basis self — no second party reviewed this rule`, { severity: "warning" });
+    }
+  }
   if (!isTimestamp(rule.promotion.at)) push("promotion.incomplete", `${rule.id}: promotion.at is not a timestamp`);
   if (rule.promotion.pr !== null && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#\d+$/.test(rule.promotion.pr)) {
     push("promotion.incomplete", `${rule.id}: promotion.pr must be owner/repo#n`);

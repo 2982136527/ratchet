@@ -30,6 +30,7 @@ export interface LedgerConfig {
   promotion: {
     min_distinct_dates: number;
     allow_s1_single_event: boolean;
+    agent_handles: string[];
   };
 }
 
@@ -98,6 +99,7 @@ export function defaultConfig(repo: string, defaultBranch = "main", ledgerDir = 
       promotion: {
         min_distinct_dates: 3,
         allow_s1_single_event: true,
+        agent_handles: [],
       },
     },
     tick: {
@@ -149,6 +151,7 @@ ledger:
   promotion:
     min_distinct_dates: ${config.ledger.promotion.min_distinct_dates}
     allow_s1_single_event: ${config.ledger.promotion.allow_s1_single_event}
+    agent_handles: [${config.ledger.promotion.agent_handles.map((handle) => JSON.stringify(handle)).join(", ")}]
 
 tick:
   signals: [${config.tick.signals.join(", ")}]
@@ -250,9 +253,13 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
   const sunsetDays = expectInt(ledger.sunset_days, "ledger.sunset_days", 30, 365, fail);
 
   const promotion = expectObject(ledger.promotion, "ledger.promotion", fail);
-  onlyKeys(promotion, ["min_distinct_dates", "allow_s1_single_event"], "ledger.promotion", fail);
+  onlyKeys(promotion, ["min_distinct_dates", "allow_s1_single_event", "agent_handles"], "ledger.promotion", fail);
   const minDates = expectInt(promotion.min_distinct_dates, "ledger.promotion.min_distinct_dates", 1, 10, fail);
   const allowS1 = expectBoolean(promotion.allow_s1_single_event, "ledger.promotion.allow_s1_single_event", fail);
+  const agentHandles = expectStringArray(promotion.agent_handles ?? [], "ledger.promotion.agent_handles", fail);
+  for (const handle of agentHandles) {
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(handle)) fail(`ledger.promotion.agent_handles: ${handle} is not a GitHub handle`);
+  }
 
   const tick = expectObject(object.tick, "tick", fail);
   onlyKeys(
@@ -308,6 +315,7 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
       promotion: {
         min_distinct_dates: minDates,
         allow_s1_single_event: allowS1,
+        agent_handles: agentHandles,
       },
     },
     tick: {

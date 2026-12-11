@@ -44,6 +44,8 @@ function initRepo(): string {
   expect(init.exitCode).toBe(0);
   const indexPath = join(repo, "docs/ledger/index.yaml");
   writeFileSync(indexPath, readFileSync(indexPath, "utf8").replaceAll('handle: "alice"', 'handle: "alice"\n    backup: bob'));
+  const configPath = join(repo, "ratchet.yaml");
+  writeFileSync(configPath, readFileSync(configPath, "utf8").replace("agent_handles: []", 'agent_handles: ["capy-ai"]'));
   commit(repo, "init");
   return repo;
 }
@@ -108,7 +110,7 @@ function flagAdd(repo: string, evidence: string | null, extra: string[] = []): R
 
 function promote(repo: string, id: string, extra: string[] = []): ReturnType<typeof run> {
   return run(
-    ["ledger", "promote", id, "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve exact SHAs?", "--manual-where", "src/ledger/**", "--pr", "acme/app#123", ...extra],
+    ["ledger", "promote", id, "--reviewed-by", "capy-ai", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve exact SHAs?", "--manual-where", "src/ledger/**", "--pr", "acme/app#123", ...extra],
     repo,
   );
 }
@@ -348,7 +350,7 @@ test("promote writes a rule with reviewer, waiver, and a guard placeholder", () 
   const result = run(
     [
       "ledger", "promote", "L-release-0001",
-      "--reviewed-by", "bob",
+      "--reviewed-by", "capy-ai",
       "--scope", "src/ledger/**",
       "--mechanizable", "true",
       "--waiver-days", "30",
@@ -362,7 +364,8 @@ test("promote writes a rule with reviewer, waiver, and a guard placeholder", () 
   expect(result.stdout.toString()).toContain("G-release-0001");
   const rules = read(repo, "docs/ledger/rules.yaml");
   expect(rules).toContain("id: R-release-0001");
-  expect(rules).toContain("reviewed_by: bob");
+  expect(rules).toContain("review_basis: agent");
+  expect(rules).toContain("verified_by: \"capy-ai: offline");
   expect(rules).toContain("guard_ids: []");
   expect(rules).toContain("guard_waiver:");
   const shard = read(repo, "docs/ledger/shards/release.yaml");
@@ -371,7 +374,7 @@ test("promote writes a rule with reviewer, waiver, and a guard placeholder", () 
   expect(run(["ledger", "lint"], repo).exitCode).toBe(0);
 });
 
-test("promote rejects self-review", () => {
+test("promote records self when the reviewer is the operator", () => {
   const repo = initRepo();
   expect(addFrom(repo, template()).exitCode).toBe(0);
   commit(repo, "add");
@@ -379,9 +382,16 @@ test("promote rejects self-review", () => {
     ["ledger", "promote", "L-release-0001", "--reviewed-by", "alice", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
     repo,
   );
-  expect(result.exitCode).toBe(4);
-  expect(result.stderr.toString()).toContain("[ratchet:promotion.self_review]");
-  expect(read(repo, "docs/ledger/rules.yaml")).toContain("rules: []");
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout.toString()).toContain("review_basis: self");
+  const rules = read(repo, "docs/ledger/rules.yaml");
+  expect(rules).toContain("review_basis: self");
+  expect(rules).toContain("reviewed_by: null");
+  expect(rules).not.toContain("reviewed_by: alice");
+  const lint = run(["ledger", "lint"], repo);
+  expect(lint.exitCode).toBe(0);
+  expect(lint.stdout.toString()).toContain("self");
+  expect(run(["ledger", "lint", "--strict"], repo).exitCode).toBe(4);
 });
 
 test("promote rejects an ineligible entry and a missing scope", () => {
@@ -395,7 +405,7 @@ test("promote rejects an ineligible entry and a missing scope", () => {
   expect(addFrom(repo, template({ classKey: "scope-test", statement: "A second eligible entry." })).exitCode).toBe(0);
   commit(repo, "add2");
   const noScope = run(
-    ["ledger", "promote", "L-release-0002", "--reviewed-by", "bob", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
+    ["ledger", "promote", "L-release-0002", "--reviewed-by", "capy-ai", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
     repo,
   );
   expect(noScope.exitCode).toBe(4);
@@ -420,7 +430,7 @@ test("promote mechanizable=true without a waiver is rejected", () => {
   expect(addFrom(repo, template()).exitCode).toBe(0);
   commit(repo, "add");
   const result = run(
-    ["ledger", "promote", "L-release-0001", "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "true", "--pr", "acme/app#123"],
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "capy-ai", "--scope", "src/**", "--mechanizable", "true", "--pr", "acme/app#123"],
     repo,
   );
   expect(result.exitCode).toBe(4);
@@ -623,16 +633,38 @@ test("lint warnings stay exit 0 until --strict", () => {
   expect(strict.exitCode).toBe(4);
 });
 
-test("promote rejects the shard owner as reviewer", () => {
+test("lint rejects a second-party review whose reviewer is the operator", () => {
   const repo = initRepo();
-  expect(flagAdd(repo, "pr:acme/app#123", ["--by", "bob"]).exitCode).toBe(0);
+  expect(addFrom(repo, template()).exitCode).toBe(0);
+  commit(repo, "add");
+  expect(promote(repo, "L-release-0001").exitCode).toBe(0);
+  const rulesPath = join(repo, "docs/ledger/rules.yaml");
+  const forged = readFileSync(rulesPath, "utf8")
+    .replace("review_basis: agent", "review_basis: second-party")
+    .replace(/reviewed_by: null/, 'reviewed_by: "alice"')
+    .replace(/verified_by: .*\n/, "verified_by: null\n");
+  writeFileSync(rulesPath, forged);
+  const lint = run(["ledger", "lint"], repo);
+  expect(lint.exitCode).toBe(4);
+  expect(lint.stdout.toString()).toContain("promotion.self_review");
+});
+
+test("promote records self when the reviewer is the shard owner", () => {
+  const repo = initRepo();
+  expect(addFrom(repo, template(), ["--by", "bob"]).exitCode).toBe(0);
   commit(repo, "add");
   const result = run(
     ["ledger", "promote", "L-release-0001", "--reviewed-by", "alice", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
     repo,
   );
-  expect(result.exitCode).toBe(4);
-  expect(result.stderr.toString()).toContain("[ratchet:promotion.self_review]");
+  expect(result.exitCode).toBe(0);
+  expect(read(repo, "docs/ledger/rules.yaml")).toContain("review_basis: self");
+
+  const rulesPath = join(repo, "docs/ledger/rules.yaml");
+  writeFileSync(rulesPath, readFileSync(rulesPath, "utf8").replace(/verified_by: .*\n/, 'verified_by: "capy-ai: claimed without a review"\n'));
+  const lint = run(["ledger", "lint"], repo);
+  expect(lint.exitCode).toBe(4);
+  expect(lint.stdout.toString()).toContain("a self review must not carry verified_by");
 });
 
 test("add accepts a canonical GitHub URL as evidence and stores it", () => {
@@ -663,8 +695,7 @@ test("promote requires a review PR and an independently registered reviewer", ()
     repo,
   );
   expect(forged.exitCode).toBe(4);
-  expect(forged.stderr.toString()).toContain("[ratchet:promotion.reviewer_unverified]");
-  expect(forged.stderr.toString()).toContain("owners[].backup");
+  expect(forged.stderr.toString()).toContain("[ratchet:promotion.second_party_unproven]");
   expect(read(repo, "docs/ledger/rules.yaml")).toContain("rules: []");
 
   const wrongRepo = run(
@@ -675,16 +706,16 @@ test("promote requires a review PR and an independently registered reviewer", ()
   expect(wrongRepo.stderr.toString()).toContain("[ratchet:promotion.pr_repo]");
 });
 
-test("promote rejects a reviewer who is not registered even when they look valid", () => {
+test("promote rejects an offline human reviewer even when backups list them", () => {
   const repo = initRepo();
   expect(addFrom(repo, template()).exitCode).toBe(0);
   commit(repo, "add");
-  const indexPath = join(repo, "docs/ledger/index.yaml");
-  writeFileSync(indexPath, readFileSync(indexPath, "utf8").replaceAll("\n    backup: bob", ""));
-  commit(repo, "remove backup");
-  const result = promote(repo, "L-release-0001");
+  const result = run(
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
+    repo,
+  );
   expect(result.exitCode).toBe(4);
-  expect(result.stderr.toString()).toContain("[ratchet:promotion.reviewer_unverified]");
+  expect(result.stderr.toString()).toContain("[ratchet:promotion.second_party_unproven]");
   expect(read(repo, "docs/ledger/rules.yaml")).toContain("rules: []");
 });
 

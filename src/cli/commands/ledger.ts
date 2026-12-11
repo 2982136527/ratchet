@@ -33,6 +33,7 @@ import {
   type Guard,
   type GuardsDoc,
   type RetireReason,
+  type ReviewBasis,
   type Rule,
   type RulesDoc,
   type Severity,
@@ -75,6 +76,7 @@ export interface Context {
 type Loaded = { ok: true; context: Context } | { ok: false; failure: CommandResult };
 
 const HANDLE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const REVIEWER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
 
 function toCliError(value: LedgerFailure): ReturnType<typeof error> {
   return error(value.code, value.message, value.why, value.where, value.what, value.how);
@@ -212,6 +214,13 @@ function backupReviewers(context: Context): Set<string> {
     if (owner.backup !== null && owner.backup.length > 0) backups.add(owner.backup.toLowerCase());
   }
   return backups;
+}
+
+function evidenceSummary(entry: Entry, pr: string | null): string {
+  const refs = entry.evidence
+    .slice(0, 3)
+    .map((evidence) => evidenceRef(evidence) ?? evidence.type);
+  return `${pr ?? "no PR"}${refs.length > 0 ? `; entry evidence ${refs.join(", ")}` : ""}`;
 }
 
 function githubToken(): string | null {
@@ -759,7 +768,7 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
   }
 
   const nextCommands = filled.kind === "seen"
-    ? [`git add ${context.ledgerDir} && git commit -m "ledger: add ${filled.id}"`, `ratchet ledger promote ${filled.id} --reviewed-by <second-handle> --scope '<glob>' --mechanizable false --reason-code JUDGMENT --manual-question '<question>' --manual-where '<file:line>'`]
+    ? [`git add ${context.ledgerDir} && git commit -m "ledger: add ${filled.id}"`, `ratchet ledger promote ${filled.id} --reviewed-by <second-handle> --online --pr <owner/repo#n> --scope '<glob>' --mechanizable false --reason-code JUDGMENT --manual-question '<question>' --manual-where '<file:line>'`]
     : [`git add ${context.ledgerDir} && git commit -m "ledger: add ${filled.id}"`, `ratchet ledger list --class-key ${filled.class_key}`];
 
   if (!command.dryRun) {
@@ -848,22 +857,22 @@ function listContext(context: Context): ListContext {
 
 async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promote" }>, context: Context): Promise<CommandResult> {
   const commandName = "ledger promote";
-  if (command.reviewedBy === null) {
+  if (command.reviewedBy === null && command.online) {
     return failureResult(commandName, 2, [
-      ledgerFailure("promotion.self_review", "promote requires --reviewed-by <second human handle>", {
+      ledgerFailure("promotion.online_reviewer_required", "--online needs --reviewed-by", {
         path: "the command line",
         where: "--reviewed-by",
-        what: "Name a human reviewer who is not the author and not --by; self-review is rejected.",
-        how: "gh api user --jq .login",
+        what: "Name the reviewer GitHub should verify, or omit --online to record a self promotion.",
+        how: "ratchet ledger promote <id> --reviewed-by <handle> --online --pr <owner/repo#n>",
       }),
     ]);
   }
-  if (!HANDLE.test(command.reviewedBy)) {
+  if (command.reviewedBy !== null && !REVIEWER.test(command.reviewedBy)) {
     return failureResult(commandName, 3, [
-      ledgerFailure("promotion.self_review", `--reviewed-by must be a GitHub handle (got ${command.reviewedBy})`, {
+      ledgerFailure("promotion.reviewer_invalid", `--reviewed-by must be a GitHub handle (got ${command.reviewedBy})`, {
         path: "the command line",
         where: "--reviewed-by",
-        what: "Pass a human GitHub login such as bob; bots and empty handles are rejected.",
+        what: "Pass a GitHub login such as bob; bot accounts must look like name[bot].",
         how: "gh api user --jq .login",
       }),
     ]);
@@ -944,24 +953,33 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
       }),
     ]);
   }
-  const ownerHandle = context.analysis.index?.owners.find((owner) => owner.role === entry.owner)?.handle;
-  const reviewer = command.reviewedBy.toLowerCase();
-  if (
-    reviewer === by.toLowerCase() ||
-    reviewer === entry.created_by.toLowerCase() ||
-    (ownerHandle !== null && ownerHandle !== undefined && reviewer === ownerHandle.toLowerCase())
-  ) {
+  const reviewer = command.reviewedBy === null ? null : command.reviewedBy.toLowerCase();
+  const agentHandles = new Set(context.settings.promotion.agent_handles.map((handle) => handle.toLowerCase()));
+  const reviewerIsAgent = reviewer !== null && (reviewer.endsWith("[bot]") || agentHandles.has(reviewer));
+  const sameActor = reviewer !== null && (reviewer === by.toLowerCase() || reviewer === entry.created_by.toLowerCase());
+
+  let reviewBasis: ReviewBasis = "self";
+  let reviewedBy: string | null = null;
+  let verifiedBy: string | null = null;
+  if (reviewer !== null && !reviewerIsAgent && !sameActor && !command.online) {
     return failureResult(commandName, 4, [
-      ledgerFailure("promotion.self_review", `reviewed_by ${command.reviewedBy} is the author, the operator, or the shard owner`, {
+      ledgerFailure("promotion.second_party_unproven", `offline cannot prove that ${command.reviewedBy} is a second party`, {
         path: active.path,
         entryId: entry.id,
         where: `${active.path} (${entry.id})`,
-        what: "Name a second human who did not write, own, or run this promotion.",
-        how: "gh api user --jq .login",
+        what: "Rerun with --online so GitHub proves the reviewer is not the PR author, or omit --reviewed-by to record review_basis: self.",
+        how: `ratchet ledger promote ${entry.id} --reviewed-by ${command.reviewedBy} --online --pr ${command.pr}`,
       }),
     ]);
   }
-  const backups = backupReviewers(context);
+  if (reviewer !== null && sameActor) {
+    reviewBasis = "self";
+  } else if (reviewer !== null && reviewerIsAgent) {
+    reviewBasis = "agent";
+  } else if (reviewer !== null && command.online) {
+    reviewBasis = "second-party";
+  }
+
   if (command.online) {
     const token = githubToken();
     if (token === null) {
@@ -969,7 +987,7 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
         ledgerFailure("promotion.online_auth", "online verification needs a GitHub token: RATCHET_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN, or `gh auth token`", {
           path: "the environment",
           where: "RATCHET_GITHUB_TOKEN (docs/cli.md §5.5)",
-          what: "Export a token with repo read access, or rerun without --online and register the reviewer as a backup.",
+          what: "Export a token with repo read access, or rerun without --online to record a self promotion.",
           how: "gh auth status",
         }),
       ]);
@@ -977,38 +995,38 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     const check = await verifyPromotionReview(liveGitHubTransport(token), {
       repo: ledgerRepo,
       pr: prNumber,
-      reviewer: command.reviewedBy,
+      reviewer: command.reviewedBy as string,
     });
     if (!check.ok) {
-      const exitCode: ExitCode =
-        check.code === "promotion.online_auth" || check.code === "promotion.online_error"
-          ? 5
-          : check.code === "promotion.pr_missing"
-            ? 3
-            : 4;
-      const where =
-        check.code === "promotion.self_review"
-          ? `${active.path} (${entry.id})`
-          : check.code === "promotion.reviewer_unprivileged" || check.code === "promotion.pr_missing"
+      if (check.code === "promotion.self_review") {
+        reviewBasis = "self";
+        reviewedBy = null;
+        verifiedBy = null;
+      } else {
+        const exitCode: ExitCode =
+          check.code === "promotion.online_auth" || check.code === "promotion.online_error"
+            ? 5
+            : check.code === "promotion.pr_missing"
+              ? 3
+              : 4;
+        const where =
+          check.code === "promotion.reviewer_unprivileged" || check.code === "promotion.pr_missing"
             ? `https://github.com/${ledgerRepo}/pull/${prNumber}`
             : `RATCHET_GITHUB_TOKEN (docs/cli.md §5.5)`;
-      return failureResult(
-        commandName,
-        exitCode,
-        [ledgerFailure(check.code, check.message, { path: active.path, entryId: entry.id, where })],
-        { pr: command.pr, online: true },
-      );
+        return failureResult(
+          commandName,
+          exitCode,
+          [ledgerFailure(check.code, check.message, { path: active.path, entryId: entry.id, where })],
+          { pr: command.pr, online: true },
+        );
+      }
+    } else if (reviewerIsAgent) {
+      verifiedBy = `${command.reviewedBy}: online PR ${command.pr}, author ${check.author}, reviewer ${command.reviewedBy}${check.approved ? ", approved" : ", write access"}; checked ${evidenceSummary(entry, command.pr)}`;
+    } else if (reviewBasis === "second-party") {
+      reviewedBy = command.reviewedBy;
     }
-  } else if (!backups.has(reviewer)) {
-    return failureResult(commandName, 4, [
-      ledgerFailure("promotion.reviewer_unverified", `reviewer ${command.reviewedBy} is not registered in index.yaml owners[].backup`, {
-        path: `${context.ledgerDir}/index.yaml`,
-        entryId: entry.id,
-        where: `${context.ledgerDir}/index.yaml (owners[].backup)`,
-        what: `Add backup: ${command.reviewedBy} under the owning role, or promote --online so GitHub proves the reviewer.`,
-        how: "ratchet ledger lint",
-      }),
-    ]);
+  } else if (reviewerIsAgent) {
+    verifiedBy = `${command.reviewedBy}: offline — checked ${evidenceSummary(entry, command.pr)}; agent review, not a second person`;
   }
   if (command.scope.length === 0) {
     return failureResult(commandName, 4, [
@@ -1017,7 +1035,7 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
         entryId: entry.id,
         where: `${active.path} (${entry.id})`,
         what: "Pass --scope for the code the rule protects, for example --scope 'src/ledger/**'.",
-        how: `ratchet ledger promote ${entry.id} --reviewed-by ${command.reviewedBy} --scope 'src/**'`,
+        how: `ratchet ledger promote ${entry.id}${command.reviewedBy !== null ? ` --reviewed-by ${command.reviewedBy}` : ""} --scope 'src/**'`,
       }),
     ]);
   }
@@ -1066,7 +1084,7 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
           entryId: entry.id,
           where: "--waiver-days / --waiver-reason",
           what: "The waiver covers the gap before the guard is registered; it must expire within 90 days.",
-          how: `ratchet ledger promote ${entry.id} --reviewed-by ${command.reviewedBy} --scope 'src/**' --mechanizable true --waiver-days 30 --waiver-reason 'guard lands next PR'`,
+          how: `ratchet ledger promote ${entry.id}${command.reviewedBy !== null ? ` --reviewed-by ${command.reviewedBy}` : ""} --scope 'src/**' --mechanizable true --waiver-days 30 --waiver-reason 'guard lands next PR'`,
         }),
       ]);
     }
@@ -1148,7 +1166,9 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
       rule_id: ruleId,
       at: now,
       by,
-      reviewed_by: command.reviewedBy,
+      review_basis: reviewBasis,
+      reviewed_by: reviewedBy,
+      verified_by: verifiedBy,
       pr: command.pr,
     },
     version: entry.version + 1,
@@ -1167,7 +1187,7 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
       ? {
           reason: command.waiverReason as string,
           expires_at: addDays(utcDate(context.today), command.waiverDays as number),
-          approved_by: command.reviewedBy,
+          approved_by: command.reviewedBy !== null && HANDLE.test(command.reviewedBy) ? command.reviewedBy : by,
         }
       : null,
     manual_check: command.mechanizable
@@ -1180,7 +1200,9 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     promotion: {
       at: now,
       by,
-      reviewed_by: command.reviewedBy,
+      review_basis: reviewBasis,
+      reviewed_by: reviewedBy,
+      verified_by: verifiedBy,
       pr: command.pr,
     },
     sunset_at: derivedSunsetAt(promotedEntry, context.settings.sunset_days),
@@ -1208,8 +1230,11 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
   };
   const entryViolations = validateEntry(promotedEntry, { ...contextForValidation, path: active.path, shardName: entry.shard });
   const ruleViolations = validateRule(rule, contextForValidation);
-  if (entryViolations.length > 0 || ruleViolations.length > 0) {
-    return failureResult(commandName, 4, violationsToFailures([...entryViolations, ...ruleViolations]), { rule });
+  const allViolations = [...entryViolations, ...ruleViolations];
+  const blockingErrors = allViolations.filter((item) => item.severity === "error");
+  const softWarnings = allViolations.filter((item) => item.severity === "warning");
+  if (blockingErrors.length > 0) {
+    return failureResult(commandName, 4, violationsToFailures(blockingErrors), { rule });
   }
 
   const shardText = serializeShard({
@@ -1247,7 +1272,8 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
   if (!command.dryRun) {
     writeOut(context.root, active.path, shardText);
     writeOut(context.root, `${context.ledgerDir}/rules.yaml`, rulesText);
-    appendAudit(context, auditEvent(context, "promote", entry.id, by, `promoted on ${entry.dates.length} date(s) with reviewed_by ${command.reviewedBy}`, { state: "candidate" }, { state: "promoted", rule_id: ruleId }));
+    const basisNote = reviewBasis === "second-party" ? `reviewed_by ${reviewedBy}` : reviewBasis === "agent" ? `agent ${verifiedBy}` : "self-recorded";
+    appendAudit(context, auditEvent(context, "promote", entry.id, by, `promoted on ${entry.dates.length} date(s) with review_basis ${reviewBasis} (${basisNote})`, { state: "candidate" }, { state: "promoted", rule_id: ruleId }));
   }
 
   const waiverText = rule.guard_waiver === null ? "manual_check recorded" : `guard waiver until ${rule.guard_waiver.expires_at} (register the guard before it expires)`;
@@ -1256,7 +1282,8 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     `${command.dryRun ? "would promote" : "promoted"} ${entry.id} → ${rule.id}  [${entry.severity}] active`,
     `  scope: ${rule.scope.join(", ")}`,
     `  mechanizable: ${rule.mechanizable} · ${waiverText}`,
-    `  reviewed_by: ${command.reviewedBy} · by: ${by}`,
+    `  review_basis: ${reviewBasis}${reviewedBy !== null ? ` · reviewed_by: ${reviewedBy}` : ""}${verifiedBy !== null ? ` · verified_by: ${verifiedBy}` : ""} · by: ${by}`,
+    ...softWarnings.map((item) => `  warning: ${item.message}`),
     `  sunset: ${rule.sunset_at}`,
     `  guard slot: ${reservedGuard} (reserved; guards.yaml stays empty until you register it)`,
     "",

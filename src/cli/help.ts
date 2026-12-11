@@ -60,7 +60,7 @@ LEDGER OPTIONS
            --evidence <spec> --observed-at <ISO8601>  --severity S1|S2|S3
            --shard <name> --owner role:<name> --id L-... --by <handle>
            --dry-run --allow-dirty
-  promote: <entry-id> --reviewed-by <handle> --pr <owner/repo#n> --scope <glob>
+  promote: <entry-id> --pr <owner/repo#n> [--reviewed-by <handle>] --scope <glob>
            --mechanizable true|false
            [--waiver-days 1..90 --waiver-reason <text>]
            [--reason-code <code> --manual-question <text> --manual-where <path>]

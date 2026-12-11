@@ -173,9 +173,9 @@ describe("promotion and ledger size", () => {
 
 describe("guard tests", () => {
   const rules: RuleFact[] = [
-    { id: "R-1", status: "active", mechanizable: true, guardIds: ["G-1"] },
-    { id: "R-2", status: "active", mechanizable: true, guardIds: [] },
-    { id: "R-3", status: "active", mechanizable: false, guardIds: [] },
+    { id: "R-1", status: "active", mechanizable: true, guardIds: ["G-1"], reviewBasis: "second-party" },
+    { id: "R-2", status: "active", mechanizable: true, guardIds: [], reviewBasis: "agent" },
+    { id: "R-3", status: "active", mechanizable: false, guardIds: [], reviewBasis: "self" },
   ];
   const guards: GuardFact[] = [
     { id: "G-1", status: "active" },

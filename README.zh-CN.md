@@ -26,13 +26,13 @@ ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 
 ### 账本：和代码一起放在 git 里的教训
 
-账本放在代码旁边：每条教训都有证据、owner、复查日期和检查方式。它是可 review 的 diff，不是 wiki。linter 会强制 schema 和严格的分片预算，防止账本长成第二个没人读的知识库。教训晋升为硬规则需要独立事件，不靠“我觉得这条很重要”。预算超限是硬失败：单分片超过 150 行、或最坏会话超过 24KB，PR 直接变红并给出修复指令，因为超预算的账本会被之后每一次会话加载。晋升必须能追到真实评审：独立复核人要么登记在账本 index 的 `owners[].backup`，要么用 `--online` 由 GitHub 证明 PR 作者、复核人与权限。
+账本放在代码旁边：每条教训都有证据、owner、复查日期和检查方式。它是可 review 的 diff，不是 wiki。linter 会强制 schema 和严格的分片预算，防止账本长成第二个没人读的知识库。教训晋升为硬规则需要独立事件，不靠“我觉得这条很重要”。预算超限是硬失败：单分片超过 150 行、或最坏会话超过 24KB，PR 直接变红并给出修复指令，因为超预算的账本会被之后每一次会话加载。晋升必须能追到真实评审，并写清是谁复核的：`second-party`（另一个人，用 `--online` 由 GitHub 证明 PR 作者、复核人与权限）、`agent`（受信 agent 回读证据并写下核对内容）、`self`（作者自己的记录，规则 active 期间 linter 会报警告）。
 
 ```bash
 ratchet init
 ratchet ledger add --from entry.yaml     # evidence[] 必填；没有事故链接就不入账
 ratchet ledger lint                      # schema 或预算违规时 exit 4，不是警告
-ratchet ledger promote L-release-0001 --reviewed-by bob --pr acme/app#1201 \
+ratchet ledger promote L-release-0001 --reviewed-by bob --online --pr acme/app#1201 \
   --scope 'src/**' --mechanizable false \
   --reason-code JUDGMENT --manual-question '<question>' --manual-where '<file:line>'
 ratchet ledger retire L-release-0001 --reason sunset --by alice

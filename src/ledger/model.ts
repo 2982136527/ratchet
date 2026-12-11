@@ -19,11 +19,15 @@ export interface Evidence {
   note?: string | null;
 }
 
+export type ReviewBasis = "second-party" | "agent" | "self";
+
 export interface Promoted {
   rule_id: string;
   at: string;
   by: string;
-  reviewed_by: string;
+  review_basis: ReviewBasis;
+  reviewed_by: string | null;
+  verified_by: string | null;
   pr: string | null;
 }
 
@@ -105,7 +109,9 @@ export interface ManualCheck {
 export interface RulePromotion {
   at: string;
   by: string;
-  reviewed_by: string;
+  review_basis: ReviewBasis;
+  reviewed_by: string | null;
+  verified_by: string | null;
   pr: string | null;
 }
 

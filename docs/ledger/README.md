@@ -48,7 +48,7 @@ docs/ledger/
 ```bash
 ratchet ledger lint                      # schema、证据、分片与会话预算；超限 exit 4
 ratchet ledger add --from entry.yaml     # 只产 candidate；evidence[] 为空直接拒绝
-ratchet ledger promote L-release-0001 --reviewed-by <second> --pr <owner/repo#n> \
+ratchet ledger promote L-release-0001 --reviewed-by <second> --online --pr <owner/repo#n> \
   --scope 'src/**' --mechanizable false --reason-code JUDGMENT \
   --manual-question '<question>' --manual-where '<file:line>'
 ratchet ledger retire R-release-0001 --reason sunset --by <handle>
@@ -107,7 +107,7 @@ ratchet ledger list --shard release --state candidate --json
 
 1. 3 个独立日期；或 1 个 S1 + 1 条证据；
 2. 有 `Check`：守卫测试、CI 检查，或写清“谁、何时、查什么”的人肉检查；
-3. `reviewed_by` 存在且 ≠ `created_by`、≠ `by`（第二人）；
+3. 记录真实的复核来源 `review_basis`：`second-party`（`--online` 证明人类 `reviewed_by` ≠ PR 作者/作者/执行人）、`agent`（受信 agent handle + 写清核对内容的 `verified_by`）、或 `self`（active 时 lint warning）；
 4. 预算允许，且同类条目已合并。
 
 退役：180 天没有新证据、没有命中、没人引用 → 季度裁决；被反证/造成伤害 → 立即退役并复盘；
@@ -145,7 +145,7 @@ ratchet ledger list --shard release --state candidate --json
 | `R-artifact-0101` | v0.1.3 发布成功但匿名 packument 404 | S1 + 1 条证据 |
 | `R-artifact-0102` | v0.1.0 默认下载带 S4 dot-tag abort | S1 + 1 条证据 |
 
-**复核人不是人。** `index.yaml` 里 `owners[].backup` 登记的是 `capy-ai`，所以
-`promoted.reviewed_by` / `promotion.reviewed_by` 是 agent 的独立复核（逐条回读 sha、run、PR），
-不是第二个人的签字。`L-merge-0102`（6,603 行的 PR #6）因此仍是 candidate：它只有 1 个日期，
-而 S3 不能走单事件晋升。这是当前流程的真实缺口，不要用抬高 severity 来绕过。
+**复核来源要写真实的那一种。** 现在 3 条规则的 `review_basis` 是 `agent`：`capy-ai` 不是人，
+它逐条回读了 PR、SHA、run，核对内容写在 `verified_by` 里，所以不再放进 `reviewed_by`。
+`owners[].backup` 只保留退役复核的含义。`L-merge-0102`（6,603 行的 PR #6）因此仍是 candidate：
+它只有 1 个日期，而 S3 不能走单事件晋升。这是当前流程的真实缺口，不要用抬高 severity 来绕过。
