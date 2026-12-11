@@ -1,6 +1,6 @@
 # Adopting Ratchet in an existing repository
 
-> Written against `ratchet 0.1.2` (tag `v0.1.2`).
+> Written against `ratchet 0.1.3` (tag `v0.1.3`).
 > Scope: one GitHub repository that already uses GitHub Actions. Private repositories work with a token.
 > Time: about five minutes for the two-command path. Nothing here is destructive; you can stop after
 > any step and inspect what changed.
@@ -20,7 +20,8 @@
 - Admin permission if you want to make the new checks required. The workflows still run without it.
 - [Bun](https://bun.sh) ≥ 1.4 locally and in CI.
 - A token that can read Actions, checks, issues, and pull requests (`GH_TOKEN`,
-  `GITHUB_TOKEN`, or `RATCHET_GITHUB_TOKEN`). A local `gh auth token` is enough for the first run.
+  `GITHUB_TOKEN`, or `RATCHET_GITHUB_TOKEN`). The CLI reads only the environment, so export it:
+  `export GH_TOKEN="$(gh auth token)"`. `ratchet doctor` can also use gh's keyring on its own.
 
 If you want to see the finished state before touching your own repository, read
 [`2982136527/ratchet-example`](https://github.com/2982136527/ratchet-example): it has the ledger,
@@ -41,7 +42,7 @@ ratchet version
 Expected output:
 
 ```text
-0.1.2
+0.1.3
 ```
 
 Windows:
@@ -50,8 +51,14 @@ Windows:
 irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
 ```
 
-**npm — coming soon.** `@ratchet-dev/cli` is packaged as a Node bundle but is not on the npm
-registry yet; use one of the routes above until it is.
+**npm — Node >= 20.** `@ratchet-dev/cli` is on the registry:
+
+```bash
+npm install -g @ratchet-dev/cli
+ratchet version
+```
+
+Without a global install, prefix every command with `npx @ratchet-dev/cli`.
 
 **From source**, if you want the exact commit this guide was written against:
 
@@ -96,7 +103,7 @@ skeleton if they do not exist yet.
 | `ratchet.yaml` | — | Repository, default branch, ledger budget, tick windows. |
 | `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |
 
-Expected output (the file list is stable in v0.1.2):
+Expected output (the file list is stable in v0.1.3):
 
 ```text
 Ratchet init · you/repo · github
@@ -148,8 +155,9 @@ Review the diff before you push. Three things are worth a look:
 - `RATCHET_REF` in `ratchet-gate.yml` and `ratchet-tick.yml` is a full 40-character SHA, not a branch.
   A release gate that changes without a commit is not a gate. Bump it in its own PR.
 - `gate.required_workflows` in `ratchet.yaml` defaults to `[ci]`. If your test workflow is named
-  something else (the workflow's `name:`, not the filename), change it there and use the same name
-  in the ruleset below.
+  something else (the workflow's `name:`, not the filename), change it there. The ruleset below is a
+  different name space: required status checks match the **job** name, not the workflow name. See
+  "Required checks match the job name" before you paste the JSON.
 - The tick cron in `ratchet-tick.yml` is `17 3 * * *`. Change the hour if that collides with backups
   or another scheduled job; the comment in the file says so.
 
@@ -168,7 +176,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.1.2
+Ratchet doctor · you/repo · ratchet 0.1.3
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
@@ -215,6 +223,31 @@ good for a CI job of your own), `--json` (one document with `data.checks[]`).
 **The first run is expected to warn about `branch.required_checks`.** The remediation needs admin
 permission and is worth doing: required checks stop a bad merge earlier than the tag-time refusal.
 Settings → Branches → Add branch protection rule, or with admin permission:
+
+#### Required checks match the job name
+
+`required_status_checks` below is a different name space from `gate.required_workflows`. A status
+check context is the **check run name**; for GitHub Actions that is the job's `name:` (or the job id
+when `name:` is omitted), not the workflow's `name:`. The generated `ratchet-reviewed-head` workflow
+names its job `ratchet-reviewed-head`, so that context exists. `ci` exists only when the test job is
+named `ci`. List what a commit actually reported before you write the ruleset:
+
+```bash
+gh api "repos/$OWNER/$REPO/commits/main/check-runs" --jq '.check_runs[].name'
+```
+
+With one test job, name it explicitly so the workflow and the ruleset agree:
+
+```yaml
+name: ci          # workflow name: gate.required_workflows matches this
+jobs:
+  test:
+    name: ci      # check context: required_status_checks matches this
+```
+
+If the contexts do not match, every PR stays blocked with "Expected — Waiting for status to be
+reported" while the workflow itself is green. `ratchet doctor` reads the ruleset, not the check
+runs, so it cannot catch this mismatch for you.
 
 ```bash
 OWNER=your-org REPO=your-repo
@@ -285,8 +318,13 @@ complete: ...
 ratchet tick run --since 2026-11-20T00:00:00Z
 git add docs/ledger docs/ticks
 git commit -m "chore: record the first Ratchet tick"
-git push
+git switch -c chore/first-tick && git push -u origin chore/first-tick
+gh pr create --fill
 ```
+
+If you already added the ruleset above, a direct `git push` to main is rejected with
+`2 of 2 required status checks are expected`: required checks apply to branch updates, not only to
+merges. Send the tick result through a PR, and fill `Reviewed-head:` after the last push.
 
 **The lag window is the first thing that will confuse you.** Each source subtracts a lag before
 reading (5 minutes for commits and PRs, 10 for issues and releases, 15 for checks). Events in the
