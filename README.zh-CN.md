@@ -283,7 +283,9 @@ Ratchet 不替代 CI、代码评审或 issue tracker。它把这三者接到一�
 - **v0.2.0 — Crew mode（已发布）。** 支持多个写者共用一本 ledger 和一套门禁，提供内容寻址的条目 ID 和合并后预算强制。同时提供 `docs/ledger/agents.yaml` 身份登记表、agent 条目的 `author_agent` 字段，以及检查证据与提交证明的 `ledger verify`。git 是唯一的共享状态，没有调度器也没有租约（lease）。
 - **v0.3.0 — Studio（已发布）。** 新增 `ratchet studio build` 及本地 `ratchet studio serve`，生成单页离线 HTML。它用与 `ledger lint`、`audit --offline` 相同的函数展示账本状态、条目、候选、tick 和审计指标。
 - **v0.4.0 — Code 内核（已发布）。** 包含交互式与 `--print` 会话、OpenAI-compatible 与 Anthropic 端点、fake provider、含 `note` 的八个工具、逐工具权限、会话保存/恢复、确定性压缩、2 KB process brief 及发布命令门禁；npm 包 `@ratchet-dev/cli` `0.4.0` 已发布。命令与配置见 [docs/code.md](docs/code.md)。
-- **Agent-pair 复核（进行中，未发布）。** `review.mode: agent-pair`、`ratchet review sign` 与 `ratchet merge <pr>`，证明第二个 agent 线程而不是第二个人。
+- **v0.5.0 — Crew 执行层（已发布）。** 新增 `ratchet crew` 的五个子命令（`plan`、`claim`、`verify`、`release`、`status`）：租约是本地 git ref，通过比较并交换更新；`claim` 创建 `crew/<id>` 分支和独立 worktree，`verify` 重放每条 `done_when` 命令并记录 head、退出码、耗时和输出尾部。Ratchet 不调度 agent，也不分配任务。
+- **v0.5.0 — 候选 issue（已发布）。** `ratchet tick run --issues` 为每条账本候选开一个 GitHub issue，用账本标记去重；候选晋升或退役时，tick 评论并关闭该 issue。
+- **v0.5.0 — Agent-pair 复核（已发布）。** `review.mode: agent-pair`、`ratchet review sign` 与 `ratchet merge <pr>` 证明第二个 agent 线程复核了同一个 head。这证明的是第二个线程，不是第二个人。
 - **1.0 — 之后。** 多仓库账本、基于 GitHub App 的 tag 创建，以及从 git 重建的审计面板。
 
 ## 贡献

@@ -5,6 +5,44 @@ All notable changes to Ratchet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-11
+
+Ratchet 0.5.0 adds the crew execution layer, tick candidate issues, and agent-pair review. Local git leases and worktrees isolate parallel task runs under `ratchet crew`, and `ratchet tick run --issues` syncs ledger candidates to GitHub issues. The `ratchet review sign` and `ratchet merge` commands verify exact-head review across two agent threads.
+
+### Compatibility
+
+- `ratchet.yaml` adds no required key, and existing configuration files load unchanged.
+- `review.mode` accepts `agent-pair`. Existing configs that omit `review.mode` still load as `self-signed`; `init --github` still chooses `approval` or `self-signed` from the collaborator count and never selects `agent-pair`, so it must be set explicitly. Binaries older than 0.5.0 reject `agent-pair` as a config error, so CI must bump `RATCHET_REF` to 0.5.0 when adopting it.
+- `--issues` is an optional flag that is off by default, needs `issues:write`, and never calls the issue API with `--dry-run`.
+- Review verdicts come from check-run `conclusion`. A `ratchet merge` run blocked by a stale `status: in_progress` on a successful check can now pass; this is a bug fix, not a weaker gate. A check set made only of `skipped` conclusions still fails because at least one non-skipped `success` is required.
+- The global exit-code table is unchanged, including `1` for uncaught internal errors. `ratchet crew` returns 0, 2, 3, 4, or 6 for its own outcomes; tick issue sync failures use 5; `ratchet review sign` and `ratchet merge` use 4 for policy failures and 5 for GitHub errors.
+
+### Added
+
+- `ratchet crew plan <id>` writes `docs/crew/tasks/<id>.yaml` in the current checkout with `--title`, repeatable `--done` and `--scope`, `--out-of-scope`, `--depends-on`, `--issue <n>`, `--force`, and `--dry-run`; it records an issue number without creating an issue.
+- `ratchet crew claim <id> --owner <thread-code>` takes local git lease refs at `refs/ratchet/lease/<sha256(scope) first 16 hex>` via `git update-ref` compare-and-swap, allows `generation + 1` takeover of expired leases, rejects overlapping literal path prefixes, creates branch `crew/<id>` and a sibling worktree (`../<repo>-<id>` by default, configurable with `--base` and `--worktree`; `--ttl` defaults to 120 minutes), and writes `docs/crew/runs/<id>.yaml` inside that worktree. Leases stay local and are not pushed or fetched.
+- `ratchet crew verify <id>` replays every `done_when` command with `bash -lc` in the worktree (defaulting to the claim record, with `--timeout` defaulting to 600 seconds per command), writes each command, exit code, duration, the last 2000 characters of stdout and stderr, and exact head into the run file, and exits 4 on failure; `--no-run` requires an existing run at the current head whose commands all exited 0 and marks it `evidence-only`.
+- `ratchet crew release <id> --owner <thread-code>` clears all leases for the task and removes the claim record while leaving the worktree and `crew/<id>` branch in place.
+- `ratchet crew status` takes no arguments and lists tasks under `docs/crew/tasks`, their leases, and the run recorded for the claimed worktree without network calls.
+- `ratchet tick run --issues` opens one GitHub issue per new ledger candidate with marker `<!-- ratchet:candidate:<entry-id> -->`, statement title (truncated to 256 characters), stored evidence, scanner (`S1`-`S4`), class key, severity, and rationale. It applies `ratchet:candidate` plus `P0` for S1, `P1` for S2, and `P2` for S3 (recording missing labels as warnings in `data.issues.skipped_labels` without failing), comments and closes issues when entries are promoted, retired, or removed from the ledger, and exits 5 with `tick.issues_*` codes on token or API errors.
+- `ratchet doctor` adds a `token.issues` check that inspects classic token scope headers, warns on fine-grained tokens without exposed scopes, and exits 5 on 401 or network errors.
+- `ratchet review sign` (`--pr <n> --head <40-hex> --by <thread> --ran "<commands>"`, plus `--broke` and `--not-tried`) checks that the head is green excluding the reviewed-head check and writes `Reviewed-head`, `Reviewed-by`, and `## Ran` into the PR body; `ratchet merge <pr>` (and `--dry-run`) checks that the PR is open against the default branch, that its body names an author thread, that checks are green, `Reviewed-head` matches the current head, `Reviewed-by` differs from the author thread, and `## Ran` is non-empty before merging with `gh pr merge --squash --match-head-commit <head>`.
+- `review.mode: agent-pair` enables two-thread review checks in the reviewed-head workflow and adopt template, which print a warning that the check verifies a second agent thread and does not verify a second human.
+- Documentation adds crew sections (`### Crew runs` in `README.md`, `### Crew 执行层` in `README.zh-CN.md`) and `--issues` details to both READMEs, new `docs/crew.md`, `docs/crew.zh-CN.md`, `docs/tick.md`, and `docs/tick.zh-CN.md`, chapter 11 `ratchet crew` in `docs/cli.md` (renumbering later chapters), and updated `docs/adopt.md` and `docs/adopt.zh-CN.md`.
+
+### Changed
+
+- `.github/workflows/ratchet-tick.yml` and the adopt template `docs/adopt/workflows/ratchet-tick.yml` request `issues: write`. The repository workflow passes `--issues`; the adopt template does so only when `RATCHET_BOT_TOKEN` is set, and otherwise stays `--dry-run`.
+- The reviewed-head workflow and adopt template add the `Reviewed-by` and non-empty `## Ran` checks for `agent-pair`.
+- Studio and `ledger lint` accept `review.mode: agent-pair` for type checking and validation without changing behavior for existing modes.
+- The `init --github` PR template now includes `Reviewed-by`.
+
+### Fixed
+
+- Accept `skipped` check-run conclusions only when at least one non-skipped `success` (or `pass`) exists in the check set.
+- Read verdicts from check-run `conclusion` so a stale `status: in_progress` no longer blocks a check whose conclusion is `success`.
+- Fetch checks from the check-runs API (`repos/{repo}/commits/{head}/check-runs?filter=latest`) instead of `gh pr checks` buckets, which copied `status` into the verdict.
+
 ## [0.4.0] - 2026-12-11
 
 `ratchet code`: a terminal coding agent that cannot ship what it cannot prove. It streams from your
