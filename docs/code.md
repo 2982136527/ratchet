@@ -128,7 +128,7 @@ Anthropic requires `max_tokens`; the harness sends `8192`. The model id comes fr
 
 ```bash
 ratchet code                    # interactive session
-ratchet code --print "..."      # one prompt in, final text out; no interaction
+ratchet code --print "..."      # one prompt in, assistant transcript out; no interaction
 ratchet code --brief            # print the process brief without calling a provider
 ```
 
@@ -180,8 +180,14 @@ last 20 lines plus a pointer to the session file. Compaction is deterministic an
 
 ## `--print` contract and exit codes
 
-In `--print` mode, `stdout` carries only the final assistant text and `stderr` carries diagnostics,
-one-line tool traces, permission denials, and the plain gate refusal box; no ANSI escapes are emitted.
+In `--print` mode, `stdout` carries every assistant message in order, not only the last one. Earlier
+messages are the agent's own progress notes; the final answer is the last message. `stderr` carries
+diagnostics, one-line tool traces, permission denials, the `[session] <id>` line, and the plain gate
+refusal box. Neither stream emits ANSI escapes.
+
+This is deliberate: printing only the last message would hide what the agent did, and a reader could
+not tell a progress note from the answer. Printing every message in order keeps `stdout` a faithful
+transcript, with the answer at the end.
 
 | Exit | Meaning |
 | --- | --- |
