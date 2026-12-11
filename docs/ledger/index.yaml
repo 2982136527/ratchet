@@ -1,15 +1,24 @@
 schema_version: 1
 repo: 2982136527/ratchet
-updated_at: "2026-12-11T00:20:00Z"
+updated_at: "2026-12-11T13:03:11.092Z"
 shards:
   - name: release
     path: shards/release.yaml
+    owner: role:release-owner
+  # Historical release entries live here; `release` stays the routing shard for
+  # new candidates so an existing shard name never changes meaning.
+  - name: release/history
+    path: shards/release-2.yaml
     owner: role:release-owner
   # Namespaced shards: the id prefix stays `L-verification-`, the file name and
   # the split axis are free to change. ci = red checks that failed on a PR or
   # main; release = the publish/verify path.
   - name: verification/ci
     path: shards/verification-ci.yaml
+    owner: role:verification-owner
+  # Same split for the CI-red half; `verification/ci` remains the routing shard.
+  - name: verification/ci-2
+    path: shards/verification-ci-2.yaml
     owner: role:verification-owner
   - name: verification/release
     path: shards/verification-release.yaml

@@ -1,0 +1,65 @@
+schema_version: 1
+shard: release/history
+updated_at: "2026-12-11T13:03:11.092Z"
+entries:
+  - id: L-release-0001
+    statement: tag 只落在精确 SHA 有 completed green push run 的 commit 上。
+    why: 在 cancelled/failed run 上发版，等于把没测过的树交给用户；回滚与重发要 40 分钟，用户已经下载。
+    kind: seen
+    class_key: release-exact-sha
+    severity: S1
+    evidence:
+      - {type: release, repo: yetone/magpie-releases, tag: v0.1.880, observed_at: "2026-10-05T16:10:15Z", note: release 先发布，ubuntu test 16:10:46Z 才开始}
+      - {type: release, repo: yetone/magpie-releases, tag: v0.1.1049, observed_at: "2026-10-05T23:54:00Z", note: 10-05 tag 范围终点；审计 170 个 tag，仅 13 个在 tag commit 上全绿}
+      - {type: commit, repo: yetone/magpie, sha: 690d4c921a3e135df91db48dac93bd6ce8116b02, observed_at: "2026-10-05T19:56:52Z", note: CI 修正 main 的 Test 不再被下一次 push 取消}
+    dates: ["2026-10-05"]
+    last_evidence_at: "2026-10-05T23:54:00Z"
+    state: candidate
+    owner: role:release-owner
+    shard: release/history
+    created_by: "2982136527"
+    legacy: {source: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T13:03:11.092Z"
+
+  - id: L-release-0002
+    statement: cancelled 不是绿；只认 completed + success。
+    why: 被取消的 run 没跑任何东西；10-05 有 130 个 tag 的测试被下一次 push 取消，把 cancelled 当绿，发布门禁就形同虚设。
+    kind: seen
+    class_key: release-cancelled-not-green
+    severity: S2
+    evidence:
+      - {type: release, repo: yetone/magpie-releases, tag: v0.1.1049, observed_at: "2026-10-05T23:54:00Z", note: 130/170 个 tag 的测试被下一次 push 取消}
+      - {type: commit, repo: yetone/magpie, sha: 881497507c0aeeb2756f61b590b76a77131cedcf, observed_at: "2026-11-15T23:31:12Z", note: LESSONS 记录 11-14 有 57 个 run 连续被取消、同日下午 14 个 tag 无绿跑}
+      - {type: commit, repo: yetone/magpie, sha: 60a02bbae879a634eb2e054f3ea9f36c22243a4c, observed_at: "2026-11-30T10:13:20Z", note: 账本整理删掉了 14 个 tag 的具体后果句}
+    dates: ["2026-10-05", "2026-11-15", "2026-11-30"]
+    last_evidence_at: "2026-11-30T10:13:20Z"
+    state: candidate
+    owner: role:release-owner
+    shard: release/history
+    created_by: "2982136527"
+    legacy: {source: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T13:03:11.092Z"
+
+  - id: L-release-0003
+    statement: 发版节奏不能超过验证耗时。
+    why: 当 tag 间隔中位数 6.5 分钟、绿跑要 38.1 分钟时，门禁必然被吞吐挤掉；规则文本还在，执行已经没了。
+    kind: seen
+    class_key: release-cadence-budget
+    severity: S2
+    evidence:
+      - {type: release, repo: yetone/magpie-releases, tag: v0.1.1049, observed_at: "2026-10-05T23:54:00Z", note: 10-05 一天 170 个 tag；约 40 个在修当天或前一天刚发的东西}
+      - {type: commit, repo: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, observed_at: "2026-12-10T15:02:02Z", note: 审计快照：10-06..10-22 先绿后发 90.9%，10-23..11-10 跌到 0.35%；tag 间隔 6.5 分钟 vs 绿跑 38.1 分钟}
+    dates: ["2026-10-05", "2026-12-10"]
+    last_evidence_at: "2026-12-10T15:02:02Z"
+    state: candidate
+    owner: role:release-owner
+    shard: release/history
+    created_by: "2982136527"
+    legacy: {source: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T13:03:11.092Z"
