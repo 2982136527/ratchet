@@ -1,6 +1,6 @@
 # 在现有仓库里接入 Ratchet
 
-> 针对 `ratchet 0.1.5`（tag `v0.1.5`）编写。
+> 针对 `ratchet 0.2.0`（tag `v0.2.0`）编写。
 > 范围：一个已经在用 GitHub Actions 的 GitHub 仓库；私有仓库配合 token 可用。
 > 时间：两条命令大约 5 分钟。每一步都可以停下，没有任何破坏性操作。
 
@@ -40,7 +40,7 @@ ratchet version
 预期输出：
 
 ```text
-0.1.5
+0.2.0
 ```
 
 Windows：
@@ -63,7 +63,7 @@ ratchet version
 ```bash
 git clone https://github.com/2982136527/ratchet.git "$HOME/src/ratchet"
 cd "$HOME/src/ratchet"
-git checkout e47df786084719a4af294f3f1787fa21f9f5cb9c
+git checkout 0d985309c13b046fd28e032efb41d77ad4733c60
 bun install
 bun run build
 export PATH="$HOME/src/ratchet/dist:$PATH"
@@ -100,12 +100,11 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 | `docs/ledger/` | — | 三个分片（`release`、`verification`、`process`）、index、rules、guards、水位线。 |
 
 加 `--crew` 隐含 `--github`，并额外写 `docs/ledger/agents.yaml`、`.github/CODEOWNERS` 和
-`.github/workflows/ratchet-budget.yml`（合并后跑 `ledger lint --strict`；共享的 v0.1.5 pin 还没有
-`--budget`，但全量 lint 仍会在分片超预算时失败）。`ledger promote` 判定 reviewer 是不是 agent 时只读登记表里的
+`.github/workflows/ratchet-budget.yml`（合并后跑 `ledger lint --budget --strict`，分片超预算会让默认分支变红）。`ledger promote` 判定 reviewer 是不是 agent 时只读登记表里的
 `github_handles`；`ratchet.yaml` 的 `ledger.promotion.agent_handles` 仍可解析，但只报警告。登记表格式与
 额外的 `doctor` 检查见 [crew-mode.zh-CN.md](crew-mode.zh-CN.md)。
 
-预期输出（0.1.5 的文件清单是稳定的）：
+预期输出（0.2.0 的文件清单是稳定的）：
 
 ```text
 Ratchet init · you/repo · github
@@ -178,7 +177,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.1.5
+Ratchet doctor · you/repo · ratchet 0.2.0
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml

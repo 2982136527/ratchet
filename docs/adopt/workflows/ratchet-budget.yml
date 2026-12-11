@@ -16,9 +16,7 @@ concurrency:
 
 env:
   # Pin the budget implementation to the same ref as the other adopt workflows.
-  # v0.1.5 predates `ledger lint --budget`; full strict lint still fails on shard/session budget.
-  # When the shared pin moves to a release with --budget, switch this step to `--budget --strict`.
-  RATCHET_REF: e47df786084719a4af294f3f1787fa21f9f5cb9c
+  RATCHET_REF: 0d985309c13b046fd28e032efb41d77ad4733c60
 
 jobs:
   ratchet-budget:
@@ -44,4 +42,4 @@ jobs:
           echo "$RUNNER_TEMP/ratchet-src/dist" >> "$GITHUB_PATH"
 
       - name: Authoritative ledger budget
-        run: ratchet ledger lint --strict
+        run: ratchet ledger lint --budget --strict

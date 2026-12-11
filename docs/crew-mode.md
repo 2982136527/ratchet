@@ -8,7 +8,7 @@ The 2026-12-11 v0.2 design draft (machine leases, claimed/bound identities, audi
 [crew-mode-spec.md](crew-mode-spec.md) for its rejected options and reasoning; this page describes
 what ships.
 
-Crew mode ships in v0.2, which is not tagged yet; a v0.1 binary rejects `--crew`. `init --crew`
+Crew mode ships in v0.2.0; a v0.1 binary rejects `--crew`. `init --crew`
 turns the files on. It implies `--github`, so it also writes the gate, reviewed-head, tick, PR
 template, and ledger skeleton when they are missing.
 
@@ -144,13 +144,11 @@ jobs:
   ratchet-budget:
     if: github.ref_name == github.event.repository.default_branch
     steps:
-      - run: ratchet ledger lint --strict
+      - run: ratchet ledger lint --budget --strict
 ```
 
-The template pins the shared v0.1.5 ref, which predates `--budget`; full strict lint still fails on an
-over-budget shard. Switch the step to `--budget --strict` in the pin-bump PR once the shared ref has
-that flag. An over-budget shard is red on the default branch, with the shard, the overflow, and the split that
-fixes it. The job is pinned by `RATCHET_REF`; `doctor` reports `doctor.crew_budget_missing` or
+The template pins v0.2.0 and runs `ledger lint --budget --strict`, so an over-budget shard is red on
+the default branch, with the shard, the overflow, and the split that fixes it. The job is pinned by `RATCHET_REF`; `doctor` reports `doctor.crew_budget_missing` or
 `doctor.crew_budget_unpinned` when the workflow drifts.
 
 ## What crew mode is not
