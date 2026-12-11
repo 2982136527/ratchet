@@ -54,18 +54,18 @@
       {
         "name": "release/history",
         "path": "docs/ledger/shards/release-2.yaml",
-        "lines": 65,
-        "bytes": 3786,
-        "entries": 3,
+        "lines": 107,
+        "bytes": 6856,
+        "entries": 5,
         "line_limit": 150,
         "byte_limit": 8192
       },
       {
         "name": "release",
         "path": "docs/ledger/shards/release.yaml",
-        "lines": 4,
-        "bytes": 84,
-        "entries": 0,
+        "lines": 87,
+        "bytes": 6202,
+        "entries": 4,
         "line_limit": 150,
         "byte_limit": 8192
       },
@@ -107,19 +107,19 @@
       }
     ],
     "session": {
-      "bytes": 15090,
+      "bytes": 16856,
       "lines": 305,
       "budget_bytes": 24576,
       "budget_lines": 450
     }
   },
   "counts": {
-    "entries": 16,
+    "entries": 22,
     "archived": 0,
     "shards": 9,
     "rules": 3,
     "guards": 0,
-    "candidates": 13,
+    "candidates": 19,
     "promoted": 3,
     "legacy_ids": 16
   },
@@ -127,7 +127,7 @@
     "second_party": 0,
     "agent": 3,
     "self": 0,
-    "none": 13
+    "none": 19
   },
   "entries": [
     {
@@ -730,6 +730,432 @@
       "last_evidence_at": "2026-12-10T15:02:02Z"
     },
     {
+      "id": "L-release-f56c7d6a6048",
+      "statement": "v0.2.0 shipped 1.2h after v0.1.5 and touched the same files with a fix; the release check let the defect through.",
+      "state": "candidate",
+      "shard": "release/history",
+      "class_key": "hotfix-v0-1-5-v0-2-0",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.5",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T01:45:10Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.2.0",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T02:59:40Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 38,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T02:57:12Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 36,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T02:39:05Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-11T02:59:40Z"
+    },
+    {
+      "id": "L-release-8e00a7ed1a1f",
+      "statement": "v0.5.0 shipped 2.7h after v0.4.0 and touched the same files with a fix; the release check let the defect through.",
+      "state": "candidate",
+      "shard": "release/history",
+      "class_key": "hotfix-v0-4-0-v0-5-0",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.4.0",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T09:50:25Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.5.0",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T12:34:18Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 61,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T11:46:12Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 59,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T11:22:27Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-11T12:34:18Z"
+    },
+    {
+      "id": "L-release-222064b1aa1f",
+      "statement": "v0.1.2 shipped 0.7h after v0.1.1 and touched the same files with a fix; the release check let the defect through.",
+      "state": "candidate",
+      "shard": "release",
+      "class_key": "hotfix-v0-1-1-v0-1-2",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.1",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-10T21:41:18Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.2",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-10T22:20:31Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-10T22:20:31Z"
+    },
+    {
+      "id": "L-release-3e938644776a",
+      "statement": "v0.1.4 shipped 2.0h after v0.1.3 and touched the same files with a fix; the release check let the defect through.",
+      "state": "candidate",
+      "shard": "release",
+      "class_key": "hotfix-v0-1-3-v0-1-4",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.3",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-10T22:52:04Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.4",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T00:53:39Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 24,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T00:27:20Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 23,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T00:23:28Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 21,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T00:12:38Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 2,
+      "last_evidence_at": "2026-12-11T00:53:39Z"
+    },
+    {
+      "id": "L-release-9848536ff7e9",
+      "statement": "v0.1.5 shipped 0.9h after v0.1.4 and touched the same files with a fix; the release check let the defect through.",
+      "state": "candidate",
+      "shard": "release",
+      "class_key": "hotfix-v0-1-4-v0-1-5",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.4",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T00:53:39Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.1.5",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T01:45:10Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 31,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T01:38:28Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 28,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T01:04:56Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-11T01:45:10Z"
+    },
+    {
+      "id": "L-release-b6fa3ba1f090",
+      "statement": "v0.4.0 shipped 1.9h after v0.3.0 and touched the same files with a fix; the release check let the defect through.",
+      "state": "candidate",
+      "shard": "release",
+      "class_key": "hotfix-v0-3-0-v0-4-0",
+      "severity": "S2",
+      "review_basis": null,
+      "reviewed_by": null,
+      "verified_by": null,
+      "created_by": "2982136527",
+      "author_agent": null,
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.3.0",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T07:58:37Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": null,
+          "tag": "v0.4.0",
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T09:50:25Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 54,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T09:35:32Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 52,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T09:32:34Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "sha": null,
+          "number": 51,
+          "tag": null,
+          "run_id": null,
+          "path": null,
+          "line": null,
+          "command": null,
+          "exit_code": null,
+          "observed_at": "2026-12-11T09:10:10Z"
+        }
+      ],
+      "sunset_at": null,
+      "guard": null,
+      "dates": 1,
+      "last_evidence_at": "2026-12-11T09:50:25Z"
+    },
+    {
       "id": "L-verification-0002",
       "statement": "测试必须先在旧代码上红。",
       "state": "candidate",
@@ -1118,6 +1544,78 @@
       "created_at": "2026-12-11T04:00:00Z"
     },
     {
+      "id": "L-release-f56c7d6a6048",
+      "statement": "v0.2.0 shipped 1.2h after v0.1.5 and touched the same files with a fix; the release check let the defect through.",
+      "class_key": "hotfix-v0-1-5-v0-2-0",
+      "severity": "S2",
+      "shard": "release/history",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T13:45:42.000Z"
+    },
+    {
+      "id": "L-release-8e00a7ed1a1f",
+      "statement": "v0.5.0 shipped 2.7h after v0.4.0 and touched the same files with a fix; the release check let the defect through.",
+      "class_key": "hotfix-v0-4-0-v0-5-0",
+      "severity": "S2",
+      "shard": "release/history",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T13:45:42.000Z"
+    },
+    {
+      "id": "L-release-222064b1aa1f",
+      "statement": "v0.1.2 shipped 0.7h after v0.1.1 and touched the same files with a fix; the release check let the defect through.",
+      "class_key": "hotfix-v0-1-1-v0-1-2",
+      "severity": "S2",
+      "shard": "release",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T13:45:42.000Z"
+    },
+    {
+      "id": "L-release-3e938644776a",
+      "statement": "v0.1.4 shipped 2.0h after v0.1.3 and touched the same files with a fix; the release check let the defect through.",
+      "class_key": "hotfix-v0-1-3-v0-1-4",
+      "severity": "S2",
+      "shard": "release",
+      "dates": 2,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T13:45:42.000Z"
+    },
+    {
+      "id": "L-release-9848536ff7e9",
+      "statement": "v0.1.5 shipped 0.9h after v0.1.4 and touched the same files with a fix; the release check let the defect through.",
+      "class_key": "hotfix-v0-1-4-v0-1-5",
+      "severity": "S2",
+      "shard": "release",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T13:45:42.000Z"
+    },
+    {
+      "id": "L-release-b6fa3ba1f090",
+      "statement": "v0.4.0 shipped 1.9h after v0.3.0 and touched the same files with a fix; the release check let the defect through.",
+      "class_key": "hotfix-v0-3-0-v0-4-0",
+      "severity": "S2",
+      "shard": "release",
+      "dates": 1,
+      "required_dates": 3,
+      "s1_eligible": false,
+      "last_tick": null,
+      "created_at": "2026-12-11T13:45:42.000Z"
+    },
+    {
       "id": "L-verification-0002",
       "statement": "测试必须先在旧代码上红。",
       "class_key": "verification-red-before-green",
@@ -1230,13 +1728,13 @@
       },
       {
         "id": "promotion_rate",
-        "value": 0.1875,
+        "value": 0.13636363636363635,
         "unit": "ratio",
         "numerator": 3,
-        "denominator": 16,
+        "denominator": 22,
         "status": "ok",
         "detail": {
-          "created": 16,
+          "created": 22,
           "promoted": 3
         },
         "sources": [
@@ -1263,9 +1761,9 @@
       },
       {
         "id": "ledger_size",
-        "value": 15090,
+        "value": 16856,
         "unit": "bytes",
-        "numerator": 15090,
+        "numerator": 16856,
         "denominator": 24576,
         "status": "ok",
         "detail": {
@@ -1331,16 +1829,16 @@
         {
           "path": "docs/ledger/shards/release-2.yaml",
           "shard": "release/history",
-          "lines": 65,
-          "bytes": 3786,
-          "entries": 3
+          "lines": 107,
+          "bytes": 6856,
+          "entries": 5
         },
         {
           "path": "docs/ledger/shards/release.yaml",
           "shard": "release",
-          "lines": 4,
-          "bytes": 84,
-          "entries": 0
+          "lines": 87,
+          "bytes": 6202,
+          "entries": 4
         },
         {
           "path": "docs/ledger/shards/verification-ci-2.yaml",
@@ -1372,17 +1870,17 @@
         }
       ],
       "session": {
-        "bytes": 15090,
+        "bytes": 16856,
         "lines": 305,
         "budget_bytes": 24576,
         "budget_lines": 450,
-        "largest_shard": "docs/ledger/shards/process.yaml"
+        "largest_shard": "docs/ledger/shards/release-2.yaml"
       },
-      "entries": 16,
+      "entries": 22,
       "archived": 0,
       "rules": 3,
       "guards": 0,
-      "ticks": 1
+      "ticks": 2
     },
     "gaps": [
       {
