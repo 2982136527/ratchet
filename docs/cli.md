@@ -176,7 +176,7 @@ exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt
 | --- | --- |
 | `docs/ledger/agents.yaml` | 自动化身份登记；条目的 `author_agent` 必须在这里 |
 | `.github/CODEOWNERS` | 每个分片一行 `docs/ledger/shards/<name>.yaml @<owner>`；已有其他规则保留 |
-| `.github/workflows/ratchet-budget.yml` | push 到默认分支时跑 `ratchet ledger lint --strict`（v0.1.5 pin 没有 `--budget`，全量 lint 仍检查预算），`RATCHET_REF` 与 adopt 模板同一个 40 位 SHA |
+| `.github/workflows/ratchet-budget.yml` | push 到默认分支时跑 `ratchet ledger lint --budget --strict`，`RATCHET_REF` 与 adopt 模板同一个 40 位 SHA |
 
 详见 [crew-mode.md](crew-mode.md)。
 
