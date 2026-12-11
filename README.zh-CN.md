@@ -65,9 +65,18 @@ ratchet tick run --since 2026-12-01T00:00:00Z
 ratchet audit --period 2026-Q4 --json
 ```
 
+### Studio：不打开 YAML 也能看账本
+
+`ratchet studio build` 把账本渲染成一页离线 HTML：状态、条目、候选、tick 和六个审计数字，全部来自
+与 `ratchet ledger lint`、`ratchet audit --offline` 相同的函数。绿色表示有第二方证明；琥珀色表示
+自记录或 agent 复核，页面会数出缺少第二方的条目，而不是把它们叫成 approved。看本仓库的实时快照：
+[2982136527.github.io/ratchet/studio/](https://2982136527.github.io/ratchet/studio/)，或用
+`ratchet studio build` 构建自己的。
+
 ## Ratchet 在什么位置
 
-Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门禁、放在 git 里的账本，以及按钟点评审已合并工作的 tick；任何编排器——人工评审队列、CI，或「船长/船员」式的多 agent 团队——都坐在它上面调用这些操作，Ratchet 自己不调度 agent、不派活、也不决定谁审谁。v0.1 是 CLI + CI；v0.2 加上多写者共用一个账本的 crew 语义，但仍然没有调度器。桌面客户端要到 v0.3。
+Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门禁、放在 git 里的账本，以及按钟点评审已合并工作的 tick；任何编排器——人工评审队列、CI，或「船长/船员」式的多 agent 团队——都坐在它上面调用这些操作，Ratchet 自己不调度 agent、不派活、也不决定谁审谁。v0.1 是 CLI + CI；v0.2 加上多写者共用一个账本的 crew 语义，但仍然没有调度器。v0.3 加上 Studio——把账本渲染成离线
+页面的阅读层；桌面客户端更晚。
 
 ## 30 秒快速开始
 
@@ -283,8 +292,8 @@ Ratchet 不替代 CI、review 或 issue tracker。它把这三者接到一条在
   - **Crew mode（v0.2，未发布）。** 多个 agent 共用一本账本与同一套门禁：内容寻址的条目 ID、
     合并后的预算强制、自动化身份登记表、每条 agent 写入都记 `author_agent`，以及用
     `ledger verify` 重查证据与证明。没有 claim/lease，也没有调度器；git 仍是唯一的协调原语。
-- **v0.3 — Studio（未发布）。** 面向不写 CI 的人的桌面客户端：打开仓库、跑 gate、看账本、跑 tick。
-  形态对齐 OpenCode/Capy 这类客户端，但定位是「闭环的工作台」，不是又一个聊天窗口。
+- **v0.3 — Studio（未发布）。** 给不写 CI 的人的一页离线页面：读账本、证据、候选、tick 和审计数字，
+  并看清哪些复核声明被证明。它是渲染器，不是托管面板；桌面客户端更晚。
 - **1.0 — 之后。** 多仓库账本、用 App 创建 tag、从 git 重建的审计面板。
 
 ## 贡献
