@@ -90,6 +90,7 @@ const TICK_OPTIONS = `TICK RUN OPTIONS
   --strict             Partial source failure or low coverage exits 4
   --max-api-calls <n>  Budget for this run (default: tick.max_api_calls)
   --allow-dirty        Allow an uncommitted ledger (deliberate rerun)
+  --issues             Open/close GitHub issues for candidates (needs issues:write)
   --json               Full tick report as one JSON document`;
 
 const AUDIT_OPTIONS = `AUDIT OPTIONS

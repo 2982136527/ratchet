@@ -9,7 +9,7 @@
 - `ratchet gate verify` 拒绝给一个没有 completed/success `ci` push run 的精确 SHA 打 tag。
 - `docs/ledger/` 里是带证据、带硬预算的候选经验；`ratchet ledger lint` 让超预算变成红色检查，
   而不是 warning。
-- `ratchet tick run` 按水位线评审已合并的工作、写候选，但从不自动晋升。
+- `ratchet tick run` 按水位线评审已合并的工作、写候选，但从不自动晋升。带 `--issues` 时每条候选会开一个 GitHub issue，候选晋升或退役时自动关闭。
 - `ratchet doctor` 用一屏告诉你：上面这些哪些已经接好，哪些还缺。
 
 **前置条件**
@@ -18,8 +18,8 @@
 - 想把新检查设成 required 的话，需要 admin 权限；不设 workflow 也能跑。
 - 本地和 CI 都有 [Bun](https://bun.sh) ≥ 1.4。
 - 一个能读 Actions、checks、issues、pull requests 的 token（`GH_TOKEN`、`GITHUB_TOKEN` 或
-  `RATCHET_GITHUB_TOKEN`）。所有命令都会回退到 `gh auth token`，本地登录过 gh 就够；CI 里设
-  `RATCHET_NO_KEYRING=1` 并显式传 token。
+  `RATCHET_GITHUB_TOKEN`）；`--issues` 还需要 `issues: write`。所有命令都会回退到
+  `gh auth token`，本地登录过 gh 就够；CI 里设 `RATCHET_NO_KEYRING=1` 并显式传 token。
 
 想先看成品再动自己的仓库，读
 [`2982136527/ratchet-example`](https://github.com/2982136527/ratchet-example)：里面有账本、
@@ -94,7 +94,7 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`、`workflow_dispatch` | 验证精确 SHA；dispatch 通过后建 tag，人类直推坏 tag 时删掉它。 |
 | `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`、`pull_request_review`、`issue_comment` | `approval` 要求非作者 APPROVED review 且 review body / PR 评论带当前 head；`self-signed` 接受 PR body 签名并打 warning；`agent-pair` 要求 head + 与作者不同的 `Reviewed-by` 线程号，并打“不是第二个人”的 warning。三种模式都要求负空间三段非空。 |
-| `.github/workflows/ratchet-tick.yml` | `schedule`、`workflow_dispatch` | 按计划跑 `ratchet tick run`。没有 bot token 时只出报告。 |
+| `.github/workflows/ratchet-tick.yml` | `schedule`、`workflow_dispatch` | 配置 bot token 时按计划跑 `ratchet tick run --issues`；没有 token 时只出报告。 |
 | `.github/pull_request_template.md` | — | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` 三段。 |
 | `ratchet.yaml` | — | 仓库、默认分支、`review.mode`、账本预算、tick 窗口。 |
 | `docs/ledger/` | — | 三个分片（`release`、`verification`、`process`）、index、rules、guards、水位线。 |
@@ -189,6 +189,7 @@ Ratchet doctor · you/repo · ratchet 0.4.0
   ok    template.reviewed_head   .github/pull_request_template.md · Reviewed-head + Ran / Broke manually / Not tried
   ok    token.present            gh auth token
   ok    token.scopes             repository + actions visible · you/repo
+  ok    token.issues             issues:write implied by classic token scope
   warn  branch.required_checks   no required status checks on main
         Why it is expensive: Without required checks 1 non-green PR can still merge; the gate only refuses at tag time, after the work is already on main.
         Where to fix: branch protection or a ruleset for main
@@ -210,6 +211,7 @@ Ratchet doctor · you/repo · ratchet 0.4.0
 | `template.reviewed_head` | PR 模板是否有 `Reviewed-head` 槽位与负空间三段？ |
 | `token.present` | 这个 shell 能看到 token 吗？（warning 而不是 error：本地离线仍可诊断） |
 | `token.scopes` | token 能否读仓库和 Actions run？ |
+| `token.issues` | token 能否创建候选 issue？classic token 检查 scope 头；fine-grained token 无法只读证明，未暴露时 doctor 报 warning。 |
 | `review.writers` | 有写权限的协作者有几个？只有 1 个时 approval 模式无法证明第二个人，应改 `self-signed` 或显式选择 `agent-pair`（后者证明第二个线程，不是第二个人）。 |
 | `branch.required_checks` | 当前分支（或它继承的默认分支）是否把 reviewed-head workflow 的 check（它的 `name:`，默认 `ratchet-reviewed-head`）设成 required？ |
 
@@ -322,7 +324,7 @@ complete: ...
 **dry-run 不写文件。** 输出看起来正常后，真实跑一次并提交：
 
 ```bash
-ratchet tick run --since 2026-11-20T00:00:00Z
+ratchet tick run --since 2026-11-20T00:00:00Z --issues
 git add docs/ledger docs/ticks
 git commit -m "chore: record the first Ratchet tick"
 git switch -c chore/first-tick && git push -u origin chore/first-tick
@@ -350,8 +352,9 @@ ratchet tick run --since 2026-11-10T00:00:00Z
 ### 打开定时任务
 
 `ratchet-tick.yml` 已经带每日 cron（`17 3 * * *`）。默认是**只出报告**：打印 tick JSON 并上传
-artifact。要让它开候选 PR，在仓库 secret 里加 `RATCHET_BOT_TOKEN`：一个 fine-grained PAT，
-带 `contents: write` 和 `pull-requests: write`。
+artifact。要让它开候选 PR 和候选 issue，在仓库 secret 里加 `RATCHET_BOT_TOKEN`：一个
+fine-grained PAT，带 `contents: write`、`pull-requests: write`、`issues: write`（`--issues`
+还要 `issues: read`）。
 
 为什么要单独 token：用内置 `GITHUB_TOKEN` 创建的 PR 不会触发后续 workflow，required checks 永远
 不会在 tick 的 PR 上跑。PAT（或 GitHub App）能解决。tick 不会晋升规则，也不会合并自己的 PR。
@@ -481,10 +484,12 @@ ratchet doctor
 - **`GitHub Actions is not permitted to create or approve pull requests`。** 仓库不允许时，内置的
   `GITHUB_TOKEN` 开不了 tick PR。两条路选一条：**Settings → Actions → General → Workflow permissions →
   允许 GitHub Actions 创建和批准 pull request**，或加一个 `RATCHET_BOT_TOKEN` secret（fine-grained PAT，
-  需要 `contents: write` 和 `pull-requests: write`）。两者都没有时，`ratchet-tick` 仍会把产物提交到
+  需要 `contents: write`、`pull-requests: write`、`issues: write`）。两者都没有时，`ratchet-tick` 仍会把产物提交到
   `ratchet/tick-<date>` 并上传报告，然后以一条 `::warning::` 说明这个开关，而不是抛原始错误——
   原始报错是 `GraphQL: GitHub Actions is not permitted to create or approve pull requests`。
 - **用 `GITHUB_TOKEN` 创建的 tick PR 不触发 CI。** 写入模式需要 `RATCHET_BOT_TOKEN`。
+- **`--issues` 没有 `issues: write` 会 fail closed。** fine-grained token 要有 `issues: read` 和
+  `issues: write`；classic token 需要 `repo`/`public_repo`。缺标签只是 warning；缺 token 在写账本前 exit 5，写被 GitHub 拒绝则在候选写入后 exit 5（带 `--issues` 重跑补建）。
 - **没有 npm 包。** 用 release 二进制或从源码构建，并保留完整 SHA pin。
 
 ## 本仓库不是标准接入方
@@ -521,7 +526,7 @@ reviewed-head 检查换成 pin 死的接入方副本。要一个干净的 `docto
 | `[ratchet:tick.dirty_ledger]` exit 6 | 账本有未提交改动 | 先提交，或故意重跑时加 `--allow-dirty`。 |
 | `tick.window_too_wide` exit 4 | 窗口加 per-source overlap 超过 30 天 | 拆成 20 天以内的窗口；不要提高 `max_window_days`。 |
 | 刚合并完 tick 找到 0 条 | 事件还在 per-source lag 窗口里 | 等 5–15 分钟重跑；水位线保证安全。 |
-| tick 开的 PR 没有 CI | PR 是 `GITHUB_TOKEN` 创建的 | 加 `RATCHET_BOT_TOKEN`（fine-grained PAT）后重跑。 |
+| tick 开的 PR 没有 CI | PR 是 `GITHUB_TOKEN` 创建的 | 加 `RATCHET_BOT_TOKEN`（fine-grained PAT，含 contents、pull requests、issues 写权限）后重跑。 |
 
 退出码是契约：`0` OK、`2` 用法、`3` 数据/配置、`4` 策略不满足、`5` 外部证据拿不到、`6` 冲突。
 脚本按退出码分支，不要解析英文文本。

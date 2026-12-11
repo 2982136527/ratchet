@@ -335,6 +335,7 @@ How to verify: ratchet init --github --dry-run
 | `crew.budget_workflow` | 预算 workflow 存在、`RATCHET_REF` 固定、跑 `ledger lint --strict`（或 `--budget --strict`） | 缺失 → 4；未固定/未跑 strict → `warn` |
 | `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`；线上还会回退 `gh auth token`（`RATCHET_NO_KEYRING=1` 关闭） | 缺失 → `warn`（`--offline` 时只看环境变量） |
 | `token.scopes` | `GET /repos/{repo}` 与 `/actions/runs?per_page=1` | 401/网络 → 5；403/404 → `warn`；`--offline` → `skip` |
+| `token.issues` | classic token 的 `X-OAuth-Scopes` 是否含 `repo`/`public_repo`；fine-grained token 无法从响应头证明写权限 | classic 缺 scope → `warn`；fine-grained 未暴露 → `warn`；401/网络 → 5；`--offline` → `skip` |
 | `review.writers` | `GET /repos/{repo}/collaborators?affiliation=all` 里 admin/maintain/push 的人数 | 只有 1 个 → `warn`（`doctor.single_writer`，说明只能 self-signed）；无 token/`--offline` → `skip` |
 | `branch.required_checks` | 当前分支（无规则时回退默认分支）的 rules/protection 是否含 reviewed-head workflow 的 `name:`（默认 `ratchet-reviewed-head`），以及每个 required context 是否真的出现在分支 head 或最近 3 个 PR 的 check-runs/statuses 里 | 缺 reviewed-head → `warn`；required context 从未上报 → **4**；无 token/`--offline`/游离 HEAD → `skip` |
 
@@ -359,6 +360,7 @@ Ratchet doctor · owner/repo · ratchet 0.1.2
   ok    template.reviewed_head   .github/pull_request_template.md · Reviewed-head + Ran / Broke manually / Not tried
   ok    token.present            gh auth token
   ok    token.scopes             repository + actions visible · owner/repo
+  ok    token.issues             issues:write implied by classic token scope
   warn  branch.required_checks   no required status checks on main
         Why it is expensive: ...
         Where to fix: branch protection or a ruleset for main
@@ -866,6 +868,7 @@ docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
 | `--report-dir <path>` | `docs/ticks` | 人读报告目录；机器可读 JSON 固定在 `<ledger>/ticks/<tick_id>.json` |
 | `--max-api-calls <n>` | 配置 `tick.max_api_calls`（默认 500） | 超限 fail closed（exit 4），不静默截断 |
 | `--allow-dirty` | 关 | 允许账本文件已有未提交改动（默认 exit 6） |
+| `--issues` | 关 | 为候选开/关 GitHub issue（需要 `issues:write`；`--dry-run` 不调用 issue API） |
 | `--json` | 关 | 输出 tick 报告 JSON |
 
 `--since` 的语义（给了 `--since` 但该源没有水位线时，`from = since - overlap`）：
@@ -885,7 +888,8 @@ docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
 4. 生成 finding 与 proposal；逐条应用到内存中的账本副本（见 §6.2.1）。
 5. 逐条运行离线 lint；单条失败只跳过该条，全部失败才整体回滚（exit 4）。
 6. 原子写入：分片、`ticks/<id>.json`、`<report-dir>/<id>.md`、`state/watermarks.yaml`、`state/seen-events.jsonl`、`state/audit.jsonl`；`rules.yaml` **不允许变**，写入前比对哈希，变了就 exit 4（`tick.rules_changed`）。
-7. 打印摘要；水位线只在对应源成功后推进；`partial` 时成功源推进、失败源保持。
+7. `--issues`：在账本写入后同步 GitHub issue；按 `<!-- ratchet:candidate:<entry-id> -->` 去重，候选晋升/退役时评论并关闭。缺标签只跳过标签并 warning；缺 token/权限 fail closed（exit 5）。
+8. 打印摘要；水位线只在对应源成功后推进；`partial` 时成功源推进、失败源保持。
 
 ### 6.2.1 候选隔离
 
@@ -966,6 +970,9 @@ Next:
 | 全部候选被跳过，或账本既有错误 | 4 | `tick.lint_failed` |
 | 部分候选被跳过 | 4（文件已写，`summary` 带 `warnings`，`data.warnings[]` 点名） | 触发跳过的那条 lint 错误码，如 `shard.over_budget` |
 | 认证/网络/限流 | 5 | `tick.api_error` |
+| `--issues` 缺 token | 5 | `tick.issues_token_missing` |
+| `--issues` token 含非法字符 | 5 | `tick.issues_token_invalid` |
+| `--issues` token 被拒/无 issues:write/issue API 网络失败 | 5 | `tick.issues_auth` / `tick.issues_forbidden` / `tick.issues_network` / `tick.issues_api` |
 
 `tick.source_failed` 的人类消息必须列出失败源、已推进源、未推进源，并给补跑命令：
 
@@ -980,7 +987,9 @@ How to verify: ratchet tick run --source issues --dry-run --json
 
 ### 6.6 JSON
 
-`--json` 输出完整的 tick 报告（与 `ticks/<id>.json` 相同），外加 `data.paths`：
+`--json` 输出完整的 tick 报告（与 `ticks/<id>.json` 相同），外加 `data.paths`；带 `--issues` 时还有
+`data.issues`（`status`、`created`、`closed`、`skipped_labels`、`warnings`、每条 created/closed entry 的 issue 编号）和
+`data.issue_error`。
 
 ```json
 {

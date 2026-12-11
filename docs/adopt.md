@@ -11,7 +11,7 @@
   `ci` push run on the default branch.
 - `docs/ledger/` holds candidate lessons with evidence and a hard budget; `ratchet ledger lint`
   makes an over-budget ledger a red check, not a warning.
-- `ratchet tick run` reviews merged work by watermark, writes candidates, and never promotes them.
+- `ratchet tick run` reviews merged work by watermark, writes candidates, and never promotes them. With `--issues`, each candidate gets a GitHub issue that closes when the candidate is promoted or retired.
 - `ratchet doctor` tells you, in one screen, which of the above is wired and which is still missing.
 
 **Prerequisites**
@@ -20,8 +20,9 @@
 - Admin permission if you want to make the new checks required. The workflows still run without it.
 - [Bun](https://bun.sh) ≥ 1.4 locally and in CI.
 - A token that can read Actions, checks, issues, and pull requests (`GH_TOKEN`,
-  `GITHUB_TOKEN`, or `RATCHET_GITHUB_TOKEN`). Every command falls back to `gh auth token`, so a
-  logged-in `gh` is enough locally; in CI set `RATCHET_NO_KEYRING=1` and pass the token explicitly.
+  `GITHUB_TOKEN`, or `RATCHET_GITHUB_TOKEN`). `--issues` additionally needs `issues: write`.
+  Every command falls back to `gh auth token`, so a logged-in `gh` is enough locally; in CI set
+  `RATCHET_NO_KEYRING=1` and pass the token explicitly.
 
 If you want to see the finished state before touching your own repository, read
 [`2982136527/ratchet-example`](https://github.com/2982136527/ratchet-example): it has the ledger,
@@ -98,7 +99,7 @@ skeleton if they do not exist yet.
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`, `workflow_dispatch` | Verifies the exact SHA, then creates the tag (dispatch) or deletes a bad tag (human push). |
 | `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`, `pull_request_review`, `issue_comment` | `approval` requires an APPROVED review from a different account whose review body or PR comment names the current head; `self-signed` accepts the PR body signature and prints a warning; `agent-pair` requires the head plus a `Reviewed-by` thread code different from the author, and warns it is not a second person. All three require the negative-space sections. |
-| `.github/workflows/ratchet-tick.yml` | `schedule`, `workflow_dispatch` | Runs `ratchet tick run` on a clock. Report-only until you add a bot token. |
+| `.github/workflows/ratchet-tick.yml` | `schedule`, `workflow_dispatch` | Runs `ratchet tick run --issues` on a clock when a bot token is configured; report-only otherwise. |
 | `.github/pull_request_template.md` | — | The `Reviewed-head:` slot and the `Ran` / `Broke manually` / `Not tried` sections. |
 | `ratchet.yaml` | — | Repository, default branch, `review.mode`, ledger budget, tick windows. |
 | `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |
@@ -204,6 +205,7 @@ Ratchet doctor · you/repo · ratchet 0.4.0
   ok    template.reviewed_head   .github/pull_request_template.md · Reviewed-head + Ran / Broke manually / Not tried
   ok    token.present            gh auth token
   ok    token.scopes             repository + actions visible · you/repo
+  ok    token.issues             issues:write implied by classic token scope
   warn  branch.required_checks   no required status checks on main
         Why it is expensive: Without required checks 1 non-green PR can still merge; the gate only refuses at tag time, after the work is already on main.
         Where to fix: branch protection or a ruleset for main
@@ -225,6 +227,7 @@ Ratchet doctor · you/repo · ratchet 0.4.0
 | `template.reviewed_head` | Does the PR template have the `Reviewed-head` slot and the three negative-space sections? |
 | `token.present` | Is a token visible to this shell? (warning, not an error: local diagnosis works offline) |
 | `token.scopes` | Can the token read the repository and its Actions runs? |
+| `token.issues` | Can the token create candidate issues? Classic token scope headers are checked; fine-grained tokens cannot be proven without a write, so doctor warns if scopes are not exposed. |
 | `review.writers` | How many collaborators have write access? 1 means approval mode cannot prove a second human reviewer; use `self-signed`, or explicitly choose `agent-pair` for a second thread (not a second person). |
 | `branch.required_checks` | Does the current branch — or the default branch it inherits from — require the reviewed-head workflow's check? (Its `name:`, `ratchet-reviewed-head` unless you renamed it.) |
 
@@ -338,7 +341,7 @@ complete: ...
 **A dry run writes nothing.** When the output looks sane, run it for real and commit the result:
 
 ```bash
-ratchet tick run --since 2026-11-20T00:00:00Z
+ratchet tick run --since 2026-11-20T00:00:00Z --issues
 git add docs/ledger docs/ticks
 git commit -m "chore: record the first Ratchet tick"
 git switch -c chore/first-tick && git push -u origin chore/first-tick
@@ -370,8 +373,8 @@ ratchet tick run --since 2026-11-10T00:00:00Z
 
 `ratchet-tick.yml` already has a daily cron (`17 3 * * *`). By default it is **report-only**: it
 prints the tick JSON and uploads an artifact. To let it open a candidate PR, add a repository secret
-named `RATCHET_BOT_TOKEN` with a fine-grained PAT that has `contents: write` and
-`pull-requests: write`.
+named `RATCHET_BOT_TOKEN` with a fine-grained PAT that has `contents: write`,
+`pull-requests: write`, and `issues: write`. The scheduled `--issues` step also needs `issues: read`.
 
 Why a separate token: a PR created with the built-in `GITHUB_TOKEN` does not trigger further
 workflows, so the required checks never run on the tick's PR. A PAT (or a GitHub App) fixes that.
@@ -509,11 +512,14 @@ current state. Bump the pin in its own PR.
 - **`GitHub Actions is not permitted to create or approve pull requests`.** The built-in
   `GITHUB_TOKEN` cannot open the tick PR unless the repository allows it. Either enable
   **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve
-  pull requests**, or add a `RATCHET_BOT_TOKEN` secret (fine-grained PAT with `contents: write` and
-  `pull-requests: write`). With neither, `ratchet-tick` commits the products to
+  pull requests**, or add a `RATCHET_BOT_TOKEN` secret (fine-grained PAT with `contents: write`,
+  `pull-requests: write`, and `issues: write`). With neither, `ratchet-tick` commits the products to
   `ratchet/tick-<date>`, uploads the report, then exits with a `::warning::` that names the setting —
   the raw failure is `GraphQL: GitHub Actions is not permitted to create or approve pull requests`.
 - **Tick PRs created with `GITHUB_TOKEN` do not trigger CI.** Add `RATCHET_BOT_TOKEN` for write mode.
+- **`--issues` fails closed without `issues: write`.** A fine-grained `RATCHET_BOT_TOKEN` must grant
+  `issues: read` and `issues: write`; a classic token needs `repo`/`public_repo`. Missing labels are
+  only a warning; a missing token exits 5 before the ledger is written, and a rejected write exits 5 after the candidate is written (rerun with `--issues` to backfill).
 - **No npm package.** Use the release binary or build from source, and keep the full SHA pin.
 
 ## This repository is not a stock adopter
@@ -551,7 +557,7 @@ Every other repository, `ratchet-example` included, should treat all three as re
 | `[ratchet:tick.dirty_ledger]` exit 6 | The ledger has uncommitted changes | Commit them, or pass `--allow-dirty` for a deliberate rerun. |
 | `tick.window_too_wide` exit 4 | The window plus the per-source overlap is more than 30 days | Split the backfill into windows of 20 days or less. Do not raise `max_window_days`. |
 | Tick finds 0 right after merging | The events are inside the per-source lag window | Wait 5–15 minutes and rerun; the watermark makes this safe. |
-| The tick PR has no CI | It was created with `GITHUB_TOKEN` | Add `RATCHET_BOT_TOKEN` (fine-grained PAT) and rerun the tick. |
+| The tick PR has no CI | It was created with `GITHUB_TOKEN` | Add `RATCHET_BOT_TOKEN` (fine-grained PAT with contents, pull requests, and issues write) and rerun the tick. |
 
 Exit codes are the contract: `0` OK, `2` usage, `3` data/config, `4` policy not met, `5` external
 evidence unavailable, `6` conflict. Scripts should branch on the code, not on the English text.

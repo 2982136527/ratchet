@@ -31,7 +31,7 @@ interface Check {
 }
 
 type ApiResult =
-  | { kind: "response"; status: number; body: unknown }
+  | { kind: "response"; status: number; headers: Record<string, string>; body: unknown }
   | { kind: "network"; message: string };
 
 const REQUIRED_CHECK = "ratchet-reviewed-head";
@@ -120,6 +120,7 @@ export async function runDoctor(
 
   const usableToken = token.kind === "found" ? token.token : null;
   checks.push(await checkTokenScopes(command, usableToken, repo));
+  checks.push(await checkIssueScopes(command, usableToken, repo));
   checks.push(await checkReviewWriters(command, usableToken, repo, config));
   checks.push(await checkRequiredChecks(command, usableToken, repo, root, gitAvailable, defaultBranch, requiredCheckName(root)));
 
@@ -578,6 +579,101 @@ function resolveDoctorToken(command: DoctorCommand): TokenLookup {
   return { kind: "missing" };
 }
 
+async function checkIssueScopes(
+  command: DoctorCommand,
+  token: string | null,
+  repo: string | null,
+): Promise<Check> {
+  if (command.offline) return skip("token.issues", "skipped: --offline");
+  if (token === null) return skip("token.issues", "skipped: no token");
+  if (repo === null) return skip("token.issues", "skipped: no repository in ratchet.yaml");
+
+  const result = await apiGet(token, `/repos/${repo}`);
+  if (result.kind === "network") {
+    return {
+      id: "token.issues",
+      status: "error",
+      detail: "cannot reach api.github.com",
+      issue: error(
+        "doctor.network",
+        "cannot reach api.github.com while checking issues:write",
+        "tick --issues needs the issues API; a network failure must not be read as permission.",
+        "network access to api.github.com",
+        "Check connectivity or run `ratchet doctor --offline`.",
+        "gh api repos/" + repo,
+      ),
+      exitHint: 5,
+    };
+  }
+  if (result.status === 401) {
+    return {
+      id: "token.issues",
+      status: "error",
+      detail: "GitHub rejected the token (HTTP 401)",
+      issue: error(
+        "doctor.token_rejected",
+        "GitHub rejected the token while checking issues:write (HTTP 401)",
+        "tick --issues cannot create or close candidate issues without a valid token.",
+        "RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+        "Re-authenticate or issue a token with issues:write.",
+        "gh auth status",
+      ),
+      exitHint: 5,
+    };
+  }
+  if (result.status !== 200) {
+    return {
+      id: "token.issues",
+      status: "warn",
+      detail: `repository API returned HTTP ${result.status}`,
+      issue: error(
+        "doctor.issues_scope_unknown",
+        `GET /repos/${repo} returned HTTP ${result.status} while checking issues:write`,
+        "An unreadable repository response cannot prove issues:write; tick --issues will fail closed on a write.",
+        "the token's repository and issues access",
+        "Use a token that can read this repository, then grant issues:write.",
+        "ratchet doctor",
+      ),
+      exitHint: null,
+    };
+  }
+
+  const scopes = result.headers["x-oauth-scopes"];
+  if (scopes !== undefined) {
+    const names = scopes.split(",").map((item) => item.trim()).filter((item) => item.length > 0);
+    if (names.includes("repo") || names.includes("public_repo")) return ok("token.issues", "issues:write implied by classic token scope");
+    return {
+      id: "token.issues",
+      status: "warn",
+      detail: "classic token scopes do not include repo/public_repo",
+      issue: error(
+        "doctor.issues_scope",
+        "the token scopes do not show issues:write",
+        "tick --issues will fail closed when GitHub refuses the first issue write; the scan itself can still run.",
+        "the token's scopes",
+        "Add the repo scope (classic) or issues:write (fine-grained), then rerun `ratchet doctor`.",
+        "gh auth status",
+      ),
+      exitHint: null,
+    };
+  }
+
+  return {
+    id: "token.issues",
+    status: "warn",
+    detail: "fine-grained token: issues:write cannot be proven from headers",
+    issue: error(
+      "doctor.issues_scope_unknown",
+      "fine-grained tokens do not expose issued scopes in response headers",
+      "tick --issues needs a real write; a wrong scope is only discovered when GitHub refuses it, so doctor cannot prove it without a write probe.",
+      "the token's repository permissions",
+      "Grant issues:write to this fine-grained token (and issues:read), then verify with `ratchet tick run --issues --dry-run` and one real run.",
+      "gh api repos/" + repo + "/issues?per_page=1",
+    ),
+    exitHint: null,
+  };
+}
+
 async function checkReviewWriters(
   command: DoctorCommand,
   token: string | null,
@@ -1012,7 +1108,7 @@ async function apiGet(token: string, path: string): Promise<ApiResult> {
     } catch {
       body = null;
     }
-    return { kind: "response", status: response.status, body };
+    return { kind: "response", status: response.status, headers: Object.fromEntries(response.headers.entries()), body };
   } catch (caught) {
     return { kind: "network", message: caught instanceof Error ? caught.message : String(caught) };
   }
