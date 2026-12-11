@@ -176,7 +176,7 @@ exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt
 | --- | --- |
 | `docs/ledger/agents.yaml` | 自动化身份登记；条目的 `author_agent` 必须在这里 |
 | `.github/CODEOWNERS` | 每个分片一行 `docs/ledger/shards/<name>.yaml @<owner>`；已有其他规则保留 |
-| `.github/workflows/ratchet-budget.yml` | push 到默认分支时跑 `ratchet ledger lint --budget --strict`，`RATCHET_REF` 固定为 40 位 SHA |
+| `.github/workflows/ratchet-budget.yml` | push 到默认分支时跑 `ratchet ledger lint --strict`（v0.1.5 pin 没有 `--budget`，全量 lint 仍检查预算），`RATCHET_REF` 与 adopt 模板同一个 40 位 SHA |
 
 详见 [crew-mode.md](crew-mode.md)。
 
@@ -329,7 +329,7 @@ How to verify: ratchet init --github --dry-run
 | `template.reviewed_head` | PR 模板含 `Reviewed-head:` 与负空间三段 | 缺失 → 4 |
 | `crew.agents` | `agents.yaml` 存在且可解析 | 存在即 ok；schema 由 `ledger.lint` 判 |
 | `crew.codeowners` | CODEOWNERS 的每个分片行与 `index.yaml` owner 一致 | 缺失/不一致 → 4 |
-| `crew.budget_workflow` | 预算 workflow 存在、`RATCHET_REF` 固定、跑 `--budget --strict` | 缺失 → 4；未固定/未跑 strict → `warn` |
+| `crew.budget_workflow` | 预算 workflow 存在、`RATCHET_REF` 固定、跑 `ledger lint --strict`（或 `--budget --strict`） | 缺失 → 4；未固定/未跑 strict → `warn` |
 | `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`；线上还会回退 `gh auth token`（`RATCHET_NO_KEYRING=1` 关闭） | 缺失 → `warn`（`--offline` 时只看环境变量） |
 | `token.scopes` | `GET /repos/{repo}` 与 `/actions/runs?per_page=1` | 401/网络 → 5；403/404 → `warn`；`--offline` → `skip` |
 | `review.writers` | `GET /repos/{repo}/collaborators?affiliation=all` 里 admin/maintain/push 的人数 | 只有 1 个 → `warn`（`doctor.single_writer`，说明只能 self-signed）；无 token/`--offline` → `skip` |

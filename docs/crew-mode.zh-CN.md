@@ -19,7 +19,7 @@ ratchet init --crew --repo owner/name --owner-handle <github-login>
 | --- | --- |
 | `docs/ledger/agents.yaml` | 允许写账本的自动化身份登记表。 |
 | `.github/CODEOWNERS` | 每个分片一行：`docs/ledger/shards/<name>.yaml @<分片 owner>`。已有规则保留，只追加缺少的分片行。 |
-| `.github/workflows/ratchet-budget.yml` | 合并后的预算 job：push 到默认分支时，用固定的 `RATCHET_REF` 跑 `ratchet ledger lint --budget --strict`。 |
+| `.github/workflows/ratchet-budget.yml` | 合并后的预算 job：push 到默认分支时，用与其他 adopt workflow 同一个 `RATCHET_REF` 跑 `ratchet ledger lint --strict`。 |
 
 第二次 `init --crew` 幂等：登记表与 workflow 内容相同就跳过，CODEOWNERS 只追加缺少的行。
 `doctor` 会检查这三个文件与 `index.yaml` 是否仍然一致。
@@ -126,10 +126,11 @@ jobs:
   ratchet-budget:
     if: github.ref_name == github.event.repository.default_branch
     steps:
-      - run: ratchet ledger lint --budget --strict
+      - run: ratchet ledger lint --strict
 ```
 
-分片超预算会让默认分支变红，消息点名分片、超出量，以及拆到 `shards/<name>-2.yaml` 的做法。
+模板 pin 的是共享的 v0.1.5 ref，还没有 `--budget`；全量 strict lint 仍会在分片超预算时失败。
+等共享 ref 带上该 flag 后，在 pin-bump PR 里把命令改成 `--budget --strict`。分片超预算会让默认分支变红，消息点名分片、超出量，以及拆到 `shards/<name>-2.yaml` 的做法。
 job 由 `RATCHET_REF` 固定；workflow 漂移时 `doctor` 报 `doctor.crew_budget_missing` 或
 `doctor.crew_budget_unpinned`。
 

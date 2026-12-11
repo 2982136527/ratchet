@@ -390,17 +390,17 @@ function checkCrew(root: string, config: RatchetConfig | null): Check[] {
   } else {
     const text = readFileSync(budget, "utf8");
     const pinned = /^\s*RATCHET_REF:\s*[0-9a-f]{40}\s*$/m.test(text);
-    const enforces = /ledger lint --budget --strict/.test(text);
+    const enforces = /ledger lint(?: --budget)? --strict/.test(text);
     checks.push(
       pinned && enforces
-        ? ok("crew.budget_workflow", `${CREW_BUDGET_WORKFLOW} · pinned · budget --strict`)
+        ? ok("crew.budget_workflow", `${CREW_BUDGET_WORKFLOW} · pinned · strict lint`)
         : {
             id: "crew.budget_workflow",
             status: "warn" as Status,
-            detail: `${CREW_BUDGET_WORKFLOW} ${pinned ? "is unpinned" : "does not run ledger lint --budget --strict"}`.slice(0, 110),
+            detail: `${CREW_BUDGET_WORKFLOW} ${pinned ? "is unpinned" : "does not run ledger lint --strict"}`.slice(0, 110),
             issue: error(
               "doctor.crew_budget_unpinned",
-              `${CREW_BUDGET_WORKFLOW} does not pin RATCHET_REF and enforce --budget --strict`,
+              `${CREW_BUDGET_WORKFLOW} does not pin RATCHET_REF and enforce a strict budget lint`,
               "A floating ref or a missing strict flag lets the budget verdict change without a commit, which is the drift crew mode exists to stop.",
               CREW_BUDGET_WORKFLOW,
               "Restore the template from docs/adopt/workflows/ratchet-budget.yml or rerun `ratchet init --crew --force`.",

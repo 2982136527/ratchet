@@ -68,7 +68,11 @@ test("init --crew writes the registry, CODEOWNERS, and the post-merge budget wor
 
   const budget = readFileSync(join(repo, ".github/workflows/ratchet-budget.yml"), "utf8");
   expect(budget).toMatch(/RATCHET_REF: [0-9a-f]{40}/);
-  expect(budget).toContain("ledger lint --budget --strict");
+  expect(budget).toContain("ledger lint --strict");
+  const adopt = readFileSync(join(import.meta.dir, "..", "docs/adopt/workflows/ratchet-gate.yml"), "utf8");
+  const adoptPin = /RATCHET_REF: ([0-9a-f]{40})/.exec(adopt)?.[1];
+  expect(adoptPin).toBeDefined();
+  expect(budget).toContain(`RATCHET_REF: ${adoptPin}`);
   expect(budget).toContain("github.event.repository.default_branch");
 });
 

@@ -104,8 +104,8 @@ skeleton if they do not exist yet.
 | `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |
 
 Adding `--crew` implies `--github` and also writes `docs/ledger/agents.yaml`,
-`.github/CODEOWNERS`, and `.github/workflows/ratchet-budget.yml` (post-merge `ledger lint --budget
---strict`). See [crew-mode.md](crew-mode.md) for the registry format and the extra `doctor` checks.
+`.github/CODEOWNERS`, and `.github/workflows/ratchet-budget.yml` (post-merge `ledger lint --strict`;
+the shared v0.1.5 pin predates `--budget`, but full lint still fails on an over-budget shard). See [crew-mode.md](crew-mode.md) for the registry format and the extra `doctor` checks.
 
 Expected output (the file list is stable in v0.1.5):
 

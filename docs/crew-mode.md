@@ -22,7 +22,7 @@ ratchet init --crew --repo owner/name --owner-handle <github-login>
 | --- | --- |
 | `docs/ledger/agents.yaml` | Registry of automation identities allowed to write the ledger. |
 | `.github/CODEOWNERS` | One line per shard: `docs/ledger/shards/<name>.yaml @<shard-owner>`. Existing rules are preserved; only missing shard lines are appended. |
-| `.github/workflows/ratchet-budget.yml` | Post-merge budget job: on a push to the default branch it runs `ratchet ledger lint --budget --strict` with a pinned `RATCHET_REF`. |
+| `.github/workflows/ratchet-budget.yml` | Post-merge budget job: on a push to the default branch it runs `ratchet ledger lint --strict` with a `RATCHET_REF` shared with the other adopt workflows. |
 
 A second `init --crew` is idempotent: the registry and workflow are skipped when identical, and
 CODEOWNERS is only appended when a shard line is missing. `doctor` checks that the three files still
@@ -135,10 +135,12 @@ jobs:
   ratchet-budget:
     if: github.ref_name == github.event.repository.default_branch
     steps:
-      - run: ratchet ledger lint --budget --strict
+      - run: ratchet ledger lint --strict
 ```
 
-An over-budget shard is red on the default branch, with the shard, the overflow, and the split that
+The template pins the shared v0.1.5 ref, which predates `--budget`; full strict lint still fails on an
+over-budget shard. Switch the step to `--budget --strict` in the pin-bump PR once the shared ref has
+that flag. An over-budget shard is red on the default branch, with the shard, the overflow, and the split that
 fixes it. The job is pinned by `RATCHET_REF`; `doctor` reports `doctor.crew_budget_missing` or
 `doctor.crew_budget_unpinned` when the workflow drifts.
 

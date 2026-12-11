@@ -17,7 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the authoritative check after a merge (ADR-0005 D2).
 - `ratchet init --crew`: writes `docs/ledger/agents.yaml`, appends shard owner lines to
   `.github/CODEOWNERS`, and adds `.github/workflows/ratchet-budget.yml`, the post-merge budget job
-  (ADR-0005 D3/D4).
+  running `ledger lint --strict` on the same pin as the other adopt workflows (ADR-0005 D3/D4).
 - `ledger add --author-agent <key>` records the automation identity next to `created_by`. Lint rejects
   an unregistered `author_agent` (`agent.unregistered`), an agent that signed its own `verified_by`
   (`agent.self_review`), and an agent used as both author and reviewer (`agent.dual_role`).
