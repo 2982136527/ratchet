@@ -103,6 +103,10 @@ skeleton if they do not exist yet.
 | `ratchet.yaml` | — | Repository, default branch, `review.mode`, ledger budget, tick windows. |
 | `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |
 
+Adding `--crew` implies `--github` and also writes `docs/ledger/agents.yaml`,
+`.github/CODEOWNERS`, and `.github/workflows/ratchet-budget.yml` (post-merge `ledger lint --budget
+--strict`). See [crew-mode.md](crew-mode.md) for the registry format and the extra `doctor` checks.
+
 Expected output (the file list is stable in v0.1.5):
 
 ```text
@@ -148,7 +152,7 @@ How the generator behaves:
   `docs/adopt/` and rerun with `--force`; the output lists every overwritten file.
 - **An existing PR template is appended to, not replaced.** Only the missing `Reviewed-head` and
   negative-space sections are added below a `ratchet:begin` marker; the rest of your template stays.
-- **`--force`** rewrites the three workflows. The PR template is never replaced: init only appends
+- **`--force`** rewrites the generated workflows. The PR template is never replaced: init only appends
   missing sections. Neither flag ever rewrites `ratchet.yaml`, the index, or ledger data.
 
 Review the diff before you push. Four things are worth a look:

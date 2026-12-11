@@ -99,6 +99,10 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 | `ratchet.yaml` | — | 仓库、默认分支、`review.mode`、账本预算、tick 窗口。 |
 | `docs/ledger/` | — | 三个分片（`release`、`verification`、`process`）、index、rules、guards、水位线。 |
 
+加 `--crew` 隐含 `--github`，并额外写 `docs/ledger/agents.yaml`、`.github/CODEOWNERS` 和
+`.github/workflows/ratchet-budget.yml`（合并后跑 `ledger lint --budget --strict`）。登记表格式与
+额外的 `doctor` 检查见 [crew-mode.zh-CN.md](crew-mode.zh-CN.md)。
+
 预期输出（0.1.5 的文件清单是稳定的）：
 
 ```text

@@ -54,6 +54,16 @@ ratchet ledger retire L-release-0001 --reason sunset --by alice
 ratchet ledger list --shard release --json
 ```
 
+### Crew — several writers, one ledger
+
+`init --crew` registers automation identities in `docs/ledger/agents.yaml`, maps each shard to its
+owner in `.github/CODEOWNERS`, and adds a post-merge budget workflow. Every agent-written entry
+records `author_agent`, and the linter rejects an unregistered key, an agent that signed off on its
+own entry, and an agent named as both author and independent reviewer. Entries can pin
+`attested_at_commit`; `ratchet ledger verify` re-reads GitHub to check that the evidence still
+exists, the commit is an ancestor of the default branch, and its author matches the entry. The
+registry format and failure codes are in [docs/crew-mode.md](docs/crew-mode.md).
+
 ### Tick — review the merged work on a clock
 
 A scheduled review that reads everything merged since a watermark and writes candidate lessons plus
@@ -85,9 +95,9 @@ ratchet audit --period 2026-Q4 --json
 Ratchet is an execution and verification plane, not an orchestrator. It owns exact-SHA gates, a
 git-backed ledger, and the periodic tick that reviews merged work; any orchestrator — a human review
 queue, CI, or a captain/crew-style agent team — sits above it and calls those operations, and Ratchet
-itself does not schedule agents, assign work, or decide who reviews what. v0.1 is a CLI plus CI,
-captain/crew topologies are not supported, and a desktop client is not here until v0.3. v0.2 is where
-shared-ledger semantics for multiple writers get designed (see Roadmap).
+itself does not schedule agents, assign work, or decide who reviews what. v0.1 is a CLI plus CI;
+v0.2 adds crew-mode ledger semantics for several writers, but still no scheduler. A desktop client is
+not here until v0.3.
 
 ## 30-second quickstart
 
@@ -323,9 +333,10 @@ argued with at release time.
   workflows and presets come next.
 - **v0.2 — hardening.** Guard tests with red proofs, ledger query commands, merge-queue integration,
   and the first quarterly audit.
-  - **Crew mode (not released).** Several agents sharing one ledger and one gate set: actor
-    attribution on every entry, claim/lease with timeout release, independent audit (no self-review),
-    and the "issues are not state machines" lesson.
+  - **Crew mode (v0.2, not released).** Several agents sharing one ledger and one gate set:
+    content-addressed entry ids, post-merge budget enforcement, a registry of automation identities,
+    `author_agent` on every agent-written entry, and `ledger verify` for evidence and attestation.
+    There is no claim/lease and no scheduler; git stays the coordination primitive.
 - **v0.3 — Studio (not released).** A desktop client for people who do not write CI: open a
   repository, run the gate, read the ledger, and run a tick. The form follows OpenCode/Capy-style
   clients, but the job is a closed-loop workbench, not another chat window.

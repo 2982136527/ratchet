@@ -1,0 +1,45 @@
+name: ratchet-budget
+
+# Post-merge budget enforcement for crew repositories. A PR-local check cannot
+# see a sibling PR, so the authoritative verdict runs on the default branch
+# after merge. Over budget is red here, not a warning.
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ratchet-budget-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pin the budget implementation. Bump this deliberately, in its own PR.
+  RATCHET_REF: aeb1c7644874a6d1992eb025de8efa72d5d7dd54
+
+jobs:
+  ratchet-budget:
+    name: budget
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Build Ratchet
+        run: |
+          git clone --quiet https://github.com/2982136527/ratchet.git "$RUNNER_TEMP/ratchet-src"
+          cd "$RUNNER_TEMP/ratchet-src"
+          git checkout --quiet "$RATCHET_REF"
+          bun install --frozen-lockfile
+          bun run build
+          echo "$RUNNER_TEMP/ratchet-src/dist" >> "$GITHUB_PATH"
+
+      - name: Authoritative ledger budget
+        run: ratchet ledger lint --budget --strict

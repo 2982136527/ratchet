@@ -8,7 +8,7 @@ const USAGE = `USAGE
   ratchet [global options] <command> [options]`;
 
 const COMMANDS = `COMMANDS
-  init                 Create ratchet.yaml and the ledger skeleton (--github adds CI)
+  init                 Create ratchet.yaml and the ledger skeleton (--github adds CI; --crew adds crew files)
   doctor               Diagnose git, token, workflows, template, ledger, required checks
   gate verify          Check whether an exact SHA is release-green
   ledger lint          Validate schema, evidence, and the 24KB budget (exit 4 on failure)
@@ -36,6 +36,7 @@ const INIT_OPTIONS = `INIT OPTIONS
   --shards <a,b,c>     Initial shard names (default: core; --github: release,verification,process)
   --owner-handle <h>   Human GitHub handle for index.yaml (default: gh api user)
   --github             Also write the gate/reviewed-head/tick workflows and the PR template
+  --crew               --github plus agents.yaml, CODEOWNERS, and the post-merge budget workflow
   --force              Overwrite generated workflows or the PR template when they differ
   --preset minimal|standard  Accepted for compatibility; only --github generates workflows
   --dry-run            Print the plan without writing`;
@@ -61,12 +62,14 @@ const LEDGER_OPTIONS = `LEDGER OPTIONS
   add:     --from <file|-> | --statement --why --kind seen|open_since --class-key
            --evidence <spec> --observed-at <ISO8601>  --severity S1|S2|S3
            --shard <name> --owner role:<name> --id L-... --by <handle>
+           --author-agent <key>  (must be registered in agents.yaml)
            --dry-run --allow-dirty
   promote: <entry-id> --pr <owner/repo#n> [--reviewed-by <handle>] --scope <glob>
            --mechanizable true|false
            [--waiver-days 1..90 --waiver-reason <text>]
            [--reason-code <code> --manual-question <text> --manual-where <path>]
            [--online]  (GitHub-verify the PR author/reviewer; needs RATCHET_GITHUB_TOKEN)
+  verify:  --path <dir>  --strict  (re-check promoted evidence and attestation on GitHub)
   retire:  <entry-id|rule-id> --reason sunset|merged|superseded|rejected|duplicate
            [--replaced-by R-...] [--reviewed-by <backup-handle>] [--note <text>]
            [--date YYYY-MM-DD] --by <handle>
@@ -128,7 +131,7 @@ interface TopicHelp {
 
 const TOPICS: Record<HelpTopic, TopicHelp> = {
   init: {
-    summary: "Create ratchet.yaml and the ledger skeleton (--github adds CI)",
+    summary: "Create ratchet.yaml and the ledger skeleton (--github adds CI; --crew adds crew files)",
     usage: "ratchet init [options]",
     options: INIT_OPTIONS,
   },
@@ -143,8 +146,8 @@ const TOPICS: Record<HelpTopic, TopicHelp> = {
     options: GATE_OPTIONS,
   },
   ledger: {
-    summary: "Validate, add, promote, retire, or list ledger entries",
-    usage: "ratchet ledger <lint|add|promote|retire|list> [options]",
+    summary: "Validate, add, promote, retire, verify, or list ledger entries",
+    usage: "ratchet ledger <lint|add|promote|retire|verify|list> [options]",
     options: LEDGER_OPTIONS,
   },
   "tick run": {

@@ -81,6 +81,7 @@ function loadSnapshot(root: string, config: RatchetConfig, now: Date): { snapsho
     breakGlassText: readNullable(join(ledgerAbsolute, "state/break-glass.yaml")),
     auditText: readNullable(join(ledgerAbsolute, "state/audit.jsonl")) ?? "",
     agentsText: readNullable(join(root, "AGENTS.md")),
+    agentRegistryText: readNullable(join(ledgerAbsolute, "agents.yaml")),
   };
   const settings: LedgerSettings = {
     repo: config.repo,

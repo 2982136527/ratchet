@@ -5,7 +5,15 @@ import { currentBranch, locateGitRoot, runGit } from "../../config/git";
 import { GITHUB_API_BASE, GITHUB_API_VERSION, resolveGitHubToken } from "../../gate/github";
 import { VERSION } from "../../version";
 import { loadContext } from "./ledger";
-import { MANAGED_FILES, NEGATIVE_SPACE_SECTIONS, PR_TEMPLATE_PATH, missingTemplateParts } from "../templates";
+import { parseYaml } from "../../config/yaml";
+import {
+  CODEOWNERS_PATH,
+  CREW_BUDGET_WORKFLOW,
+  MANAGED_FILES,
+  NEGATIVE_SPACE_SECTIONS,
+  PR_TEMPLATE_PATH,
+  missingTemplateParts,
+} from "../templates";
 import type { CliError, CommandResult, ExitCode, GlobalOptions } from "../types";
 import { error, result } from "../output";
 import type { Command } from "../args";
@@ -67,6 +75,7 @@ export async function runDoctor(
   const defaultBranch = config?.default_branch ?? "main";
 
   checks.push(checkLedger(global, config, gitAvailable, cwd));
+  checks.push(...checkCrew(root, config));
   checks.push(...checkWorkflows(root));
   checks.push(checkTemplate(root));
 
@@ -252,6 +261,156 @@ function checkLedger(
     "ledger.lint",
     `${analysis.counts.entries} entries · ${analysis.counts.shards} shards · 0 errors`,
   );
+}
+
+interface CrewIndex {
+  shards: Array<{ name: string; path: string; owner: string | null }>;
+  owners: Map<string, string>;
+}
+
+function readCrewIndex(root: string, ledger: string): CrewIndex | null {
+  const absolute = join(root, ledger, "index.yaml");
+  if (!existsSync(absolute)) return null;
+  try {
+    const document = parseYaml(readFileSync(absolute, "utf8")) as {
+      shards?: Array<{ name?: unknown; path?: unknown; owner?: unknown }>;
+      owners?: Array<{ role?: unknown; handle?: unknown }>;
+    };
+    const owners = new Map<string, string>();
+    for (const owner of document.owners ?? []) {
+      if (typeof owner.role === "string" && typeof owner.handle === "string") owners.set(owner.role, owner.handle);
+    }
+    const shards = (document.shards ?? [])
+      .filter((shard) => typeof shard.name === "string")
+      .map((shard) => {
+        const name = shard.name as string;
+        return {
+          name,
+          path: typeof shard.path === "string" ? shard.path : `shards/${name}.yaml`,
+          owner: typeof shard.owner === "string" ? shard.owner : `role:${name}-owner`,
+        };
+      });
+    return { shards, owners };
+  } catch {
+    return null;
+  }
+}
+
+function codeownersRules(text: string): Map<string, string[]> {
+  const rules = new Map<string, string[]>();
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (line.length === 0 || line.startsWith("#")) continue;
+    const [path, ...owners] = line.split(/\s+/);
+    if (path === undefined) continue;
+    rules.set(path, owners);
+  }
+  return rules;
+}
+
+function checkCrew(root: string, config: RatchetConfig | null): Check[] {
+  if (config === null) return [];
+  const ledger = config.ledger.dir;
+  if (!existsSync(join(root, ledger, "agents.yaml"))) return [];
+  const checks: Check[] = [];
+  let registered = 0;
+  try {
+    const document = parseYaml(readFileSync(join(root, ledger, "agents.yaml"), "utf8")) as { agents?: unknown[] };
+    registered = Array.isArray(document.agents) ? document.agents.length : 0;
+  } catch {
+    registered = 0;
+  }
+  checks.push(ok("crew.agents", `${ledger}/agents.yaml · ${plural(registered, "agent")}`));
+
+  const index = readCrewIndex(root, ledger);
+  if (index === null) {
+    checks.push(skip("crew.codeowners", "index.yaml is unreadable; ledger.lint reports it"));
+  } else if (!existsSync(join(root, CODEOWNERS_PATH))) {
+    checks.push({
+      id: "crew.codeowners",
+      status: "error",
+      detail: `${CODEOWNERS_PATH} is missing`.slice(0, 110),
+      issue: error(
+        "doctor.crew_codeowners_missing",
+        `${CODEOWNERS_PATH} is missing while ${ledger}/agents.yaml exists`,
+        "Without shard owner lines, GitHub does not require the shard owner's review; two agents can rewrite the same shard without a human seeing it.",
+        CODEOWNERS_PATH,
+        "Run `ratchet init --crew`; it creates the file or appends only the missing shard lines.",
+        "ratchet init --crew --dry-run",
+      ),
+      exitHint: 4,
+    });
+  } else {
+    const rules = codeownersRules(readFileSync(join(root, CODEOWNERS_PATH), "utf8"));
+    const missing: string[] = [];
+    for (const shard of index.shards) {
+      const handle = shard.owner === null ? null : index.owners.get(shard.owner) ?? null;
+      const path = `${ledger}/${shard.path}`;
+      const owners = rules.get(path) ?? [];
+      if (handle === null || !owners.some((owner) => owner === `@${handle}`)) {
+        missing.push(handle === null ? `${path} (no owner handle for ${shard.owner ?? "the shard"})` : `${path} @${handle}`);
+      }
+    }
+    if (missing.length > 0) {
+      checks.push({
+        id: "crew.codeowners",
+        status: "error",
+        detail: `${missing.length} shard(s) without their owner`.slice(0, 110),
+        issue: error(
+          "doctor.crew_codeowners_mismatch",
+          `${CODEOWNERS_PATH} does not map ${plural(missing.length, "ledger shard")} to its index owner`,
+          "CODEOWNERS and index.yaml name different owners; the shard's review gate and the ledger's owner disagree, so neither can be trusted.",
+          CODEOWNERS_PATH,
+          `Add or fix these lines, or run \`ratchet init --crew\`: ${missing.slice(0, 3).join("; ")}`,
+          "ratchet init --crew --dry-run",
+        ),
+        exitHint: 4,
+      });
+    } else {
+      checks.push(ok("crew.codeowners", `${CODEOWNERS_PATH} · ${plural(index.shards.length, "shard")} mapped`));
+    }
+  }
+
+  const budget = join(root, CREW_BUDGET_WORKFLOW);
+  if (!existsSync(budget)) {
+    checks.push({
+      id: "crew.budget_workflow",
+      status: "error",
+      detail: `${CREW_BUDGET_WORKFLOW} is missing`.slice(0, 110),
+      issue: error(
+        "doctor.crew_budget_missing",
+        `${CREW_BUDGET_WORKFLOW} is missing while ${ledger}/agents.yaml exists`,
+        "Crew merges can push a shard over budget even when each PR was green locally; without the post-merge job nobody notices until the ledger becomes unreadable.",
+        CREW_BUDGET_WORKFLOW,
+        "Run `ratchet init --crew` and commit the generated workflow.",
+        "ratchet init --crew --dry-run",
+      ),
+      exitHint: 4,
+    });
+  } else {
+    const text = readFileSync(budget, "utf8");
+    const pinned = /^\s*RATCHET_REF:\s*[0-9a-f]{40}\s*$/m.test(text);
+    const enforces = /ledger lint --budget --strict/.test(text);
+    checks.push(
+      pinned && enforces
+        ? ok("crew.budget_workflow", `${CREW_BUDGET_WORKFLOW} · pinned · budget --strict`)
+        : {
+            id: "crew.budget_workflow",
+            status: "warn" as Status,
+            detail: `${CREW_BUDGET_WORKFLOW} ${pinned ? "is unpinned" : "does not run ledger lint --budget --strict"}`.slice(0, 110),
+            issue: error(
+              "doctor.crew_budget_unpinned",
+              `${CREW_BUDGET_WORKFLOW} does not pin RATCHET_REF and enforce --budget --strict`,
+              "A floating ref or a missing strict flag lets the budget verdict change without a commit, which is the drift crew mode exists to stop.",
+              CREW_BUDGET_WORKFLOW,
+              "Restore the template from docs/adopt/workflows/ratchet-budget.yml or rerun `ratchet init --crew --force`.",
+              "ratchet init --crew --dry-run",
+            ),
+            exitHint: 4 as const,
+          },
+    );
+  }
+  return checks;
 }
 
 function checkWorkflows(root: string): Check[] {

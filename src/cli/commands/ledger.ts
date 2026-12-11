@@ -53,6 +53,7 @@ import {
 import { ledgerFailure, type LedgerFailure, type Violation } from "../../ledger/messages";
 import { entryJson, filterEntries, renderEntryCard, renderEntryShort, sortEntries, type ListContext } from "../../ledger/list";
 import { verifyPromotionReview, type GitHubTransport } from "../../ledger/github";
+import { verifyPromotedEntries } from "../../ledger/verify";
 import { parseStates } from "../../ledger/list";
 import { parseYamlText } from "../../ledger/yaml";
 import type { CommandResult, ExitCode, GlobalOptions } from "../types";
@@ -143,6 +144,7 @@ function buildSnapshot(root: string, ledgerAbsolute: string, ledgerDir: string):
     breakGlassText: readText(join(ledgerAbsolute, "state", "break-glass.yaml")),
     auditText: readText(join(ledgerAbsolute, "state", "audit.jsonl")) ?? "",
     agentsText: readText(join(root, "AGENTS.md")),
+    agentRegistryText: readText(join(ledgerAbsolute, "agents.yaml")),
   };
 }
 
@@ -430,6 +432,11 @@ export async function runLedger(command: LedgerCommand, global: GlobalOptions): 
     if (!loaded.ok) return loaded.failure;
     return runRetire(command, loaded.context);
   }
+  if (command.kind === "ledger-verify") {
+    const loaded = loadContext(global, command.path, cwd);
+    if (!loaded.ok) return loaded.failure;
+    return runVerify(command, loaded.context);
+  }
   const loaded = loadContext(global, null, cwd);
   if (!loaded.ok) return loaded.failure;
   return runList(command, loaded.context);
@@ -506,6 +513,7 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
         ledgerFailure("schema.invalid", `${command.from} is not an entry document`, { path: command.from }),
       ]);
     }
+    if (command.authorAgent !== null) entry = { ...entry, author_agent: command.authorAgent };
     if (entry.state !== "candidate") {
       return failureResult(commandName, 3, [
         ledgerFailure("promotion.incomplete", `${entry.id} is ${entry.state}; add only creates candidates`, {
@@ -612,6 +620,8 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
       shard: shardName,
       cross_refs: [],
       created_by: by,
+      author_agent: command.authorAgent,
+      attested_at_commit: null,
       promoted: null,
       retired: null,
       supersedes: [],
@@ -751,6 +761,7 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
     activeEntries: [...context.analysis.entries.map((record) => record.entry), filled],
     archivedEntries: context.analysis.archived.map((record) => record.entry),
     guardIds: new Set(context.analysis.guardsDoc.guards.map((guard) => guard.id)),
+    agents: context.analysis.agents,
     archived: false,
   });
   if (violations.length > 0) {
@@ -1251,6 +1262,7 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     activeEntries: context.analysis.entries.map((record) => (record.entry.id === entry.id ? promotedEntry : record.entry)),
     archivedEntries: context.analysis.archived.map((record) => record.entry),
     guardIds: new Set(context.analysis.guardsDoc.guards.map((guard) => guard.id)),
+    agents: context.analysis.agents,
     archived: false,
   };
   const entryViolations = validateEntry(promotedEntry, { ...contextForValidation, path: active.path, shardName: entry.shard });
@@ -1625,6 +1637,7 @@ function runRetire(command: Extract<LedgerCommand, { kind: "ledger-retire" }>, c
     activeEntries: context.analysis.entries.filter((record) => record.entry.id !== entry.id).map((record) => record.entry),
     archivedEntries: [...context.analysis.archived.map((record) => record.entry), retiredEntry],
     guardIds: new Set(guardsDoc.guards.map((guard) => guard.id)),
+    agents: context.analysis.agents,
     archived: true,
   };
   const violations = validateEntry(retiredEntry, contextForValidation);
@@ -1672,6 +1685,114 @@ function runRetire(command: Extract<LedgerCommand, { kind: "ledger-retire" }>, c
     },
     [],
     [`ratchet ledger list --state retired`],
+    human,
+  );
+}
+
+function verifyRemedy(code: string): string {
+  switch (code) {
+    case "verify.evidence_missing":
+      return "Restore the referenced run/PR/tag, or add new evidence and a superseding entry; this promotion rests on it.";
+    case "verify.evidence_incomplete":
+      return "Fill the missing sha/number/tag/run_id in the evidence, or remove that evidence.";
+    case "verify.attestation_missing":
+    case "verify.attestation_invalid":
+      return "Set attested_at_commit to the full 40-character commit SHA that wrote this entry.";
+    case "verify.attestation_not_ancestor":
+      return "Point attested_at_commit at a commit that is on the default branch.";
+    case "verify.author_mismatch":
+      return "Use the commit that actually contains the entry, or correct author_agent/created_by.";
+    case "verify.author_unknown":
+      return "Ensure the attestation commit carries an author login or name.";
+    default:
+      return "Fix the referenced entry, then rerun ledger verify.";
+  }
+}
+
+async function runVerify(command: Extract<LedgerCommand, { kind: "ledger-verify" }>, context: Context): Promise<CommandResult> {
+  const commandName = "ledger verify";
+  const promoted = context.analysis.entries.filter((record) => record.entry.state === "promoted" && record.entry.promoted !== null);
+  if (promoted.length === 0) {
+    return result(commandName, 0, "no promoted entries to verify", {
+      repo: context.config.repo,
+      default_branch: context.config.default_branch,
+      checked: 0,
+      passed: 0,
+      failures: [],
+      warnings: [],
+    }, [], [], ["verify: " + context.config.repo + " @ " + context.config.default_branch, "no promoted entries to verify"]);
+  }
+  const token = githubToken();
+  if (token === null) {
+    return failureResult(commandName, 5, [
+      ledgerFailure("verify.token_missing", "ledger verify needs a GitHub token to re-read evidence", {
+        path: context.ledgerDir,
+        where: "RATCHET_GITHUB_TOKEN",
+        what: "Set RATCHET_GITHUB_TOKEN (or GH_TOKEN/GITHUB_TOKEN) with public repository read access.",
+        how: "RATCHET_GITHUB_TOKEN=... ratchet ledger verify --strict",
+      }),
+    ]);
+  }
+  const report = await verifyPromotedEntries(promoted.map((record) => record.entry), {
+    repo: context.config.repo,
+    defaultBranch: context.config.default_branch,
+    transport: liveGitHubTransport(token),
+  });
+  if (report.api_error !== null) {
+    return failureResult(commandName, 5, [
+      ledgerFailure("verify.api_error", report.api_error, {
+        path: context.ledgerDir,
+        where: "GitHub API",
+        what: "Check the token scope and rate limit, then rerun; verify never treats unreadable evidence as a pass.",
+        how: "ratchet ledger verify --strict",
+      }),
+    ], { repo: context.config.repo, checked: report.checked });
+  }
+  const failures = report.failures.map((item) =>
+    ledgerFailure(item.code, item.message, {
+      path: item.where,
+      where: item.where,
+      what: verifyRemedy(item.code),
+      how: "ratchet ledger verify --strict",
+    }),
+  );
+  const warnings = report.warnings.map((item) =>
+    ledgerFailure(item.code, item.message, {
+      path: item.where,
+      where: item.where,
+      what: verifyRemedy(item.code),
+      how: "ratchet ledger verify --strict",
+    }),
+  );
+  const failedIds = new Set(report.failures.map((item) => item.entry_id));
+  const exitCode: ExitCode = failures.length > 0 || (command.strict && warnings.length > 0) ? 4 : 0;
+  const summary =
+    report.checked === 0
+      ? "no promoted entries to verify"
+      : report.checked + (report.checked === 1 ? " promoted entry checked · " : " promoted entries checked · ") + failures.length + " failed · " + warnings.length + " warnings";
+  const human = ["verify: " + context.config.repo + " @ " + context.config.default_branch];
+  for (const item of report.failures) human.push("FAIL " + item.code + " " + item.entry_id + ": " + item.message);
+  for (const item of report.warnings) human.push("WARN " + item.code + " " + item.entry_id + ": " + item.message);
+  if (exitCode === 0 && report.failures.length === 0 && report.warnings.length === 0 && report.checked > 0) {
+    human.push("All promoted evidence exists and every attestation commit is an ancestor authored by its entry's author.");
+  }
+  if (exitCode === 4 && command.strict && report.failures.length === 0) {
+    human.push("Warnings fail because --strict was passed.");
+  }
+  return result(
+    commandName,
+    exitCode,
+    summary,
+    {
+      repo: context.config.repo,
+      default_branch: context.config.default_branch,
+      checked: report.checked,
+      passed: report.checked - failedIds.size,
+      failures: report.failures,
+      warnings: report.warnings,
+    },
+    failures,
+    [],
     human,
   );
 }

@@ -42,6 +42,18 @@ export interface Retired {
   note: string | null;
 }
 
+export interface AgentRegistration {
+  key: string;
+  kind: "agent";
+  owner: string;
+  scopes: string[];
+  added_at: string;
+}
+
+export interface AgentsDoc {
+  agents: AgentRegistration[];
+}
+
 export interface Entry {
   id: string;
   statement: string;
@@ -59,6 +71,8 @@ export interface Entry {
   shard: string;
   cross_refs: string[];
   created_by: string;
+  author_agent: string | null;
+  attested_at_commit: string | null;
   promoted: Promoted | null;
   retired: Retired | null;
   supersedes: string[];
@@ -227,6 +241,8 @@ export function emptyEntry(id: string, shard: string, owner: string): Entry {
     shard,
     cross_refs: [],
     created_by: "",
+    author_agent: null,
+    attested_at_commit: null,
     promoted: null,
     retired: null,
     supersedes: [],

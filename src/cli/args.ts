@@ -23,6 +23,7 @@ export type Command =
       ownerHandle: string | null;
       preset: "minimal" | "standard";
       github: boolean;
+      crew: boolean;
       force: boolean;
       dryRun: boolean;
     }
@@ -64,6 +65,7 @@ export type Command =
       owner: string | null;
       id: string | null;
       by: string | null;
+      authorAgent: string | null;
       allowDirty: boolean;
       dryRun: boolean;
     }
@@ -97,6 +99,11 @@ export type Command =
       date: string | null;
       allowDirty: boolean;
       dryRun: boolean;
+    }
+  | {
+      kind: "ledger-verify";
+      path: string | null;
+      strict: boolean;
     }
   | {
       kind: "ledger-list";
@@ -231,6 +238,7 @@ function parseInit(argv: string[]): Command {
   let ownerHandle: string | null = null;
   let preset: "minimal" | "standard" = "minimal";
   let github = false;
+  let crew = false;
   let force = false;
   let dryRun = false;
 
@@ -280,6 +288,11 @@ function parseInit(argv: string[]): Command {
       github = true;
       continue;
     }
+    if (arg === "--crew") {
+      crew = true;
+      github = true;
+      continue;
+    }
     if (arg === "--force") {
       force = true;
       continue;
@@ -309,7 +322,7 @@ function parseInit(argv: string[]): Command {
     throw new UsageError("--ledger-dir must be a repository-relative path without ..");
   }
 
-  return { kind: "init", dir, ledgerDir, shards, ownerHandle, preset, github, force, dryRun };
+  return { kind: "init", dir, ledgerDir, shards, ownerHandle, preset, github, crew, force, dryRun };
 }
 
 function parseDoctor(argv: string[]): Command {
@@ -420,13 +433,14 @@ function parseLedger(argv: string[]): Command {
   const subcommand = argv[0];
   if (subcommand === "--help" || subcommand === "-h") return { kind: "help", topic: "ledger" };
   if (subcommand === undefined) {
-    throw new UsageError("ledger requires a subcommand: lint, add, promote, retire, or list");
+    throw new UsageError("ledger requires a subcommand: lint, add, promote, retire, verify, or list");
   }
   const rest = argv.slice(1);
   if (subcommand === "lint") return parseLedgerLint(rest);
   if (subcommand === "add") return parseLedgerAdd(rest);
   if (subcommand === "promote") return parseLedgerPromote(rest);
   if (subcommand === "retire") return parseLedgerRetire(rest);
+  if (subcommand === "verify") return parseLedgerVerify(rest);
   if (subcommand === "list") return parseLedgerList(rest);
   throw new UsageError(`unknown ledger subcommand: ${subcommand}`);
 }
@@ -478,6 +492,7 @@ function parseLedgerAdd(argv: string[]): Command {
   let owner: string | null = null;
   let id: string | null = null;
   let by: string | null = null;
+  let authorAgent: string | null = null;
   let allowDirty = false;
   let dryRun = false;
 
@@ -583,6 +598,12 @@ function parseLedgerAdd(argv: string[]): Command {
       if (option.consumedNext) index += 1;
       continue;
     }
+    if (arg === "--author-agent" || arg.startsWith("--author-agent=")) {
+      const option = readValue(argv, index, arg, "--author-agent");
+      authorAgent = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
     throw new UsageError(`unknown option for ledger add: ${arg}`);
   }
 
@@ -606,6 +627,7 @@ function parseLedgerAdd(argv: string[]): Command {
     owner,
     id,
     by,
+    authorAgent,
     allowDirty,
     dryRun,
   };
@@ -828,6 +850,28 @@ function parseLedgerRetire(argv: string[]): Command {
 
   if (id === null) throw new UsageError("ledger retire requires an entry or rule id");
   return { kind: "ledger-retire", id, reason, by, reviewedBy, replacedBy, pr, note, date, allowDirty, dryRun };
+}
+
+function parseLedgerVerify(argv: string[]): Command {
+  let path: string | null = null;
+  let strict = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) break;
+    if (arg === "--help" || arg === "-h") return { kind: "help", topic: "ledger" };
+    if (arg === "--strict") {
+      strict = true;
+      continue;
+    }
+    if (arg === "--path" || arg.startsWith("--path=")) {
+      const option = readValue(argv, index, arg, "--path");
+      path = option.value;
+      if (option.consumedNext) index += 1;
+      continue;
+    }
+    throw new UsageError("unknown option for ledger verify: " + arg);
+  }
+  return { kind: "ledger-verify", path, strict };
 }
 
 function parseLedgerList(argv: string[]): Command {

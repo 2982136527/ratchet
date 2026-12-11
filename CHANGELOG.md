@@ -15,11 +15,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ratchet ledger lint --budget`: the budget-only verdict (`shard.over_budget`, `session.over_budget`,
   `promotion.rules_over_budget`). A `budget` job runs it with `--strict` on pushes to `main`, which is
   the authoritative check after a merge (ADR-0005 D2).
+- `ratchet init --crew`: writes `docs/ledger/agents.yaml`, appends shard owner lines to
+  `.github/CODEOWNERS`, and adds `.github/workflows/ratchet-budget.yml`, the post-merge budget job
+  (ADR-0005 D3/D4).
+- `ledger add --author-agent <key>` records the automation identity next to `created_by`. Lint rejects
+  an unregistered `author_agent` (`agent.unregistered`), an agent that signed its own `verified_by`
+  (`agent.self_review`), and an agent used as both author and reviewer (`agent.dual_role`).
+- `ratchet ledger verify`: re-reads every promoted entry's evidence and `attested_at_commit` from
+  GitHub, checking existence, commit ancestry, and commit author. `--strict` turns a missing
+  attestation warning into exit 4; unreadable evidence is exit 5, never a pass.
+- `ratchet doctor` checks `crew.agents`, `crew.codeowners`, and `crew.budget_workflow` when
+  `agents.yaml` exists, and names the exact missing or mismatched CODEOWNERS line.
 
 ### Changed
 
 - `ledger add` mints the content-addressed id when `--id` is omitted; adding the same event twice
   reports `unchanged` and writes nothing.
+- `ledger verify` now names the promoted-entry evidence/attestation check; the v0.1 contract's
+  `open_since` verify subcommand was never wired, so its old section moved to this new behavior.
 - `ledger lint` names the overflow and the split (`shards/<name>-2.yaml` plus `index.yaml`) in
   `shard.over_budget` instead of only totals.
 - Tick reports (`ticks/<tick_id>.json` and the markdown report) no longer carry
