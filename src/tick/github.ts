@@ -1,4 +1,4 @@
-import { GITHUB_API_BASE, GITHUB_API_VERSION, resolveToken } from "../gate/github";
+import { GITHUB_API_BASE, GITHUB_API_VERSION, resolveGitHubToken } from "../gate/github";
 import { createFetchTransport, type HttpResponse, type HttpTransport } from "../gate/http";
 import type {
   CheckEvent,
@@ -349,11 +349,11 @@ export class GitHubTickReader implements TickReader {
 }
 
 export function createTickReader(repo: string, maxApiCalls: number, options: { transport?: HttpTransport; apiBase?: string } = {}): TickReader {
-  const token = resolveToken();
+  const token = resolveGitHubToken();
   if (token === null) {
     throw new TickApiError(
       "tick.api_error",
-      "no GitHub token: set RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN (contents/actions/issues read)",
+      "no GitHub token: set RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN, or log in with `gh auth token` (contents/actions/issues read; RATCHET_NO_KEYRING=1 disables the fallback)",
       false,
     );
   }

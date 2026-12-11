@@ -695,7 +695,7 @@ test("promote --online fails closed without a token and never touches the networ
   const result = run(
     ["ledger", "promote", "L-release-0001", "--reviewed-by", "bob", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123", "--online"],
     repo,
-    { RATCHET_GITHUB_TOKEN: "", GH_TOKEN: "", GITHUB_TOKEN: "" },
+    { RATCHET_GITHUB_TOKEN: "", GH_TOKEN: "", GITHUB_TOKEN: "", RATCHET_NO_KEYRING: "1" },
   );
   expect(result.exitCode).toBe(5);
   expect(result.stderr.toString()).toContain("[ratchet:promotion.online_auth]");

@@ -23,6 +23,7 @@ function offlineEnv(extra: Record<string, string | undefined> = {}): Record<stri
   delete env.RATCHET_GITHUB_TOKEN;
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
+  env.RATCHET_NO_KEYRING = "1";
   return env;
 }
 

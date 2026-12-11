@@ -1,6 +1,6 @@
 # 在现有仓库里接入 Ratchet
 
-> 针对 `ratchet 0.1.2`（tag `v0.1.2`）编写。
+> 针对 `ratchet 0.1.3`（tag `v0.1.3`）编写。
 > 范围：一个已经在用 GitHub Actions 的 GitHub 仓库；私有仓库配合 token 可用。
 > 时间：两条命令大约 5 分钟。每一步都可以停下，没有任何破坏性操作。
 
@@ -18,7 +18,8 @@
 - 想把新检查设成 required 的话，需要 admin 权限；不设 workflow 也能跑。
 - 本地和 CI 都有 [Bun](https://bun.sh) ≥ 1.4。
 - 一个能读 Actions、checks、issues、pull requests 的 token（`GH_TOKEN`、`GITHUB_TOKEN` 或
-  `RATCHET_GITHUB_TOKEN`）。本地第一次跑用 `gh auth token` 就够。
+  `RATCHET_GITHUB_TOKEN`）。所有命令都会回退到 `gh auth token`，本地登录过 gh 就够；CI 里设
+  `RATCHET_NO_KEYRING=1` 并显式传 token。
 
 想先看成品再动自己的仓库，读
 [`2982136527/ratchet-example`](https://github.com/2982136527/ratchet-example)：里面有账本、
@@ -39,7 +40,7 @@ ratchet version
 预期输出：
 
 ```text
-0.1.2
+0.1.3
 ```
 
 Windows：
@@ -48,8 +49,14 @@ Windows：
 irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
 ```
 
-**npm — 即将可用。** `@ratchet-dev/cli` 已经打包成 Node bundle，但还没有发布到 npm registry；
-在那之前请用上面任意一种安装方式。
+**npm — Node >= 20。** `@ratchet-dev/cli` 已发布到 registry：
+
+```bash
+npm install -g @ratchet-dev/cli
+ratchet version
+```
+
+不想全局安装时，每条命令前加 `npx @ratchet-dev/cli`。
 
 **从源码构建**，如果你想用这篇文档对应的精确 commit：
 
@@ -92,7 +99,7 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 | `ratchet.yaml` | — | 仓库、默认分支、账本预算、tick 窗口。 |
 | `docs/ledger/` | — | 三个分片（`release`、`verification`、`process`）、index、rules、guards、水位线。 |
 
-预期输出（0.1.2 的文件清单是稳定的）：
+预期输出（0.1.3 的文件清单是稳定的）：
 
 ```text
 Ratchet init · you/repo · github
@@ -141,7 +148,8 @@ push 之前值得看的三个地方：
 - `ratchet-gate.yml` 与 `ratchet-tick.yml` 里的 `RATCHET_REF` 是完整 40 位 SHA，不是分支。
   一个会自己变的发布门禁不是门禁；升级 pin 单独开 PR。
 - `ratchet.yaml` 里的 `gate.required_workflows` 默认 `[ci]`。如果你的测试 workflow 名字不同
-  （是 workflow 的 `name:`，不是文件名），改这里，并让下面的 ruleset 用同一个名字。
+  （是 workflow 的 `name:`，不是文件名），改这里。下面的 ruleset 是另一套命名：required status
+  checks 匹配的是 **job** 名，不是 workflow 名。粘贴 JSON 前先看「Required checks 匹配 job 名」。
 - `ratchet-tick.yml` 的 cron 是 `17 3 * * *`。和备份或其他定时任务撞车就改小时；文件里的注释写了。
 
 提交并推送：
@@ -159,7 +167,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.1.2
+Ratchet doctor · you/repo · ratchet 0.1.3
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
@@ -206,6 +214,32 @@ Ratchet doctor · you/repo · ratchet 0.1.2
 **第一次跑时 `branch.required_checks` 的 warning 是预期内的。** 修复需要 admin 权限，值得做：
 required checks 比 tag 时的拒绝更早挡住坏合并。Settings → Branches → Add branch protection rule，
 或者用 admin 权限：
+
+#### Required checks 匹配 job 名
+
+下面的 `required_status_checks` 和 `gate.required_workflows` 不是同一套名字。status check 的
+context 是 **check run 的名字**；对 GitHub Actions 来说，它是 job 的 `name:`（省略 `name:` 时是 job
+id），不是 workflow 的 `name:`。生成的 `ratchet-reviewed-head` workflow 把 job 命名为
+`ratchet-reviewed-head`，所以这个 context 一定存在；`ci` 只有测试 job 叫 `ci` 时才存在。写 ruleset
+之前，先列出一个 commit 实际报出来的 check：
+
+```bash
+gh api "repos/$OWNER/$REPO/commits/main/check-runs" --jq '.check_runs[].name'
+```
+
+只有一个测试 job 时，显式命名，让两个文件对齐：
+
+```yaml
+name: ci          # workflow 名：gate.required_workflows 匹配它
+jobs:
+  test:
+    name: ci      # check context：required_status_checks 匹配它
+```
+
+如果两边对不上，workflow 明明是绿的，每个 PR 都会卡在 `Expected — Waiting for status to be
+reported`。`ratchet doctor` 读的是 ruleset，不是 check run，所以它抓不到这个不一致。
+
+
 
 ```bash
 OWNER=your-org REPO=your-repo
@@ -275,8 +309,13 @@ complete: ...
 ratchet tick run --since 2026-11-20T00:00:00Z
 git add docs/ledger docs/ticks
 git commit -m "chore: record the first Ratchet tick"
-git push
+git switch -c chore/first-tick && git push -u origin chore/first-tick
+gh pr create --fill
 ```
+
+如果上面已经配了 ruleset，直接 `git push` 到 main 会被拒绝，报
+`2 of 2 required status checks are expected`：required checks 作用于分支更新，不只是合并。
+tick 的结果也要走 PR，并在最后一次 push 后填 `Reviewed-head:`。
 
 **第一次最容易卡住的地方是 lag 窗口。** 每个来源在读之前会减掉一个 lag（commit/PR 5 分钟，
 issues/releases 10 分钟，checks 15 分钟）。最近几分钟的事件被故意排除，避免分类一个还没完成的

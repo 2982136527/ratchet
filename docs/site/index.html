@@ -83,14 +83,14 @@
       <p class="sub">Install the signed single binary, or build from source. The runtime has zero dependencies, and the whole CLI is one TypeScript entry point.</p>
       <pre><code>curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
-ratchet version   # 0.1.2
+ratchet version   # 0.1.3
 
 # or from source
 git clone https://github.com/2982136527/ratchet.git &amp;&amp; cd ratchet
 bun install &amp;&amp; bun run build
 export PATH="$PWD/dist:$PATH"</code></pre>
       <p class="small muted">The source route requires Bun ≥ 1.4; in CI, use <code>oven-sh/setup-bun@v2</code> with <code>bun-version: 1.4.4</code>. The <a href="https://github.com/2982136527/ratchet/blob/main/docs/adopt.md">adoption guide</a> is two commands now: <code>ratchet init --github</code>, then <code>ratchet doctor</code>.</p>
-      <div class="note"><strong>Alpha honesty:</strong> there is no Homebrew tap, and the npm package (<code>@ratchet-dev/cli</code>) is packaged but not published yet. The command surface may change before v1.0.</div>
+      <div class="note"><strong>Alpha honesty:</strong> there is no Homebrew tap; the npm package (<code>@ratchet-dev/cli</code>, Node ≥ 20) is published, and the command surface may still change before v1.0.</div>
     </div>
   </section>
 
@@ -111,7 +111,7 @@ PLAN
   create docs/ledger/shards/release.yaml
   ...
 Created 13 file(s), skipped 0.</code></pre>
-        <p class="small muted">v0.1 creates the ledger, not the workflows. Copy the three templates from <code>docs/adopt/workflows/</code>.</p>
+        <p class="small muted">Without <code>--github</code>, init creates the ledger only. <code>ratchet init --github</code> also writes the three workflows and the PR template.</p>
       </div>
 
       <div class="cmd">
@@ -292,7 +292,7 @@ WROTE docs/ticks/T-....md</code></pre>
 
       <details>
         <summary>Do I have to change my workflow?</summary>
-        <p>You keep your existing CI. You add three workflow files: <code>ratchet-gate.yml</code> (release verification), <code>ratchet-reviewed-head.yml</code> (the PR head is the one that was reviewed), and <code>ratchet-tick.yml</code> (the scheduled review). In v0.1 those are templates you copy; <code>ratchet init</code> creates the ledger, not the workflows. Your test workflow only needs to exist and to have a stable name.</p>
+        <p>You keep your existing CI. You add three workflow files: <code>ratchet-gate.yml</code> (release verification), <code>ratchet-reviewed-head.yml</code> (the PR head is the one that was reviewed), and <code>ratchet-tick.yml</code> (the scheduled review). <code>ratchet init --github</code> writes all three; without <code>--github</code>, init creates the ledger only. Your test workflow only needs to exist and to have a stable name.</p>
       </details>
 
       <details>
@@ -328,7 +328,7 @@ WROTE docs/ticks/T-....md</code></pre>
       <p class="sub">v0.1 is implemented: exact-SHA <code>gate verify</code>, the YAML ledger with hard budgets, deterministic <code>tick run</code> (S1–S4), and <code>audit</code>. This page describes what exists, not what is planned.</p>
       <ul class="list">
         <li><strong>v0.1.0 known issue, fixed in v0.1.1:</strong> the fix-release scanner (S4) built a class key from release tags; semver tags contain dots, the ledger rejected them, and the tick wrote nothing. Upgrade with <code>curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh -s -- --version v0.1.1</code>; on v0.1.0, disable S4 or add the hotfix entry by hand.</li>
-        <li><strong>Alpha gaps:</strong> the npm package is not published yet; no merge queue; no GitHub Enterprise; no desktop client.</li>
+        <li><strong>Alpha gaps:</strong> no merge queue; no GitHub Enterprise; no desktop client.</li>
         <li><strong>v0.2:</strong> guard tests with red proofs, merge-queue integration, and crew mode (several agents, one ledger, actor attribution).</li>
         <li><strong>Not a promise:</strong> the command surface may change before v1.0. The ledger schema has a version and unknown keys are rejected on purpose.</li>
       </ul>

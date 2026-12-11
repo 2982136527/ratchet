@@ -27,24 +27,7 @@ export function createGitHubEvidence(options: GitHubEvidenceOptions): GateEviden
   return new GitHubEvidence(options);
 }
 
-export function resolveToken(
-  env: Record<string, string | undefined> = process.env,
-): { token: string; source: string } | null {
-  for (const source of ["RATCHET_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"] as const) {
-    const raw = env[source];
-    if (raw === undefined) continue;
-    const token = raw.trim();
-    if (token.length === 0) continue;
-    if (/[\u0000-\u001f\u007f"\\]/.test(token)) {
-      throw new GateApiError({
-        code: "gate.token_invalid",
-        message: `${source} contains characters that cannot be sent in an HTTP header`,
-      });
-    }
-    return { token, source };
-  }
-  return null;
-}
+export { resolveEnvToken as resolveToken, resolveGitHubToken } from "../github/token";
 
 class GitHubEvidence implements GateEvidence {
   private readonly repo: string;

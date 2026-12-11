@@ -273,7 +273,7 @@ sequenceDiagram
 | tick 开 PR | `contents: write`（只写分支）、`pull-requests: write`、`issues: read`、`checks: read`、`actions: read` |
 | release bot 建 tag | `contents: write`（仅 `v*` tag，ruleset 限制） |
 
-token 读取顺序：`RATCHET_GITHUB_TOKEN` > `GH_TOKEN` > `GITHUB_TOKEN`。tick workflow 里的 secret 名可以是 `RATCHET_BOT_TOKEN`，但注入容器时必须赋给 `RATCHET_GITHUB_TOKEN`。任何命令都不得把 token 写进日志、报告、账本或 `--json` 输出。
+token 读取顺序：`RATCHET_GITHUB_TOKEN` > `GH_TOKEN` > `GITHUB_TOKEN`；三个都没有时回退 `gh auth token`，`RATCHET_NO_KEYRING=1` 关闭回退（CI 应关闭）。tick workflow 里的 secret 名可以是 `RATCHET_BOT_TOKEN`，但注入容器时必须赋给 `RATCHET_GITHUB_TOKEN`。任何命令都不得把 token 写进日志、报告、账本或 `--json` 输出。
 
 **已知限制（必须在 README/doctor 中提示）**：用 `GITHUB_TOKEN` 开的 PR 不会触发 `pull_request` workflow（GitHub 防递归机制）。因此 tick 默认使用 `RATCHET_BOT_TOKEN`（GitHub App installation token 或 fine-grained PAT）；没有配置时，tick workflow 仍会开 PR，但 `ratchet-gate` 不会自动跑，PR 标记 `ratchet:needs-ci`，需要人推一次空提交或配置 bot token。这是 v0.1 的显式限制，不是隐藏行为。
 

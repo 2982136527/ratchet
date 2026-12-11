@@ -88,7 +88,8 @@ shared-ledger semantics for multiple writers get designed (see Roadmap).
 
 ## 30-second quickstart
 
-Three ways in; none of them need sudo.
+Pick one route. The install script, the release binary, and `bunx` need no sudo; a global npm install
+may need a writable npm prefix.
 
 **Install script — macOS and Linux.** Downloads the release binary for your platform, verifies
 `SHA256SUMS`, and installs to `~/.local/bin`:
@@ -115,8 +116,15 @@ bunx --bun github:2982136527/ratchet --version
 [releases page](https://github.com/2982136527/ratchet/releases). Verify before running:
 `sha256sum -c SHA256SUMS` (Linux) or `shasum -a 256 -c SHA256SUMS` (macOS).
 
-**npm — coming soon.** `@ratchet-dev/cli` is packaged as a Node bundle but is not on the npm registry
-yet; use one of the routes above until it is.
+**npm — Node >= 20.** `@ratchet-dev/cli` is on the npm registry:
+
+```bash
+npm install -g @ratchet-dev/cli
+ratchet version
+```
+
+Without a global install, prefix each command with `npx @ratchet-dev/cli`, for example
+`npx @ratchet-dev/cli doctor --offline`.
 
 Then, in any repository, two commands wire the gate and tell you what is still missing:
 
@@ -129,14 +137,21 @@ git add -A && git commit -q -m "chore: adopt Ratchet"
 ratchet doctor --offline
 ```
 
+Replace `acme/demo` with your own `owner/name` before running `init`: an existing `ratchet.yaml` is
+reused, so a placeholder written now stays.
+
 `init --github` writes `.github/workflows/ratchet-gate.yml`, `ratchet-reviewed-head.yml`,
 `ratchet-tick.yml`, the PR template, `ratchet.yaml`, and `docs/ledger/`. It is idempotent; an
 existing `ratchet.yaml` is reused, an existing PR template is appended to, and a customized workflow
 is a conflict (exit 6) until you rerun with `--force`. `doctor` checks git, the token, all three
-workflows, the template, the ledger, and the branch's required checks, and exits non-zero on anything
-that needs fixing. Without `--offline` it also calls GitHub and checks the token's scopes.
+workflows, the template, the ledger, and the branch's required checks. Errors exit non-zero; warnings
+(admin rights, a missing token) exit 0 until you add `--strict`. Without `--offline` it also calls GitHub and checks the token's scopes.
 
 The gate itself is still one command. Ask it about a short SHA:
+
+```bash
+ratchet gate verify --sha "$(git rev-parse --short HEAD)"
+```
 
 You will get a refusal, and that is the product working:
 
@@ -154,6 +169,15 @@ With a token that can read Actions (`GH_TOKEN` or `GITHUB_TOKEN`, scopes `conten
 `actions:read`), the gate queries GitHub and exits 0 only when that exact SHA has a completed,
 successful `ci` **push** run on `main` and is an ancestor of `main`. Without a token it exits 5
 (EXTERNAL) — it refuses to guess.
+
+`ci` here is the workflow's `name:`, not the file name or the job name. If your test workflow is
+called something else, change `gate.required_workflows` in `ratchet.yaml` before verifying; a
+repository with no matching workflow exits 3 (`workflow_unknown`) with the exact fix, which is a
+configuration error rather than a green run.
+
+Every command resolves the token the same way: `RATCHET_GITHUB_TOKEN`, `GH_TOKEN`, or
+`GITHUB_TOKEN` first, then `gh auth token` when the environment is empty. Set
+`RATCHET_NO_KEYRING=1` in CI so a missing token cannot fall back to a developer's keyring.
 
 If `~/.local/bin` is not on your `PATH`, add it (`export PATH="$HOME/.local/bin:$PATH"`). With the
 `bunx` route, prefix every command with `bunx --bun github:2982136527/ratchet`, for example

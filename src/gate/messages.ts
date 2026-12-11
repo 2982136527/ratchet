@@ -128,8 +128,8 @@ export function failureFor(result: GateRunResult, context: FailureContext): Gate
         code: result.code,
         message: clip(result.message, 120),
         why: "Without a token the gate cannot read workflow runs; treating an authentication failure as 0 runs is exactly how a release gate becomes a rubber stamp.",
-        where: "RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN (docs/cli.md §4.6)",
-        what: "Export a token with contents:read, actions:read, checks:read, metadata:read, for example: export GH_TOKEN=<token>. Never commit it or print it in a workflow log.",
+        where: "RATCHET_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN, or a logged-in `gh` CLI (docs/cli.md §4.6)",
+        what: "Export a token with contents:read, actions:read, checks:read, metadata:read, for example: export GH_TOKEN=<token>, or run `gh auth login`. Set RATCHET_NO_KEYRING=1 in CI so a missing token cannot fall back implicitly. Never commit a token or print it in a workflow log.",
         how: verify,
       };
 

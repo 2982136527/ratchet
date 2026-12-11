@@ -4,6 +4,7 @@ import {
   createFetchTransport,
   createGitHubEvidence,
   resolveToken,
+  resolveGitHubToken,
   type GateEvidence,
   type GateReasonCode,
   type HttpTransport,
@@ -460,3 +461,53 @@ describe("token resolution", () => {
     await expectProblem(() => resolveToken({ GH_TOKEN: 'abc"def' }), "gate.token_invalid");
   });
 });
+
+describe("resolveGitHubToken", () => {
+  test("an environment token always wins and never calls gh", () => {
+    const calls: string[] = [];
+    const found = resolveGitHubToken({
+      env: { GH_TOKEN: "env-token" },
+      readGhAuthToken: () => {
+        calls.push("gh");
+        return "keyring-token";
+      },
+    });
+    expect(found).toEqual({ token: "env-token", source: "GH_TOKEN" });
+    expect(calls).toEqual([]);
+  });
+
+  test("falls back to gh auth token when the environment is empty", () => {
+    expect(resolveGitHubToken({ env: {}, readGhAuthToken: () => "keyring-token\n" })).toEqual({
+      token: "keyring-token",
+      source: "gh auth token",
+    });
+  });
+
+  test("RATCHET_NO_KEYRING=1 disables the fallback; 0 keeps it", () => {
+    expect(
+      resolveGitHubToken({ env: { RATCHET_NO_KEYRING: "1" }, readGhAuthToken: () => "keyring-token" }),
+    ).toBeNull();
+    expect(
+      resolveGitHubToken({ env: { RATCHET_NO_KEYRING: "0" }, readGhAuthToken: () => "keyring-token" }),
+    ).toEqual({ token: "keyring-token", source: "gh auth token" });
+  });
+
+  test("allowKeyring=false is the offline doctor path", () => {
+    expect(
+      resolveGitHubToken({ env: {}, allowKeyring: false, readGhAuthToken: () => "keyring-token" }),
+    ).toBeNull();
+  });
+
+  test("empty or missing gh output is no token", () => {
+    expect(resolveGitHubToken({ env: {}, readGhAuthToken: () => "  \n" })).toBeNull();
+    expect(resolveGitHubToken({ env: {}, readGhAuthToken: () => null })).toBeNull();
+  });
+
+  test("a gh token with control characters is rejected, never sent", async () => {
+    await expectProblem(
+      () => resolveGitHubToken({ env: {}, readGhAuthToken: () => "abc\ndef" }),
+      "gate.token_invalid",
+    );
+  });
+});
+
