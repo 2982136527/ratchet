@@ -210,26 +210,27 @@ fail-closed 守卫。守卫调用同一个 CLI，`ratchet.yaml` 仍是发布策�
 
 ### 安装
 
-npm 名先留 coming soon。在此之前，从 checkout 把目录复制到有 `ratchet.yaml` 的项目：
-
 ```bash
-mkdir -p .opencode/plugins
-cp -R /path/to/ratchet/plugins/opencode-ratchet .opencode/plugins/opencode-ratchet
+npm install --save-dev @ratchet-dev/opencode-ratchet
 ```
 
-OpenCode v2 会自动发现 `.opencode/plugins/` 下的包目录。也可以在 `opencode.jsonc` 里指向它：
+它要求 `ratchet` 0.3.0 或更新（写在 peer dependency 里）；OpenCode 启动时用 Bun 安装 npm 插件。
+在 `opencode.jsonc` 里启用：
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "./plugins/opencode-ratchet",
+      "package": "@ratchet-dev/opencode-ratchet",
       "options": { "binary": "ratchet", "timeoutMs": 120000 }
     }
   ]
 }
 ```
+
+从 checkout 本地加载也可以：把 `plugins/opencode-ratchet` 复制到
+`.opencode/plugins/opencode-ratchet`，或用 `"package"` 指向该目录。
 
 `binary` 可省略：省略时依次找 `node_modules/.bin/ratchet`、`dist/ratchet`、`PATH` 上的
 `ratchet`。`timeoutMs` 默认 120000。只在项目根有 `ratchet.yaml` 时生效。

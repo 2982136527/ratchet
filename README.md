@@ -256,28 +256,27 @@ repository.
 
 ### Install
 
-The npm name is coming soon. Until then, copy the directory from a checkout into the project that
-has `ratchet.yaml`:
-
 ```bash
-mkdir -p .opencode/plugins
-cp -R /path/to/ratchet/plugins/opencode-ratchet .opencode/plugins/opencode-ratchet
+npm install --save-dev @ratchet-dev/opencode-ratchet
 ```
 
-OpenCode v2 discovers package directories under `.opencode/plugins/` automatically. Alternatively,
-point at it from `opencode.jsonc`:
+It needs `ratchet` 0.3.0 or newer (declared as a peer dependency), and OpenCode installs npm plugins
+with Bun at startup. Enable it in `opencode.jsonc`:
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "./plugins/opencode-ratchet",
+      "package": "@ratchet-dev/opencode-ratchet",
       "options": { "binary": "ratchet", "timeoutMs": 120000 }
     }
   ]
 }
 ```
+
+A local checkout works too: copy `plugins/opencode-ratchet` to `.opencode/plugins/opencode-ratchet`,
+or point `"package"` at that directory.
 
 `binary` is optional: without it the plugin looks for `node_modules/.bin/ratchet`, then
 `dist/ratchet`, then `ratchet` on `PATH`. `timeoutMs` defaults to 120000. It is active only in a
