@@ -1,41 +1,55 @@
 name: reviewed-head
 
+# review.mode approval: an APPROVED review from a different GitHub account,
+# whose body (or a PR comment by that reviewer) carries the current
+# Reviewed-head. review.mode self-signed: the PR body signature plus a warning,
+# for repositories with only one writer.
+
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  issue_comment:
+    types: [created, edited]
 
 permissions:
   contents: read
   pull-requests: read
+  issues: read
 
 jobs:
   reviewed-head:
     name: reviewed-head
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
     runs-on: ubuntu-latest
     steps:
       - name: Reviewed-head matches the current head
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
         run: |
           set -euo pipefail
+
+          : "${REPO:?REPO is required}"
+          : "${PR:?PR is required}"
+
+          HEAD="$(gh pr view "$PR" --repo "$REPO" --json headRefOid -q .headRefOid)"
+          AUTHOR="$(gh pr view "$PR" --repo "$REPO" --json author -q .author.login)"
+          BASE="$(gh pr view "$PR" --repo "$REPO" --json baseRefName -q .baseRefName)"
           BODY="$(gh pr view "$PR" --repo "$REPO" --json body -q .body)"
 
-          REVIEWED="$(printf '%s\n' "$BODY" \
-            | sed -nE 's/^Reviewed-head:[[:space:]]*([0-9a-f]{40}).*/\1/p' \
-            | tail -n 1)"
-
-          if [ -z "$REVIEWED" ]; then
-            echo "::error::PR body must contain 'Reviewed-head: <40-char sha>' after the current head has been reviewed."
-            exit 1
+          CONFIG="$(gh api "repos/$REPO/contents/ratchet.yaml?ref=$BASE" --jq .content 2>/dev/null | base64 -d 2>/dev/null || true)"
+          MODE="$(printf '%s\n' "$CONFIG" | awk '
+            /^review:[[:space:]]*$/ { inside = 1; next }
+            inside && /^[^[:space:]]/ { inside = 0 }
+            inside && $1 == "mode:" { gsub(/["'\'' ]/, "", $2); print $2; exit }
+          ')"
+          if [ -z "$MODE" ]; then
+            MODE="$(printf '%s\n' "$CONFIG" | sed -nE 's/^review:[[:space:]]*\{[[:space:]]*mode:[[:space:]]*([a-z-]+).*/\1/p' | head -n 1)"
           fi
-
-          if [ "$REVIEWED" != "$HEAD" ]; then
-            echo "::error::Reviewed-head ($REVIEWED) does not match current head ($HEAD). Re-review the new commits and update Reviewed-head."
-            exit 1
-          fi
+          MODE="${MODE:-self-signed}"
 
           section() {
             local title="$1"
@@ -53,5 +67,62 @@ jobs:
             fi
           done
 
-          echo "Reviewed-head matches current head: $HEAD"
-          echo "Negative-space sections are present."
+          body_signature() {
+            printf '%s\n' "$BODY" | sed -nE 's/^Reviewed-head:[[:space:]]*([0-9a-f]{40}).*/\1/p' | tail -n 1
+          }
+
+          self_signed() {
+            local reviewed
+            reviewed="$(body_signature)"
+            if [ -z "$reviewed" ]; then
+              echo "::error::PR body must contain 'Reviewed-head: <40-char sha>' after the current head has been reviewed."
+              exit 1
+            fi
+            if [ "$reviewed" != "$HEAD" ]; then
+              echo "::error::Reviewed-head ($reviewed) does not match current head ($HEAD). Re-review the new commits and update Reviewed-head."
+              exit 1
+            fi
+            echo "::warning title=review.mode self-signed::This repository only has a body-signed Reviewed-head. The check proves the reviewed tree matches the head, not that a second person reviewed it. Set review.mode: approval after adding a second writer."
+            echo "Reviewed-head matches current head: $HEAD (self-signed; independence not proven)."
+          }
+
+          approval() {
+            local approvers review_signers comment_signers matched
+            approvers="$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" --jq ".[] | select(.state == \"APPROVED\") | select(.user.login != \"$AUTHOR\") | .user.login" | sed '/^$/d' | sort -u)"
+            if [ -z "$approvers" ]; then
+              if [ -n "$(body_signature)" ]; then
+                echo "::error::You are signing your own PR: the only Reviewed-head signature is in the PR body, and an author-edited body cannot prove an independent review. Ask a different person to approve and write 'Reviewed-head: $HEAD'."
+              else
+                echo "::error::review.mode is approval: no APPROVED review from someone other than the author ($AUTHOR). GitHub does not let an author approve their own PR; ask a second person to review and approve."
+              fi
+              exit 1
+            fi
+
+            review_signers="$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" --jq ".[] | select((.body // \"\") | test(\"(?m)^Reviewed-head:[[:space:]]*$HEAD\")) | .user.login" | sed '/^$/d' | sort -u)"
+            comment_signers="$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq ".[] | select((.body // \"\") | test(\"(?m)^Reviewed-head:[[:space:]]*$HEAD\")) | .user.login" | sed '/^$/d' | sort -u)"
+            matched="$(comm -12 <(printf '%s\n' "$approvers" | sort -u) <(printf '%s\n%s\n' "$review_signers" "$comment_signers" | sed '/^$/d' | sort -u) | sed '/^$/d')"
+
+            if [ -z "$matched" ]; then
+              if [ -n "$(body_signature)" ]; then
+                echo "::error::None of the independent approvals names $HEAD; the Reviewed-head in the PR body is the author's own signature and does not count. Ask the approver to put 'Reviewed-head: $HEAD' in the review body or a PR comment."
+              else
+                echo "::error::An independent APPROVED review exists, but none names the current head $HEAD. Ask the approver to put 'Reviewed-head: $HEAD' in the review body or a PR comment."
+              fi
+              exit 1
+            fi
+
+            echo "Reviewed-head $HEAD approved by $(printf '%s' "$matched" | paste -sd, -)."
+          }
+
+          case "$MODE" in
+            approval)
+              approval
+              ;;
+            self-signed)
+              self_signed
+              ;;
+            *)
+              echo "::warning title=review.mode::Unknown review.mode '$MODE' in ratchet.yaml; treating it as self-signed."
+              self_signed
+              ;;
+          esac

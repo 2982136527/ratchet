@@ -93,10 +93,10 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 | 路径 | 触发 | 做什么 |
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`、`workflow_dispatch` | 验证精确 SHA；dispatch 通过后建 tag，人类直推坏 tag 时删掉它。 |
-| `.github/workflows/ratchet-reviewed-head.yml` | `pull_request` | PR body 的 `Reviewed-head:` 必须等于当前 head SHA，负空间三段必须非空，否则红。 |
+| `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`、`pull_request_review`、`issue_comment` | `review.mode: approval` 要求非作者 APPROVED review，且该 review 的 body 或 PR 评论带当前 head；`self-signed` 接受 PR body 签名并打 warning。两种模式都要求负空间三段非空。 |
 | `.github/workflows/ratchet-tick.yml` | `schedule`、`workflow_dispatch` | 按计划跑 `ratchet tick run`。没有 bot token 时只出报告。 |
 | `.github/pull_request_template.md` | — | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` 三段。 |
-| `ratchet.yaml` | — | 仓库、默认分支、账本预算、tick 窗口。 |
+| `ratchet.yaml` | — | 仓库、默认分支、`review.mode`、账本预算、tick 窗口。 |
 | `docs/ledger/` | — | 三个分片（`release`、`verification`、`process`）、index、rules、guards、水位线。 |
 
 预期输出（0.1.4 的文件清单是稳定的）：
@@ -143,7 +143,7 @@ Created 17 file(s), skipped 0.
 - **`--force`** 只重写三个 workflow；PR 模板始终只追加缺失段，绝不整体替换。两个参数都不会改写
   `ratchet.yaml`、index 或账本数据。
 
-push 之前值得看的三个地方：
+push 之前值得看的四个地方：
 
 - `ratchet-gate.yml` 与 `ratchet-tick.yml` 里的 `RATCHET_REF` 是完整 40 位 SHA，不是分支。
   一个会自己变的发布门禁不是门禁；升级 pin 单独开 PR。
@@ -151,6 +151,10 @@ push 之前值得看的三个地方：
   （是 workflow 的 `name:`，不是文件名），改这里。下面的 ruleset 是另一套命名：required status
   checks 匹配的是 **job** 名，不是 workflow 名。粘贴 JSON 前先看「Required checks 匹配 job 名」。
 - `ratchet-tick.yml` 的 cron 是 `17 3 * * *`。和备份或其他定时任务撞车就改小时；文件里的注释写了。
+- 新 `ratchet.yaml` 的 `review.mode` 是 `approval`：reviewed-head 要求另一个 GitHub 账号的
+  APPROVED review，并在 review body 或 PR 评论里写当前 head。GitHub 不允许作者 approve 自己的
+  PR，所以只改 PR body 不算数。`ratchet doctor` 报只有 1 个写权限协作者时，把 `review.mode` 改成
+  `self-signed`；workflow 会接受 body 签名并打印 warning，说明独立性未被证明。
 
 提交并推送：
 
@@ -198,6 +202,7 @@ Ratchet doctor · you/repo · ratchet 0.1.4
 | `template.reviewed_head` | PR 模板是否有 `Reviewed-head` 槽位与负空间三段？ |
 | `token.present` | 这个 shell 能看到 token 吗？（warning 而不是 error：本地离线仍可诊断） |
 | `token.scopes` | token 能否读仓库和 Actions run？ |
+| `review.writers` | 有写权限的协作者有几个？只有 1 个时 approval 模式无法证明第二个人，应改 `review.mode: self-signed`。 |
 | `branch.required_checks` | 当前分支（或它继承的默认分支）是否把 reviewed-head workflow 的 check（它的 `name:`，默认 `ratchet-reviewed-head`）设成 required？ |
 
 退出码：
@@ -271,8 +276,9 @@ JSON
 把两个 check 名字填进那套系统。配好之后 `ratchet doctor --strict` exit 0——这才是值得放进你自己
 CI 的状态。
 
-PR 模板要求 `Reviewed-head:`。最后一次 push 之后，评审人填入完整 40 位 head SHA；再 push 就失效，
-要重新评审或重新填。这就是它的作用。
+`approval` 模式下，评审人先 approve PR，再在 review body 或 PR 评论里写 `Reviewed-head: <40 位 head>`；
+作者的 PR body 不是证据。`self-signed` 模式下，作者在最后一次 push 后填 PR body，workflow 会打印
+warning 说明这不能证明第二个人。再 push 两种签名都会失效；要么重新评审，要么重新填。这就是它的作用。
 
 ---
 
@@ -315,7 +321,8 @@ gh pr create --fill
 
 如果上面已经配了 ruleset，直接 `git push` 到 main 会被拒绝，报
 `2 of 2 required status checks are expected`：required checks 作用于分支更新，不只是合并。
-tick 的结果也要走 PR，并在最后一次 push 后填 `Reviewed-head:`。
+tick 的结果也要走 PR：`approval` 模式由评审人 approve 并签当前 head；`self-signed` 模式由作者在最后
+一次 push 后填 `Reviewed-head:`。
 
 **第一次最容易卡住的地方是 lag 窗口。** 每个来源在读之前会减掉一个 lag（commit/PR 5 分钟，
 issues/releases 10 分钟，checks 15 分钟）。最近几分钟的事件被故意排除，避免分类一个还没完成的

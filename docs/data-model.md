@@ -61,6 +61,9 @@ gate:
   release_tag_pattern: '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
   require_ancestor: true
 
+review:
+  mode: approval                        # approval | self-signed；见 §3.2 与 ADR-0004
+
 ledger:
   dir: docs/ledger
   budget:
@@ -106,6 +109,7 @@ audit:
 | `default_branch` | string | 非空；必须存在于远端（`doctor --online` 校验） | `main` |
 | `gate.required_workflows` | string[] | ≥1；每项是 workflow `name`（不是文件名） | `[ci]` |
 | `gate.release_tag_pattern` | regex | 必须锚定 `^...$`；必须能匹配 `v0.0.1` | 见上 |
+| `review.mode` | enum | `approval` 要求非作者 APPROVED review + 当前 head 签名；`self-signed` 只有 body 签名并打 warning | init 写 `approval`；旧配置缺省 `self-signed` |
 | `ledger.dir` | path | 仓库内相对路径；不能是 `..` | `docs/ledger` |
 | `ledger.budget.*` | int | 正整数；`evidence_max` 1..5；`session_max_bytes` ≥ `shard_max_bytes` | 见上 |
 | `ledger.sunset_days` | int | 30..365 | 180 |
@@ -359,6 +363,9 @@ retired:
 
 `reviewed_by` 只属于 second-party，是独立性的唯一凭据；`owners[].backup` 不再充当晋升证明，
 只用于退役时 `rejected`/`duplicate` 的复核登记。
+
+`review.mode: self-signed` 的仓库不能用 `second-party`（人类独立性无法证明），但 `agent` 与
+`self` 仍可用；agent 的核对记录是证据，只是它不是第二个人的签字。
 
 **旧账本**：缺少 `review_basis` 的记录按 `self` 读取，报 `promotion.review_basis_legacy` warning（不是
 error），升级路径是写明 `review_basis: self` 或用已证明的复核重新 promote；写了不认识的取值仍是
@@ -828,7 +835,7 @@ records:
 | `retire.reviewer_unverified` | error | `reviewed_by` 不在 `owners[].backup` | 先在 index.yaml 登记 backup |
 | `promotion.pr_required` | error | `promote` 缺 `--pr` | 指向真实评审 PR |
 | `promotion.pr_repo` | error | `--pr` 不是账本仓库 | 用本仓库的 `owner/repo#n` |
-| `promotion.second_party_unproven` | error | 离线声明 second-party（人类 reviewer 且 ≠ by/created_by） | 加 `--online` 让 GitHub 证明，或省略 `--reviewed-by` 记 self |
+| `promotion.second_party_unproven` | error | 离线或 `review.mode: self-signed` 下声明 second-party（人类 reviewer 且 ≠ by/created_by） | 加 `--online`/改用 `approval`，或省略 `--reviewed-by` 记 self |
 | `promotion.self_review` | error | 在线 PR 作者 = reviewer，或 reviewer = 执行人/作者 | 换独立 reviewer；作者自审只能记 self |
 | `promotion.reviewer_invalid` | error | `--reviewed-by` 不是 GitHub handle | 用登录名；bot 写成 `name[bot]` |
 | `promotion.online_reviewer_required` | error | `--online` 缺 `--reviewed-by` | 补 reviewer，或去掉 `--online` 记 self |

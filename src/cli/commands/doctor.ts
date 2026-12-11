@@ -109,6 +109,7 @@ export async function runDoctor(
 
   const usableToken = token.kind === "found" ? token.token : null;
   checks.push(await checkTokenScopes(command, usableToken, repo));
+  checks.push(await checkReviewWriters(command, usableToken, repo, config));
   checks.push(await checkRequiredChecks(command, usableToken, repo, root, gitAvailable, defaultBranch, requiredCheckName(root)));
 
   const errors = checks.filter((check) => check.status === "error");
@@ -371,6 +372,47 @@ function resolveDoctorToken(command: DoctorCommand): TokenLookup {
     return { kind: "invalid", message };
   }
   return { kind: "missing" };
+}
+
+async function checkReviewWriters(
+  command: DoctorCommand,
+  token: string | null,
+  repo: string | null,
+  config: RatchetConfig | null,
+): Promise<Check> {
+  if (config === null) return skip("review.writers", "skipped: ratchet.yaml is unreadable");
+  if (command.offline) return skip("review.writers", "skipped: --offline");
+  if (token === null) return skip("review.writers", "skipped: no token");
+  if (repo === null) return skip("review.writers", "skipped: no repository in ratchet.yaml");
+
+  const result = await apiGet(token, `/repos/${repo}/collaborators?affiliation=all&per_page=100`);
+  if (result.kind === "network") return skip("review.writers", "skipped: cannot reach api.github.com");
+  if (result.status !== 200 || !Array.isArray(result.body)) {
+    return skip("review.writers", `skipped: the collaborators API returned ${result.kind === "response" ? String(result.status) : "no response"}`);
+  }
+  const writers = result.body.filter((entry) => {
+    const permissions = (entry as { permissions?: Record<string, boolean> }).permissions ?? {};
+    return permissions.admin === true || permissions.maintain === true || permissions.push === true;
+  });
+  if (writers.length > 1) {
+    return ok("review.writers", `${plural(writers.length, "collaborator")} with write access · review.mode ${config.review.mode}`);
+  }
+  return {
+    id: "review.writers",
+    status: "warn",
+    detail: `${plural(writers.length, "collaborator")} with write access · only self-signed is possible · no second pair of eyes`,
+    issue: error(
+      "doctor.single_writer",
+      `only ${plural(writers.length, "collaborator")} with write access; you can only use review.mode: self-signed (no second pair of eyes)`,
+      "GitHub does not let an author approve their own PR. With 1 writer every approval is self-signed, so reviewed-head can prove the head but not independence.",
+      "ratchet.yaml review.mode and the repository's collaborator list",
+      config.review.mode === "approval"
+        ? "Set review.mode: self-signed so the workflow warns instead of pretending, or add a collaborator with write access and keep approval."
+        : "review.mode self-signed is honest for this repository; add a collaborator with write access if you want approval mode.",
+      "ratchet doctor",
+    ),
+    exitHint: null,
+  };
 }
 
 async function checkTokenScopes(

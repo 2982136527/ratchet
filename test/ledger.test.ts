@@ -688,6 +688,32 @@ test("promote records self when the reviewer is the shard owner", () => {
   expect(lint.stdout.toString()).toContain("a self review must not carry verified_by");
 });
 
+test("self-signed review mode refuses a human second party but keeps agent verification", () => {
+  const repo = initRepo();
+  expect(addFrom(repo, template()).exitCode).toBe(0);
+  commit(repo, "add");
+  write(repo, "ratchet.yaml", read(repo, "ratchet.yaml").replace("mode: approval", "mode: self-signed"));
+
+  const human = run(
+    ["ledger", "promote", "L-release-0001", "--reviewed-by", "carol", "--scope", "src/**", "--mechanizable", "false", "--reason-code", "JUDGMENT", "--manual-question", "Does the diff preserve SHAs?", "--manual-where", "src/**", "--pr", "acme/app#123"],
+    repo,
+  );
+  expect(human.exitCode).toBe(4);
+  expect(human.stderr.toString()).toContain("[ratchet:promotion.second_party_unproven]");
+
+  expect(promote(repo, "L-release-0001").exitCode).toBe(0);
+  expect(read(repo, "docs/ledger/rules.yaml")).toContain("review_basis: agent");
+
+  const forged = read(repo, "docs/ledger/rules.yaml")
+    .replace("review_basis: agent", "review_basis: second-party")
+    .replace(/reviewed_by: null/, 'reviewed_by: "bob"')
+    .replace(/verified_by: .*\n/, "verified_by: null\n");
+  write(repo, "docs/ledger/rules.yaml", forged);
+  const lint = run(["ledger", "lint"], repo);
+  expect(lint.exitCode).toBe(4);
+  expect(lint.stdout.toString()).toContain("promotion.second_party_unproven");
+});
+
 test("add accepts a canonical GitHub URL as evidence and stores it", () => {
   const repo = initRepo();
   const result = flagAdd(repo, "https://github.com/acme/app/pull/123");

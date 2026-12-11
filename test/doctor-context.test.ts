@@ -45,9 +45,17 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
 }
 
-function mockGitHub(required: string[], observed: string[]): void {
+function mockGitHub(required: string[], observed: string[], writers = 2): void {
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input);
+    if (url.includes("/collaborators")) {
+      return json(
+        Array.from({ length: writers }, (_, index) => ({
+          login: index === 0 ? "alice" : `writer${index}`,
+          permissions: { admin: index === 0, maintain: false, push: true, triage: false, pull: true },
+        })),
+      );
+    }
     if (url.includes("/rules/branches/")) {
       return json([
         {
@@ -94,6 +102,28 @@ test("doctor stays ok when every required context was reported", async () => {
   expect(check?.status).toBe("ok");
   expect(check?.detail).toContain("ratchet-reviewed-head, ci");
   expect(result.exitCode).toBe(0);
+});
+
+test("doctor warns when only one collaborator has write access", async () => {
+  const repo = fixture();
+  mockGitHub(["ratchet-reviewed-head", "ci"], ["ci", "ratchet-reviewed-head"], 1);
+  const result = await doctor(repo);
+  const checks = result.data.checks as Array<{ id: string; status: string; detail: string }>;
+  const check = checks.find((entry) => entry.id === "review.writers");
+  expect(check?.status).toBe("warn");
+  expect(check?.detail).toContain("1 collaborator with write access");
+  expect((result.human ?? []).join("\n")).toContain("review.writers");
+  expect(result.exitCode).toBe(0);
+});
+
+test("doctor is ok when two collaborators can write", async () => {
+  const repo = fixture();
+  mockGitHub(["ratchet-reviewed-head", "ci"], ["ci", "ratchet-reviewed-head"], 2);
+  const result = await doctor(repo);
+  const checks = result.data.checks as Array<{ id: string; status: string; detail: string }>;
+  const check = checks.find((entry) => entry.id === "review.writers");
+  expect(check?.status).toBe("ok");
+  expect(check?.detail).toContain("2 collaborators with write access");
 });
 
 test("missingRequiredContexts keeps order and ignores reported names", async () => {
