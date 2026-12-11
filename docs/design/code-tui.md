@@ -49,7 +49,7 @@ The terminal is partitioned into two regions using DECSTBM (`\x1b[1;<ROWS-2>r`):
 |   | 89 pass, 0 fail (1.14s)                                                                                          |
 |                                                                                                                      |
 | (rows 1..38: 38 visible transcript lines; tool output caps at 20 head + 20 tail lines in-transcript, full log in     |
-|  .ratchet/sessions/rc_01J9K.jsonl; diffs wrap at col 118 with `\` continuation marker)                               |
+|  .ratchet/local/sessions/rc_01J9K.jsonl; diffs wrap at col 118 with `\` continuation marker)                         |
 |                                                                                                                      |
 +----------------------------------------------------------------------------------------------------------------------+
 | [STREAM] claude-sonnet-4 | ~6.8k/32k tok | turn 4/40 | rc_01J9K | perm:ask | ^C cancel stream                        |
@@ -163,23 +163,21 @@ Colors use **ANSI 16-color palette only** (inherits user's terminal theme; no 24
 Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`). Zero raw mode, zero ANSI escapes, zero interactive prompts.
 
 - **`stdout`** (clean machine output only):
-  - Normal `--print`: **only** the final assistant response text (streamed or buffered, no tool headers, no status bar, no `> ` prompt).
+  - Normal `--print`: **every** assistant message, in order (no tool headers, no status bar, no `> ` prompt). Earlier messages are the agent's own progress notes; the final answer is the last message. A reader can see what the agent said it was doing without mistaking a progress note for the answer.
   - `--brief`: prints the deterministic <=2 KB process brief and exits `0`.
 - **`stderr`** (diagnostics, audit trail, errors):
   - Startup config failure (e.g. missing key prints exact `export ANTHROPIC_API_KEY=...` or `export OPENAI_API_KEY=...` line).
   - One-line tool trace: `[tool] read src/manifest.ts`, `[tool] bash: bun test -> exit 0`.
+  - Session id: `[session] rc_01J9K`, so a CI log points at the file to resume.
   - Permission policy `ask` in `--print`: **fails closed** (`[denied] bash requires interactive approval or ratchet.yaml allow`).
   - `ask_user` in `--print`: **fails closed** (`[denied] ask_user is unavailable in --print mode; ask the operator to run interactively`). There is no way to answer a question without a TTY, so the tool returns a denied result instead of blocking.
   - **Gate refusal**: prints the exact Section 3 refusal block (plain ASCII, no ANSI) to `stderr`.
-- **Exit codes** follow the global table in [CLI contract §1.3](../cli.md); `ratchet code` adds no private codes:
+- **Exit codes** are the global table in [CLI contract §1.3](../cli.md), including code `7`:
   - `0` the session completed normally;
-  - `1` harness bug: an uncaught exception or a failed assertion;
-  - `2` usage error: bad flag combination, or `--print` with no prompt and no `--brief`;
-  - `3` invalid or unreadable config, `ratchet.yaml` field, session file, or unknown `--resume` id;
-  - `4` the run ended with the predicate unmet: a gated command refused and never resolved, or `code.max_turns` exhausted with work pending;
-  - `5` provider, network, authentication, or missing-key failure (a missing key fails closed before the loop starts);
-  - `6` state conflict: the session file is already held by a live process;
-  - `130` two `Ctrl-C` within 1s (§5).
+  - `1` provider or runtime error, or `max_turns` reached;
+  - `2` usage or config error: bad flags, missing credentials, invalid `ratchet.yaml`, unknown `--resume` id;
+  - `7` a gated command was refused by the gate and the session ended without resolving evidence;
+  - `130` the user interrupted the run.
 
 ---
 
@@ -206,9 +204,10 @@ Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`).
 | 3 | §3 示例 `REASON ... (exit 2)` | 改成 `exited 4 (gate.not_green)` | 非绿是谓词为假 → exit 4；exit 2 是用法错误（[CLI 契约 §1.3](../cli.md)、[gates.md](../gates.md)） |
 | 4 | §3 示例同时列“无绿跑”和“祖先落后 2 个提交” | 只保留一个失败（无绿跑） | `gate verify` 在第一个失败步骤停止，不会再查祖先（[CLI 契约 §4.2](../cli.md)） |
 | 5 | §3 示例的 `x No passing CI workflow run recorded...`、`x Ancestor check failed...`、`MISSING EVIDENCE` | 换成 gate 真实会打印的行（`release-green FAILED`、`ci MISSING`、`[ratchet:gate.not_green] ...`、四段式失败消息）；盒子放摘要，盒下逐字打印 gate 输出 | 仓库里没有任何代码会打印前一种文案；规格要求“逐字”，示例就必须是真实输出（`buildHuman` 在 [src/cli/commands/gate.ts](../../src/cli/commands/gate.ts)、`renderError` 在 [src/cli/output.ts](../../src/cli/output.ts)） |
-| 6 | §6 退出码 `0/1/2/3`（2=缺凭据、3=gated blocked） | 改用全局表 `0/1/2/3/4/5/6/130` | [CLI 契约 §1.3](../cli.md) 是命令面唯一退出码契约；新命令私有编号会让脚本分不清 3 是“配置错”还是“门禁挡住” |
+| 6 | §6 退出码 `0/1/2/3`（2=缺凭据、3=gated blocked） | 改用全局表；门禁拒绝的码最终为 `7`（见第 9 行） | [CLI 契约 §1.3](../cli.md) 是命令面唯一退出码契约；新命令私有编号会让脚本分不清配置错误和门禁拒绝 |
 | 7 | §2 状态 5 写 “Prints boxed refusal verbatim” | 写“盒子 + gate 自己的输出” | 与 §3 一致：四段式失败消息有 2,000 字符上限，塞不进 80 列盒子 |
 | 8 | 原文没有 `ask_user` 状态 | 新增状态 5：`[ASK:ask_user]`、`answer (Enter to send):`、`Esc` 拒绝、`--print` fail closed | Captain 2026-12-11 决定：实现（#48）已有该工具，规格补齐，而不是删工具 |
+| 9 | §6 退出码写成全局表；§1 会话路径写成 `.ratchet/sessions/`；§6 写 `--print` 只输出最终文本 | 退出码最终按 Captain 2026-12-11 决策写成全局表并新增 `7`（0/1/2/7/130）；路径改成 `.ratchet/local/sessions/<id>.jsonl`；`--print` 改成按顺序输出每条 assistant 消息 | `session.ts` 用 `.ratchet/local/sessions`，`code.ts` 的 print 分支拼接全部 assistant 消息；退出码由 Captain 定义，`docs/cli.md` 新增 `7` |
 
 **与上游交接稿（`handoffs/ratchet-code-design.md`，不入仓库）的冲突**，按本设计稿处理：
 
@@ -217,9 +216,10 @@ Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`).
 - **gated 命令清单。** 两份一致（`git tag`、`git push --tags`、`npm publish`、`gh release create`、`cargo publish`、`docker push`），不冲突。
 - **本文件没扩写的部分。** 交接稿里的 `fake` provider、`code.permissions` 默认值（读 allow、`bash` ask、`write`/`edit` ask、`note` allow）、`note` 写成 `kind: seen` 候选条目的语义，属于 provider 与配置规格；等 `docs/code.md` 落地时按交接稿写。本文件只在用到它们的地方写结果。
 
-**实现待对齐（合并前）**：
+**实现核对（2026-12-11，#48 合并后）**：
 
-- 本规格要求 `Esc`（以及该状态下的 `Ctrl-C`）在 `ask_user` 状态拒绝；#48 的按键处理在 `ask_user` 分支只覆盖 `Enter`、`Backspace` 和字符输入，`Esc` 与 `Ctrl-C` 都会落到被忽略的分支。实现需要把两者都映射到 `user_denied`，否则用户只能回答、不能拒绝。
+- `ask_user` 的 `Esc` 与 `Ctrl-C` 已在 #48 的 `askUserKeyAction` 里映射到 `[denied] ask_user: user_denied (...)`，规格与实现一致，没有待补的键位。
+- 退出码已按 Captain 2026-12-11 决策统一为全局表（新增 `7` 表示门禁拒绝）。实现侧在 v0.4.0 前让门禁拒绝返回 `7`；文档按 `7` 写，不再保留私有编号。
 
 **未验证的假设（实现前必须先测）**：
 

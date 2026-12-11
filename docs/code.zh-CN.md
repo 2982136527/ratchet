@@ -119,7 +119,7 @@ Anthropic 要求 `max_tokens`；harness 发送 `8192`。模型 id 来自 `code.m
 
 ```bash
 ratchet code                    # 交互式会话
-ratchet code --print "..."      # 一个 prompt 进，最终文本出；不交互
+ratchet code --print "..."      # 一个 prompt 进，assistant 记录出；不交互
 ratchet code --brief            # 只打印 process brief，不调用 provider
 ```
 
@@ -167,8 +167,12 @@ command 证据必须与 `commit`、`file`、`check_run` 或 `pr` 证据配对，
 
 ## `--print` 契约与退出码
 
-`--print` 模式下，`stdout` 只输出最终 assistant 文本，`stderr` 输出诊断、单行工具轨迹、权限拒绝
-和纯文本 gate 拒绝框；不输出 ANSI 转义。
+`--print` 模式下，`stdout` 按顺序输出每一条 assistant 消息，而不只是最后一条。前面的消息是 agent
+自己写的进度说明，最终答案是最后一条。`stderr` 输出诊断、单行工具轨迹、权限拒绝、`[session] <id>`
+行和纯文本 gate 拒绝框；两条流都不输出 ANSI 转义。
+
+这是有意的：只打印最后一条会藏掉 agent 实际做了什么，读的人分不清进度说明和最终答案。按顺序输出
+全部消息，`stdout` 才是完整的 assistant 记录，答案在最后。
 
 | 退出码 | 含义 |
 | --- | --- |

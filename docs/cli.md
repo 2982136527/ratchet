@@ -76,6 +76,7 @@ ratchet [全局参数] <命令> [<子命令>] [参数]
 | `4` | POLICY | 谓词为假：非绿、lint 违规、预算超限、覆盖率不足、策略不满足 | 否，改代码/账本 |
 | `5` | EXTERNAL | GitHub API、网络、认证、限流、依赖不可用 | 是（退避后） |
 | `6` | CONFLICT | 状态冲突：目标已存在、工作树不干净、漂移、水位线回退 | 否，人工处理 |
+| `7` | GATED | 被 `code.gated_commands` 拦截且 `ratchet gate verify` 未通过 | 否，补齐证据后重跑 |
 | `130` | SIGINT | 被 Ctrl-C 中断 | — |
 | `143` | SIGTERM | 被终止 | — |
 
