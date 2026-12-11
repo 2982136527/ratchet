@@ -7,6 +7,50 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-11
+
+### Added
+
+- `review.mode: approval | self-signed`. In `approval`, `reviewed-head` needs an `APPROVED` review by an
+  account other than the PR author whose review body or PR comment names the current head; the
+  author-edited PR body is not evidence and fails with "You are signing your own PR". `self-signed`
+  keeps the body check, prints a warning, and cannot record `promotion.review_basis: second-party`
+  (#29).
+- `ratchet doctor` reports `review.writers`: how many collaborators have write access, and with only
+  one it says approval cannot prove a second person (#29).
+- `ratchet init --github` picks `review.mode` from that count — more than one writer writes
+  `approval`, exactly one writes `self-signed` with the reason, an unreadable list keeps `approval`
+  as the safe default — and reports the decision as `review_mode` / `review_reason` in JSON. An
+  existing `ratchet.yaml` is never rewritten (#30).
+- Every subcommand has its own help page: `ratchet gate verify --help` lists the gate flags instead of
+  the front page, `ratchet help <command>` prints the same page, and the top-level `--help` is
+  unchanged (#31).
+
+### Changed
+
+- **Breaking for newly initialized repositories.** `ratchet init` now writes
+  `review: {mode: approval}`, and `init --github` writes `self-signed` instead when the collaborator
+  list shows a single writer. The PR body signature alone no longer satisfies `reviewed-head` in
+  approval mode: a second account must approve the PR and name the head. Upgrading an existing repository is not a break: a `ratchet.yaml` without a `review`
+  key still loads as `self-signed`, and `init` never rewrites an existing config, so approval is opt-in
+  by writing `review.mode: approval` (#29, #30).
+- `tick run` reports the interval it actually scanned. `window.from` / `window.to`, the human `window`
+  line, and `tick_id` derive from each source's start (watermark or `--since`, minus `overlap_hours`)
+  and end (`now` or `--until`, minus `lag_minutes`) instead of echoing `--since` / `--until`, so the
+  tick id of a manual backfill changes once (#31).
+- `docs/adopt/workflows/*` pins `RATCHET_REF` to the `v0.1.4` commit, and the adopt guides' version
+  examples follow it (#27).
+- The generated release notes install `@ratchet-dev/cli` from npm instead of calling the package
+  "coming soon" (#28).
+
+### Fixed
+
+- `ratchet <command> --help` printed the global help, so each command's own flags were invisible
+  (#31).
+- `tick.window_too_wide` hardcoded 30 days in its instruction and suggested a `--since` that still
+  exceeded the budget. It now uses `tick.max_window_days`, names the per-source overlap, and prints a
+  `--since` / `--until` pair that fits (#31).
+
 ## [0.1.4] - 2026-12-11
 
 ### Added
@@ -98,7 +142,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   no-sudo installers `install.sh` / `install.ps1` (#8).
 - The v0.1 contract: PRD, CLI contract, data model, and code standards (#1, #3, #4).
 
-[Unreleased]: https://github.com/2982136527/ratchet/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/2982136527/ratchet/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/2982136527/ratchet/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/2982136527/ratchet/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/2982136527/ratchet/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/2982136527/ratchet/compare/v0.1.1...v0.1.2
