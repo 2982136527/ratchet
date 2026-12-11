@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { ConfigError, loadConfig, type RatchetConfig } from "../../config";
 import { findGitRoot, runGit } from "../../config/git";
 import { resolveGitHubToken } from "../../gate/github";
+import { contentEntryId, entryIdForm, evidenceIdentity } from "../../ledger/ids";
 import {
   analyzeLedger,
   derivedSunsetAt,
@@ -286,16 +287,11 @@ function shardPathFor(analysis: Analysis, context: Context, shardName: string): 
   return `${context.ledgerDir}/shards/${shardName}.yaml`;
 }
 
-function nextId(context: Context, shardName: string): string {
-  const prefix = shardName.split("/")[0] ?? shardName;
-  const pattern = new RegExp(`^L-${prefix}-(\\d{4})$`);
-  let max = 0;
-  for (const record of [...context.analysis.entries, ...context.analysis.archived]) {
-    const match = record.entry.id.match(pattern);
-    if (match !== null) max = Math.max(max, Number(match[1] ?? "0"));
-  }
-  return `L-${prefix}-${String(max + 1).padStart(4, "0")}`;
+function firstEvidenceIdentity(entry: Entry): string {
+  const first = entry.evidence[0];
+  return first === undefined ? entry.class_key : evidenceIdentity(first);
 }
+
 
 const SEVERITY_ORDER: Record<Severity, number> = { S1: 0, S2: 1, S3: 2 };
 
@@ -346,7 +342,9 @@ function appendAudit(context: Context, line: string): void {
   writeOut(context.root, `${context.ledgerDir}/state/audit.jsonl`, `${prefix}${line}`);
 }
 
-function lintResult(analysis: Analysis, strict: boolean): CommandResult {
+const BUDGET_CODES = new Set(["shard.over_budget", "session.over_budget", "promotion.rules_over_budget"]);
+
+function lintResult(analysis: Analysis, strict: boolean, budgetOnly = false): CommandResult {
   if (analysis.index === null) {
     const missing = analysis.violations.find((item) => item.code === "ledger.missing") ?? analysis.violations[0];
     return failureResult(
@@ -358,18 +356,20 @@ function lintResult(analysis: Analysis, strict: boolean): CommandResult {
       { path: analysis.ledgerDir },
     );
   }
-  const errors = analysis.violations.filter((item) => item.severity === "error");
-  const warnings = analysis.violations.filter((item) => item.severity === "warning");
+  const relevant = budgetOnly ? analysis.violations.filter((item) => BUDGET_CODES.has(item.code)) : analysis.violations;
+  const errors = relevant.filter((item) => item.severity === "error");
+  const warnings = relevant.filter((item) => item.severity === "warning");
   const exitCode: ExitCode = errors.length > 0 ? 4 : strict && warnings.length > 0 ? 4 : 0;
+  const legacy = analysis.counts.legacy_ids > 0 ? ` · ${analysis.counts.legacy_ids} legacy ids` : "";
   const human = [
-    `${analysis.ledgerDir} · ${analysis.counts.entries} entries · ${analysis.counts.shards} shards · ${analysis.counts.rules} rules · ${analysis.counts.guards} guards`,
+    `${analysis.ledgerDir} · ${analysis.counts.entries} entries · ${analysis.counts.shards} shards · ${analysis.counts.rules} rules · ${analysis.counts.guards} guards${legacy}`,
     "",
-    ...analysis.violations.flatMap((item) => [
+    ...relevant.flatMap((item) => [
       `  ${item.severity === "error" ? "✗" : "!"} ${item.entry_id ?? item.path}  ${item.code}`,
       `      ${item.message}`,
     ]),
   ];
-  if (analysis.violations.length > 0) human.push("");
+  if (relevant.length > 0) human.push("");
   const summary = `${errors.length} error${errors.length === 1 ? "" : "s"} · ${warnings.length} warning${warnings.length === 1 ? "" : "s"} · exit ${exitCode}`;
   return result(
     "ledger lint",
@@ -382,7 +382,9 @@ function lintResult(analysis: Analysis, strict: boolean): CommandResult {
       shards: analysis.counts.shards,
       rules: analysis.counts.rules,
       guards: analysis.counts.guards,
-      violations: analysis.violations,
+      legacy_ids: analysis.counts.legacy_ids,
+      budget_only: budgetOnly,
+      violations: relevant,
       session: analysis.session,
       shard_stats: analysis.shardStats,
     },
@@ -411,7 +413,7 @@ export async function runLedger(command: LedgerCommand, global: GlobalOptions): 
         }),
       ]);
     }
-    return lintResult(loaded.context.analysis, command.strict);
+    return lintResult(loaded.context.analysis, command.strict, command.budget);
   }
   if (command.kind === "ledger-add") {
     const loaded = loadContext(global, null, cwd);
@@ -537,7 +539,6 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
         }),
       ]);
     }
-    const id = command.id ?? nextId(context, shardName);
     const owner = command.owner ?? shardIndex.owner;
 
     if (command.evidence.length === 0) {
@@ -595,7 +596,7 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
     const dates = command.entryKind === "seen" ? (command.dates.length > 0 ? command.dates : [...new Set(evidence.map((item) => instantDate(item.observed_at)).filter((item): item is string => item !== null))]) : [];
     const since = command.entryKind === "open_since" ? command.since ?? instantDate(command.observedAt) : null;
     entry = {
-      id,
+      id: command.id ?? "",
       statement: command.statement,
       why: command.why,
       kind: command.entryKind,
@@ -642,7 +643,7 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
 
   const filled: Entry = {
     ...entry,
-    id: command.id ?? (entry.id.length > 0 ? entry.id : nextId(context, shardName)),
+    id: command.id ?? (entry.id.length > 0 ? entry.id : contentEntryId(shardName, entry.class_key, firstEvidenceIdentity(entry))),
     shard: shardName,
     owner: command.owner ?? (entry.owner.length > 0 ? entry.owner : shardIndex.owner),
     created_by: entry.created_by.length > 0 ? entry.created_by : by,
@@ -672,12 +673,12 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
   }
   filled.dates = [...new Set(filled.dates)].sort();
 
-  if (!/^L-[a-z][a-z0-9-]*-[0-9]{4}$/.test(filled.id)) {
+  if (entryIdForm(filled.id, shardName) === null) {
     return failureResult(commandName, 3, [
       ledgerFailure("id.invalid", `invalid entry id: ${filled.id}`, {
         path: `${context.ledgerDir}/index.yaml`,
         where: `${context.ledgerDir}/shards/${shardIndex.path}`,
-        what: "Use L-<shard first segment>-<4 digits>, for example L-release-0004.",
+        what: "Omit --id to get the content-addressed id (L-<shard>-<12 hex>), or pass L-<shard>-<12 hex>[-slug] yourself.",
         how: "ratchet ledger lint",
       }),
     ]);
@@ -695,10 +696,22 @@ function runAdd(command: Extract<LedgerCommand, { kind: "ledger-add" }>, context
     ]);
   }
   if (allIds.has(filled.id)) {
+    const existing = [...context.analysis.entries, ...context.analysis.archived].find((record) => record.entry.id === filled.id);
+    if (existing !== undefined && sameIncident(existing.entry, filled)) {
+      return result(
+        commandName,
+        0,
+        `unchanged ${existing.entry.id}  [${existing.entry.severity}] candidate  ${existing.entry.shard}`,
+        { deduplicated: true, entry: entryJson(existing.entry, listContext(context)), dry_run: command.dryRun },
+        [],
+        [],
+        [`unchanged ${existing.entry.id}: the same content-addressed id and evidence already exist`],
+      );
+    }
     return failureResult(commandName, 6, [
-      ledgerFailure("id.duplicate", `${filled.id} already exists`, {
+      ledgerFailure("id.duplicate", `${filled.id} already exists with different content`, {
         path: shardPathFor(context.analysis, context, shardName),
-        what: "Omit --id to get the next free number.",
+        what: "Omit --id to get the content-addressed id for this class_key and evidence, or pick an unused id with a slug suffix.",
         how: "ratchet ledger list --json",
       }),
     ]);

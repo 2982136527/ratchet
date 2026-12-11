@@ -14,7 +14,8 @@ import type {
   ScannerInput,
 } from "../src/tick/model";
 import { classifyPulls, scanFixReleases, scanRedOnMain, scanRepeatFixes, scanReverts } from "../src/tick/scan";
-import { applyProposals, applyProposalsIsolated, chooseShard, entryIdFor, planProposals } from "../src/tick/plan";
+import { applyProposals, applyProposalsIsolated, chooseShard, planProposals } from "../src/tick/plan";
+import { contentEntryId, evidenceIdentity } from "../src/ledger/ids";
 import { violation } from "../src/ledger/messages";
 import { hasCostMarker } from "../src/ledger/evidence";
 import { runTick } from "../src/tick/run";
@@ -607,13 +608,7 @@ describe("tick idempotency", () => {
 
     const second = await runTick({ ...options, sources: [...options.sources], reader: fakeReader() });
     const reportSecond = readFileSync(join(root, "docs/ledger/ticks", `${String(second.data.tick_id)}.json`), "utf8");
-    const strip = (text: string): string => {
-      const value = JSON.parse(text) as Record<string, unknown>;
-      delete value.started_at;
-      delete value.finished_at;
-      return JSON.stringify(value);
-    };
-    expect(JSON.parse(strip(reportSecond)) as unknown).toEqual(JSON.parse(strip(reportFirst)) as unknown);
+    expect(reportSecond).toBe(reportFirst);
     expect(readFileSync(join(root, "docs/ledger/shards/verification.yaml"), "utf8")).toBe(shardFirst);
     expect(readFileSync(join(root, "docs/ledger/state/audit.jsonl"), "utf8")).toBe(auditFirst);
     expect(readFileSync(join(root, "docs/ledger/state/seen-events.jsonl"), "utf8")).toBe(seenFirst);
@@ -647,7 +642,7 @@ describe("tick idempotency", () => {
     const release = readFileSync(join(root, "docs/ledger/shards/release.yaml"), "utf8");
     const verification = readFileSync(join(root, "docs/ledger/shards/verification.yaml"), "utf8");
     expect(release).toContain("entries: []");
-    expect(verification).toContain("L-verification-0001");
+    expect(verification).toContain(contentEntryId("verification", "red-ci-failure", evidenceIdentity({ type: "check_run", repo: "acme/app", run_id: "100" })));
     expect(skipped[0]?.class_key).toContain("revert-");
     expect(skipped[0]?.violations[0]?.code).toBe("evidence.url_mismatch");
     const markdown = readFileSync(join(root, "docs/ticks", `${String(result.data.tick_id)}.md`), "utf8");
@@ -703,7 +698,7 @@ describe("tick idempotency", () => {
       reader: fakeReader(),
     });
     expect(result.exitCode).toBe(0);
-    expect(readFileSync(join(root, "docs/ledger/shards/verification-ci.yaml"), "utf8")).toContain("L-verification-0001");
+    expect(readFileSync(join(root, "docs/ledger/shards/verification-ci.yaml"), "utf8")).toMatch(/id: L-verification-[0-9a-f]{12}/);
     expect(existsSync(join(root, "docs/ledger/shards/verification.yaml"))).toBe(false);
   });
 
@@ -775,7 +770,10 @@ describe("proposal planning", () => {
       defaultConfig("acme/app").ledger.budget,
     );
     const entry = applied.shardDocs.get("verification")?.entries[0];
-    expect(entry?.id).toBe("L-verification-0001");
+    const first = finding[0]?.evidence[0];
+    const expected = contentEntryId("verification", finding[0]?.class_key ?? "", first === undefined ? "" : evidenceIdentity(first));
+    expect(entry?.id).toBe(expected);
+    expect(entry?.id).toMatch(/^L-verification-[0-9a-f]{12}$/);
     expect(entry?.state).toBe("candidate");
     expect(entry?.created_by).toBe("alice");
     expect(applied.events[0]?.action).toBe("add");
@@ -815,8 +813,14 @@ describe("namespaced shards", () => {
   });
 
   test("a namespaced shard keeps the entry id prefix of its first segment", () => {
-    expect(entryIdFor("verification/ci", new Set(["L-verification-0005"]))).toBe("L-verification-0006");
-    expect(entryIdFor("verification/release", new Set(["L-verification-0006"]))).toBe("L-verification-0007");
+    const firstEvent = evidenceIdentity({ type: "pr", repo: "acme/app", number: 9 });
+    const id = contentEntryId("verification/ci", "revert", firstEvent);
+    expect(id).toMatch(/^L-verification-[0-9a-f]{12}$/);
+    // The id prefix is the first shard segment, so namespaced shards share it by design.
+    expect(contentEntryId("verification/release", "revert", firstEvent)).toBe(id);
+    // A different event or class_key is a different id, so two writers cannot collide.
+    expect(contentEntryId("verification/ci", "revert", evidenceIdentity({ type: "pr", repo: "acme/app", number: 10 }))).not.toBe(id);
+    expect(contentEntryId("verification/ci", "hotfix", firstEvent)).not.toBe(id);
   });
 });
 
@@ -838,6 +842,8 @@ describe("candidate isolation", () => {
       { name: "release", owner: "role:release-owner", handle: "alice" },
       { name: "verification", owner: "role:verification-owner", handle: "alice" },
     ];
+    const rejectedFirst = s1[0]?.evidence[0];
+    const rejectedReleaseId = contentEntryId("release", s1[0]?.class_key ?? "", rejectedFirst === undefined ? "" : evidenceIdentity(rejectedFirst));
     const isolated = applyProposalsIsolated(
       proposals,
       docs,
@@ -851,14 +857,14 @@ describe("candidate isolation", () => {
           ? [
               violation("schema.invalid", "release candidate rejected", {
                 path: "docs/ledger/shards/release.yaml",
-                entryId: "L-release-0001",
+                entryId: rejectedReleaseId,
               }),
             ]
           : [],
     );
     expect(isolated.skipped).toHaveLength(1);
     expect(isolated.skipped[0]?.proposal.finding.class_key).toBe(s1[0]?.class_key);
-    expect(isolated.skipped[0]?.entry_id).toBe("L-release-0001");
+    expect(isolated.skipped[0]?.entry_id).toBe(rejectedReleaseId);
     expect(isolated.result.shardDocs.get("release")?.entries).toHaveLength(0);
     expect(isolated.result.shardDocs.get("verification")?.entries).toHaveLength(1);
     expect(isolated.result.events.map((event) => event.action)).toEqual(["add"]);

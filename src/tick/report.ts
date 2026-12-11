@@ -8,7 +8,6 @@ export interface ReportFinding {
 export interface RenderInput {
   report: TickReport;
   proposals: ReportFinding[];
-  durationMs: number;
   dryRun: boolean;
   retryCommands: string[];
 }
@@ -150,7 +149,7 @@ export function renderTickMarkdown(input: RenderInput): string {
 
   lines.push("## 5. Cost and failures");
   lines.push("");
-  lines.push(`api calls: ${report.stats.api_calls} · duration: ${input.durationMs}ms · LLM calls: 0`);
+  lines.push(`api calls: ${report.stats.api_calls} · LLM calls: 0`);
   if (report.errors.length === 0) {
     lines.push("");
     lines.push("All enabled sources were readable.");

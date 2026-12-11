@@ -146,8 +146,7 @@ export interface TickReport {
   tick_id: string;
   repo: string;
   status: "complete" | "partial" | "failed";
-  started_at: string;
-  finished_at: string;
+
   window: { from: string; to: string; manual: boolean };
   watermarks: Record<string, { before: string | null; after: string | null }>;
   scanners: Array<{ id: TickSignal; version: string }>;

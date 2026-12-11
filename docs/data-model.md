@@ -235,6 +235,22 @@ created_at: 2026-10-05T12:05:00Z
 updated_at: 2026-10-21T02:00:00Z
 ```
 
+#### 4.3.1 条目 ID
+
+条目 ID 是**内容寻址**的，不是计数器：
+
+```
+L-<shard 第一段>-<sha256(class_key + ":" + first_evidence_id)[0:12]>
+```
+
+`first_evidence_id` 是产出这条 entry 的那个事件的稳定身份（commit sha、run id、`pr` + number、release tag），
+所以同一个事件在两台机器、两个 agent 上算出同一个 ID：重复写入是 no-op，不是冲突。人写的条目可以加可读
+后缀（`L-process-a1b2c3d4e5f6-hotfix-shadowing`）。
+
+v0.1 的 `L-<shard>-<4 位>` 旧 ID **永久合法**，`ledger lint` 两种都接受；`data.legacy_ids` 报出旧 ID
+的条数，让仓库自己看到迁移债务。不要为了迁移改既有 ID：账本里所有引用（`rule.entry_ids`、审计事件）
+都按 ID 指向条目。
+
 #### 字段表
 
 | 字段 | 类型 | 必填 | 约束 | 示例 |
@@ -554,8 +570,6 @@ history_rewritten:
   "tick_id": "T-acme_app-20261211T0200Z",
   "repo": "acme/app",
   "status": "complete",
-  "started_at": "2026-12-11T02:00:03Z",
-  "finished_at": "2026-12-11T02:03:12Z",
   "window": {"from": "2026-12-09T02:00:00Z", "to": "2026-12-11T01:55:00Z", "manual": false},
   "watermarks": {
     "commits": {"before": "9f2c1ab…", "after": "3d4e5f6…"},
@@ -745,7 +759,7 @@ records:
 | --- | --- | --- | --- |
 | `schema.invalid` | error | YAML 不可解析/未知字段/类型错 | 指向文件:行；列出允许字段 |
 | `schema.version_unsupported` | error | `schema_version` > 1 | 升级二进制；不要手改版本号 |
-| `id.invalid` | error | ID 不符合模式 | 用 `L-<shard>-<4位>` |
+| `id.invalid` | error | ID 不符合模式 | 用 `L-<shard>-<12 位小写 hex>`（内容寻址，见 §4.3.1），或沿用旧的 `L-<shard>-<4 位>` |
 | `id.duplicate` | error | active/archive 内重复 | 改 ID 或合并条目 |
 | `id.reused` | error | 新 ID 在 archive 出现过 | 选下一个序号 |
 | `class.duplicate` | error | 两个 active 同 `class_key` | 合并到一条；`observe`/`verify` 追加 |

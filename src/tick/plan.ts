@@ -2,6 +2,7 @@ import type { LedgerBudget } from "../config";
 import type { Entry, Evidence, ShardDoc } from "../ledger/model";
 import type { Violation } from "../ledger/messages";
 import { evidenceKey } from "../ledger/evidence";
+import { contentEntryId, evidenceIdentity } from "../ledger/ids";
 import type { Finding, FindingEvidence } from "./model";
 
 export type ProposalAction = "new_candidate" | "add_evidence" | "verify_open" | "propose_promotion" | "none";
@@ -154,23 +155,6 @@ export function planProposals(
   return proposals;
 }
 
-export function entryIdFor(shard: string, used: Set<string>): string {
-  // A shard name may be namespaced (`verification/ci`); the id prefix stays the
-  // first segment, so splitting a shard never renames an existing entry.
-  const prefix = shard.split("/")[0] ?? shard;
-  let max = 0;
-  for (const id of used) {
-    const match = new RegExp(`^L-${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-(\\d{4})$`).exec(id);
-    if (match?.[1]) max = Math.max(max, Number(match[1]));
-  }
-  let next = max + 1;
-  let id = `L-${prefix}-${String(next).padStart(4, "0")}`;
-  while (used.has(id)) {
-    next += 1;
-    id = `L-${prefix}-${String(next).padStart(4, "0")}`;
-  }
-  return id;
-}
 
 /**
  * Which pipeline a red check belongs to. Namespaced shards (`verification/ci`,
@@ -266,7 +250,16 @@ export function applyProposals(
         applied.push({ proposal, entry_id: null });
         continue;
       }
-      const id = entryIdFor(shard.name, allIds);
+      const first = finding.evidence[0];
+      const id = contentEntryId(
+        shard.name,
+        finding.class_key,
+        first === undefined ? finding.class_key : evidenceIdentity(first),
+      );
+      if (allIds.has(id)) {
+        applied.push({ proposal, entry_id: id });
+        continue;
+      }
       allIds.add(id);
       const evidence = finding.evidence.slice(0, budget.evidence_max).map((item) => findingToEvidence(item, tickId));
       const lastEvidenceAt = evidence.reduce((max, item) => (Date.parse(item.observed_at) > Date.parse(max) ? item.observed_at : max), evidence[0]?.observed_at ?? atIso);
