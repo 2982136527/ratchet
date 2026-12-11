@@ -2,14 +2,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConfigError, loadConfig, type RatchetConfig } from "../../config";
 import { currentBranch, locateGitRoot, runGit } from "../../config/git";
-import { GITHUB_API_BASE, GITHUB_API_VERSION, resolveToken } from "../../gate/github";
+import { GITHUB_API_BASE, GITHUB_API_VERSION, resolveGitHubToken } from "../../gate/github";
 import { VERSION } from "../../version";
 import { loadContext } from "./ledger";
 import { MANAGED_FILES, NEGATIVE_SPACE_SECTIONS, PR_TEMPLATE_PATH, missingTemplateParts } from "../templates";
 import type { CliError, CommandResult, ExitCode, GlobalOptions } from "../types";
 import { error, result } from "../output";
 import type { Command } from "../args";
-import { spawnSync } from "../../runtime";
 
 type DoctorCommand = Extract<Command, { kind: "doctor" }>;
 type Status = "ok" | "warn" | "error" | "skip";
@@ -93,14 +92,16 @@ export async function runDoctor(
     checks.push({
       id: "token.present",
       status: "warn",
-      detail: "no RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
+      detail: command.offline
+        ? "no RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN"
+        : "no token in the environment and `gh auth token` returned nothing",
       issue: error(
         "doctor.token_missing",
         "no GitHub token is visible to this shell",
         "gate verify and tick exit 5 without one, and doctor cannot check token scopes or required checks; offline diagnosis still works.",
-        "RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN",
-        "Export a token with contents:read and actions:read (`export RATCHET_GITHUB_TOKEN=\"$(gh auth token)\"`). CI sets GITHUB_TOKEN for you.",
-        "ratchet doctor",
+        "RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN, or a logged-in gh CLI",
+        "Export a token with contents:read and actions:read, or run `gh auth login`. CI should set RATCHET_NO_KEYRING=1 so a missing token cannot fall back implicitly.",
+        "gh auth status",
       ),
       exitHint: null,
     });
@@ -363,20 +364,11 @@ type TokenLookup =
 
 function resolveDoctorToken(command: DoctorCommand): TokenLookup {
   try {
-    const found = resolveToken();
+    const found = resolveGitHubToken({ allowKeyring: !command.offline });
     if (found !== null) return { kind: "found", token: found.token, source: found.source };
   } catch (caught) {
     const message = caught instanceof Error ? caught.message : String(caught);
     return { kind: "invalid", message };
-  }
-  if (!command.offline) {
-    try {
-      const gh = spawnSync(["gh", "auth", "token"], { timeout: 3000 });
-      const value = gh.exitCode === 0 ? gh.stdout.toString().trim() : "";
-      if (value.length > 0) return { kind: "found", token: value, source: "gh auth token" };
-    } catch {
-      // gh is optional; a missing binary is the same as no token.
-    }
   }
   return { kind: "missing" };
 }
@@ -526,6 +518,68 @@ async function checkTokenScopes(
   return ok("token.scopes", `repository + actions visible · ${repo}`);
 }
 
+export function missingRequiredContexts(required: string[], observed: Iterable<string>): string[] {
+  const seen = new Set(observed);
+  return required.filter((context) => !seen.has(context));
+}
+
+type ObservedContexts = { kind: "ok"; names: string[] } | { kind: "unreadable" };
+
+async function observedContexts(
+  token: string,
+  repo: string,
+  branch: string,
+  required: string[],
+): Promise<ObservedContexts> {
+  const names = new Set<string>();
+  const head = await commitContexts(token, repo, branch);
+  if (head === null) return { kind: "unreadable" };
+  for (const name of head) names.add(name);
+  if (missingRequiredContexts(required, names).length === 0) return { kind: "ok", names: [...names] };
+
+  const pulls = await apiGet(token, `/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=3`);
+  if (pulls.kind === "response" && pulls.status === 200 && Array.isArray(pulls.body)) {
+    for (const raw of pulls.body as Array<{ head?: { sha?: unknown } }>) {
+      const sha = raw?.head?.sha;
+      if (typeof sha !== "string") continue;
+      const contexts = await commitContexts(token, repo, sha);
+      if (contexts === null) continue;
+      for (const name of contexts) names.add(name);
+      if (missingRequiredContexts(required, names).length === 0) break;
+    }
+  }
+  return { kind: "ok", names: [...names] };
+}
+
+async function commitContexts(token: string, repo: string, ref: string): Promise<string[] | null> {
+  const names: string[] = [];
+  const runs = await apiGet(token, `/repos/${repo}/commits/${encodeURIComponent(ref)}/check-runs?per_page=100&filter=all`);
+  if (runs.kind === "network") return null;
+  if (runs.status === 401) return null;
+  if (runs.status === 200) {
+    const body = runs.body as { check_runs?: unknown } | null;
+    if (Array.isArray(body?.check_runs)) {
+      for (const raw of body.check_runs as Array<{ name?: unknown }>) {
+        if (typeof raw?.name === "string" && raw.name.length > 0) names.push(raw.name);
+      }
+    }
+  } else if (runs.status !== 404) {
+    return null;
+  }
+  const statuses = await apiGet(token, `/repos/${repo}/commits/${encodeURIComponent(ref)}/status`);
+  if (statuses.kind === "network") return null;
+  if (statuses.status === 401) return null;
+  if (statuses.status === 200) {
+    const body = statuses.body as { statuses?: unknown } | null;
+    if (Array.isArray(body?.statuses)) {
+      for (const raw of body.statuses as Array<{ context?: unknown }>) {
+        if (typeof raw?.context === "string" && raw.context.length > 0) names.push(raw.context);
+      }
+    }
+  }
+  return names;
+}
+
 async function checkRequiredChecks(
   command: DoctorCommand,
   token: string | null,
@@ -607,6 +661,28 @@ async function checkRequiredChecks(
       ),
       exitHint: null,
     };
+  }
+  const observed = await observedContexts(token, repo, inspected, contexts);
+  if (observed.kind === "ok" && observed.names.length > 0) {
+    const missing = missingRequiredContexts(contexts, observed.names);
+    if (missing.length > 0) {
+      const seen = [...new Set(observed.names)].sort().join(", ");
+      const unknownList = missing.join(", ");
+      return {
+        id: "branch.required_checks",
+        status: "error",
+        detail: `required context(s) never reported: ${unknownList} (saw: ${seen})`,
+        issue: error(
+          "doctor.required_context_unknown",
+          `${inspected} requires ${unknownList}, but recent check runs report ${seen}`,
+          "A required context that no job reports leaves every PR blocked while CI is green; a ruleset that looks configured is not the same as a check that exists.",
+          `the required status checks on ${inspected}`,
+          "Use the exact check-run names GitHub reports. For GitHub Actions the context is the job's `name:` (or the job id), not the workflow's `name:`. Rename the job to match, or change the ruleset context.",
+          `gh api "repos/${repo}/commits/${inspected}/check-runs" --jq '.check_runs[].name'`,
+        ),
+        exitHint: 4,
+      };
+    }
   }
   return ok("branch.required_checks", `${inspected}: ${contexts.join(", ")}`);
 }

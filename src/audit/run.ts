@@ -6,7 +6,7 @@ import { analyzeLedger, type LedgerSettings, type LedgerSnapshot, type SnapshotF
 import type { Analysis } from "../ledger/lint";
 import { parseYamlText } from "../ledger/yaml";
 import { envelopeOf, outcome as result, outcome, problem as error, problem, type Outcome } from "../result";
-import { resolveToken } from "../gate/github";
+import { resolveGitHubToken } from "../gate/github";
 import { GitHubTickReader, TickApiError } from "../tick/github";
 import {
   guardTests,
@@ -175,7 +175,7 @@ class RestAuditReader implements AuditReader {
   private readonly workflows: string[];
   private readonly branch: string;
   constructor(config: RatchetConfig, maxCalls: number) {
-    const token = resolveToken();
+    const token = resolveGitHubToken();
     if (token === null) {
       throw new TickApiError("audit.api_error", "no GitHub token: set RATCHET_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN", false);
     }

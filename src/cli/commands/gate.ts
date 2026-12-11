@@ -8,7 +8,7 @@ import {
   failureFor,
   normalizeFullSha,
   problemFrom,
-  resolveToken,
+  resolveGitHubToken,
   runGate,
   type FailureContext,
   type GateFailure,
@@ -156,7 +156,7 @@ export async function runGateVerify(command: GateCommand, global: GlobalOptions)
   let token: { token: string; source: string } | null = null;
   let tokenProblem: GateProblem | null = null;
   try {
-    token = resolveToken(process.env);
+    token = resolveGitHubToken();
   } catch (caught) {
     tokenProblem = problemFrom(caught);
   }
