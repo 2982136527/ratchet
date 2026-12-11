@@ -75,6 +75,27 @@ jobs:
   # no scheduled tick), so `doctor --offline` exits 4 on the three generated files
   # that do not exist here. The wrapper turns that known policy gap into a warning;
   # any other failure (config 3, internal 1) still fails visibly.
+  budget:
+    name: budget
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      # Post-merge authority: a PR-local check cannot see the sibling PRs that
+      # pushed the shard over budget, so this runs on main and is red on main.
+      - name: Authoritative ledger budget
+        run: bun src/cli/index.ts ledger lint --budget --strict
+
   doctor:
     name: doctor
     runs-on: ubuntu-latest

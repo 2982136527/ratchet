@@ -137,7 +137,7 @@ release_green(sha, workflow) :=
 | --- | --- |
 | **做** | 按源水位线的增量扫描；四个确定性信号：S1 revert、S2 同一 issue 多次修复、S3 red-on-main、S4 发布后窗口内 fix release；产出候选（新建 / 追加证据 / 验证持续 / 建议晋升）；写 tick 报告（md + json）与水位线；幂等；部分失败按源隔离；成本/API 调用预算；`--dry-run`。 |
 | **不做** | 不调用模型（v0.1 无 LLM 分类、无 token 成本）；不做 S5「review 漏掉的验证」（噪声最高，v0.2 再评估）；不直接改 `rules.yaml`、不改 workflow/ruleset、不合并、不修代码；不创建远端 PR（由生成的 workflow 负责提交分支和开 PR）；不跨仓库。 |
-| **验收** | 同一窗口跑 3 次，输出字节级一致（除 `started_at`/`finished_at` 与 `tick_id` 的时间部分）；窗口内每个 merged PR 都有 `reviewed` 或 `excluded` 分类；水位线只在源成功后前进；72h 空窗补跑无重复候选；tick PR 不含 `rules.yaml` 变更。 |
+| **验收** | 同一窗口跑 3 次（或两台机器各跑一次），输出字节级一致（`tick_id` 由窗口推导，不含运行时刻）；窗口内每个 merged PR 都有 `reviewed` 或 `excluded` 分类；水位线只在源成功后前进；72h 空窗补跑无重复候选；tick PR 不含 `rules.yaml` 变更。 |
 
 tick 的「形式主义」防线：`classified_prs + excluded_prs == merged_prs` 是硬校验；覆盖率 < `tick.coverage_target`（默认 1.0：每个 merged PR 都必须有分类或排除理由）时 exit 4；连续两个季度有效发现密度 <3/100 时，审计报告建议停掉该信号源，而不是继续跑。
 

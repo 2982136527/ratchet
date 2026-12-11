@@ -555,7 +555,7 @@ ratchet ledger add (--from <file|-> | --statement S --why W --kind seen|open_sin
 | `--severity` | S1/S2/S3；只影响晋升阈值与排序，不是优先级 |
 | `--shard` | 必须存在于 `index.yaml`；缺省 `core` |
 | `--owner` | 角色 ID（`role:...`）；缺省取分片 owner |
-| `--id` | 缺省自动分配 `L-<shard首段>-<4位>`；不接受已存在/已归档 ID |
+| `--id` | 缺省按 `class_key` + 第一条证据生成内容寻址 ID（`L-<shard首段>-<12 位 hex>`，同一事件在任何机器上一致）；也接受旧的 `L-<shard首段>-<4 位>` 与带 slug 的新形式；不接受已存在/已归档 ID |
 | `--rule-id` | 晋升时缺省 `R-<entry 后缀>`（如 `L-runtime-0042` → `R-runtime-0042`） |
 | `--date` | 仅 `seen`；可重复；每个日期必须等于某条 evidence 的 `observed_at` 日期 |
 | `--since` | 仅 `open_since`；缺省取最早 evidence 日期 |
@@ -767,12 +767,16 @@ retired L-ci-0007  reason=sunset  by=alice
 ### 5.7 `ratchet ledger lint`
 
 ```
-ratchet ledger lint [--path <dir>] [--strict] [--online] [--json] [--no-color]
+ratchet ledger lint [--path <dir>] [--budget] [--strict] [--online] [--json] [--no-color]
 ```
 
 - 默认离线：schema、ID、日期、状态、预算、守卫注册、禁用字段、审计事件完整性。
 - `--online`：额外解析证据链接（sha 是否还在、PR/issue 是否存在、tag 是否存在）；失败标 `stale_evidence`，不删除条目。
 - `--strict`：`warning` 也导致 exit 4（用于季度审计，不用于每个 PR）。
+- `--budget`：只报预算类违规（`shard.over_budget`、`session.over_budget`、`promotion.rules_over_budget`），
+  其余离线检查跳过。这是**合并后的权威预算检查**：PR 里的 `ledger lint` 只给快速结论，`main` 上的
+  `ratchet ledger lint --budget --strict`（ci 的 `budget` job，只在 push 到 main 时跑）才是最终判定，
+  超预算就是红，消息点名分片、超出量和拆分方式（`shards/<name>-2.yaml` + `index.yaml`）。
 
 人类输出（有违规）：
 

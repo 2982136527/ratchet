@@ -10,6 +10,7 @@ import type {
   WatermarksDoc,
 } from "./model";
 import { RETIRE_REASONS, SEVERITIES } from "./model";
+import { entryIdForm, isLegacyEntryId, shardPrefix } from "./ids";
 import {
   parseArchive,
   parseBreakGlass,
@@ -124,7 +125,7 @@ export interface Analysis {
   rules: RuleRecord[];
   guards: GuardRecord[];
   violations: Violation[];
-  counts: { entries: number; archived: number; shards: number; rules: number; guards: number };
+  counts: { entries: number; archived: number; shards: number; rules: number; guards: number; legacy_ids: number };
   shardStats: ShardStat[];
   session: SessionStat;
   repoRoot: string;
@@ -196,13 +197,10 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
     out.push(violation(code, message, { path, entryId: id, ...extra }));
   };
 
-  if (!/^L-[a-z][a-z0-9-]*-[0-9]{4}$/.test(id)) {
+  if (entryIdForm(id, "") === null) {
     push("id.invalid", `invalid entry id: ${id}`);
-  } else if (entry.shard.length > 0) {
-    const prefix = entry.shard.split("/")[0] ?? "";
-    if (!id.startsWith(`L-${prefix}-`)) {
-      push("id.invalid", `${id} must start with L-${prefix}- to match shard ${entry.shard}`);
-    }
+  } else if (entry.shard.length > 0 && entryIdForm(id, entry.shard) === null) {
+    push("id.invalid", `${id} must start with L-${shardPrefix(entry.shard)}- to match shard ${entry.shard}`);
   }
 
   if (entry.statement.length === 0) push("schema.invalid", `${id}: statement is empty`);
@@ -714,10 +712,14 @@ export function analyzeLedger(snapshot: LedgerSnapshot, settings: LedgerSettings
     if (stat.entries > budget.shard_max_entries) over.push(`${stat.entries}/${budget.shard_max_entries} entries`);
     if (stat.bytes > budget.shard_max_bytes) over.push(`${stat.bytes}/${budget.shard_max_bytes} bytes`);
     if (over.length > 0) {
+      const overLines = Math.max(0, stat.lines - budget.shard_max_lines);
+      const perEntry = stat.entries > 0 ? Math.max(1, Math.round(stat.lines / stat.entries)) : 1;
+      const moveCount = Math.max(1, Math.ceil(overLines / perEntry));
+      const suggestion = `${snapshot.ledgerDir}/shards/${(raw.shard.split("/")[0] ?? raw.shard)}-2.yaml`;
       violations.push(
         violation("shard.over_budget", `${display} is over budget: ${over.join(", ")}`, {
           path: display,
-          what: `Merge entries with the same class_key, or retire entries with no evidence in ${settings.sunset_days} days; do not raise shard_max_lines.`,
+          what: `Split ${raw.shard}: move about ${moveCount} entries into ${suggestion} and list it in index.yaml under the same owner (that is how verification/ci and verification/release were split), or merge entries that share a class_key; do not raise shard_max_lines.`,
         }),
       );
     }
@@ -944,6 +946,7 @@ export function analyzeLedger(snapshot: LedgerSnapshot, settings: LedgerSettings
       shards: shardStats.length,
       rules: rulesDoc.rules.length,
       guards: guardsDoc.guards.length,
+      legacy_ids: [...entries, ...archived].filter((record) => isLegacyEntryId(record.entry.id)).length,
     },
     shardStats,
     session,

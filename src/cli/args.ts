@@ -46,6 +46,7 @@ export type Command =
       path: string | null;
       strict: boolean;
       online: boolean;
+      budget: boolean;
     }
   | {
       kind: "ledger-add";
@@ -434,12 +435,17 @@ function parseLedgerLint(argv: string[]): Command {
   let path: string | null = null;
   let strict = false;
   let online = false;
+  let budget = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === undefined) break;
     if (arg === "--help" || arg === "-h") return { kind: "help", topic: "ledger" };
     if (arg === "--strict") {
       strict = true;
+      continue;
+    }
+    if (arg === "--budget") {
+      budget = true;
       continue;
     }
     if (arg === "--online") {
@@ -454,7 +460,7 @@ function parseLedgerLint(argv: string[]): Command {
     }
     throw new UsageError(`unknown option for ledger lint: ${arg}`);
   }
-  return { kind: "ledger-lint", path, strict, online };
+  return { kind: "ledger-lint", path, strict, online, budget };
 }
 
 function parseLedgerAdd(argv: string[]): Command {

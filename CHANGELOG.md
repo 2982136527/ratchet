@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Content-addressed entry ids: `L-<shard>-<sha256(class_key + ":" + first_evidence_id)[0:12]>`, so the
+  same event on two machines produces the same id and a duplicate write is a no-op. v0.1's counted
+  `L-<shard>-<4 digits>` stays valid, and `ledger lint` reports `legacy_ids` in its data (ADR-0005 D1).
+- `ratchet ledger lint --budget`: the budget-only verdict (`shard.over_budget`, `session.over_budget`,
+  `promotion.rules_over_budget`). A `budget` job runs it with `--strict` on pushes to `main`, which is
+  the authoritative check after a merge (ADR-0005 D2).
+
+### Changed
+
+- `ledger add` mints the content-addressed id when `--id` is omitted; adding the same event twice
+  reports `unchanged` and writes nothing.
+- `ledger lint` names the overflow and the split (`shards/<name>-2.yaml` plus `index.yaml`) in
+  `shard.over_budget` instead of only totals.
+- Tick reports (`ticks/<tick_id>.json` and the markdown report) no longer carry
+  `started_at` / `finished_at` / `duration`, so two machines ticking the same window write
+  byte-identical files (ADR-0005 D5).
+
+### Fixed
+
+- Two writers could mint the same counted entry id for different events, so a merge produced
+  `id.duplicate` for two entries that were both legitimate.
+
 ## [0.1.5] - 2026-12-11
 
 ### Added

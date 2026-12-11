@@ -749,8 +749,7 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     tick_id: tickId,
     repo: config.repo,
     status: allFailed ? "failed" : failedSources.length > 0 ? "partial" : "complete",
-    started_at: iso(startedMs),
-    finished_at: iso(Date.now()),
+
     window: { from: iso(reportWindow.from), to: iso(reportWindow.to), manual: options.since !== null },
     watermarks: Object.fromEntries(
       [...states.entries()].map(([source, state]) => [
@@ -801,7 +800,6 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
   const markdownText = renderTickMarkdown({
     report,
     proposals: proposals.map((proposal) => ({ proposal })),
-    durationMs: Date.now() - startedMs,
     dryRun: options.dryRun,
     retryCommands: failedSources.map(([source, state]) => `ratchet tick run --source ${source} --since ${iso(state.from)}`),
   });

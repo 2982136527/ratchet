@@ -57,7 +57,7 @@ const GATE_OPTIONS = `GATE VERIFY OPTIONS
   --json               JSON envelope (also available globally)`;
 
 const LEDGER_OPTIONS = `LEDGER OPTIONS
-  lint:    --path <dir>  --strict  --online (not wired in v0.1; exits 5)
+  lint:    --path <dir>  --budget  --strict  --online (not wired in v0.1; exits 5)
   add:     --from <file|-> | --statement --why --kind seen|open_since --class-key
            --evidence <spec> --observed-at <ISO8601>  --severity S1|S2|S3
            --shard <name> --owner role:<name> --id L-... --by <handle>

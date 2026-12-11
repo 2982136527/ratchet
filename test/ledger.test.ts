@@ -82,9 +82,26 @@ ${evidence}
 `;
 }
 
+const addCounters = new Map<string, number>();
+
+function nextTestId(repo: string, shard: string): string {
+  const prefix = shard.split("/")[0] ?? shard;
+  const key = `${repo}:${prefix}`;
+  const next = (addCounters.get(key) ?? 0) + 1;
+  addCounters.set(key, next);
+  return `L-${prefix}-${String(next).padStart(4, "0")}`;
+}
+
+function shardOf(extra: string[]): string {
+  const index = extra.indexOf("--shard");
+  return index >= 0 && extra[index + 1] !== undefined ? (extra[index + 1] as string) : "release";
+}
+
 function addFrom(repo: string, body: string, extra: string[] = []): ReturnType<typeof run> {
   write(repo, "entry.yaml", body);
-  return run(["ledger", "add", "--from", "entry.yaml", "--shard", "release", ...extra], repo);
+  const withShard = extra.includes("--shard") ? extra : [...extra, "--shard", "release"];
+  const withId = withShard.includes("--id") ? withShard : [...withShard, "--id", nextTestId(repo, shardOf(withShard))];
+  return run(["ledger", "add", "--from", "entry.yaml", ...withId], repo);
 }
 
 function flagAdd(repo: string, evidence: string | null, extra: string[] = []): ReturnType<typeof run> {
@@ -105,7 +122,8 @@ function flagAdd(repo: string, evidence: string | null, extra: string[] = []): R
     "release",
   ];
   if (evidence !== null) args.push("--evidence", evidence, "--observed-at", `${daysAgo(5)}T12:00:00Z`);
-  return run([...args, ...extra], repo);
+  const withId = extra.includes("--id") ? extra : [...extra, "--id", nextTestId(repo, shardOf([...args, ...extra]))];
+  return run([...args, ...withId], repo);
 }
 
 function promote(repo: string, id: string, extra: string[] = []): ReturnType<typeof run> {
@@ -159,6 +177,8 @@ test("lint rejects seen dates on an open_since entry", () => {
       "--class-key", "windows-race-open",
       "--severity", "S2",
       "--shard", "release",
+      "--id", "L-release-0001",
+      "--id", "L-release-0001",
       "--evidence", "issue:acme/app#777",
       "--observed-at", `${daysAgo(90)}T10:00:00Z`,
       "--since", daysAgo(90),
@@ -512,6 +532,7 @@ test("retire reason=sunset works once the entry is past its sunset", () => {
       "--class-key", "windows-race-open",
       "--severity", "S2",
       "--shard", "release",
+      "--id", "L-release-0001",
       "--evidence", "issue:acme/app#777",
       "--observed-at", `${daysAgo(400)}T10:00:00Z`,
       "--since", daysAgo(400),

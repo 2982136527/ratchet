@@ -47,6 +47,9 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
 - 步骤：`bun install --frozen-lockfile` → `bun run lint` → `bun run build` → `bun test`。
 - `concurrency.cancel-in-progress` 只对非 main 生效；main 的 run 不被下一次 push 取消。
   **cancelled 不是绿**，这是 10-05 的直接教训（见 [L-release-0002](ledger/shards/release.yaml)）。
+- **`budget`**（`push` 到 `main` 时才跑）：`bun src/cli/index.ts ledger lint --budget --strict`。
+  PR 里的 `ledger lint` 只给快速结论；两个各自的 PR 都合法、合并后分片超预算的情况只有这条能看见
+  （ADR-0005 D2）。超预算 = 红，消息点名分片、超出量，并给出把条目拆到 `shards/<name>-2.yaml` 的做法。
 - 另有 `cross-build`（五个目标）与 `windows-smoke`。`windows-smoke` 在 `windows-latest` 上构建
   `ratchet-windows-x64.exe`、跑 `--version`、在临时仓库 `ratchet init`，并对已知绿 SHA
   `0390ef5…` 跑 `gate verify` 断言 exit 0。它是**观察项，不在 required checks 里**：先收集真机
