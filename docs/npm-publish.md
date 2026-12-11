@@ -126,6 +126,16 @@ tag 不可移动，所以：
 - README / site / release body 在第一次真正发布之前保持 “npm — coming soon”；
   发布成功后单独一个 PR 把安装命令改成 `npm i -g @ratchet-dev/cli`（中英同步，`readme-pair` 会拦）。
 
+已发生：
+
+- 第一次发布是 **`v0.1.3`**（2026-12-10T23:00:25Z）。包当时是 restricted，PR #18 改成 public 之后
+  才用 run `48668668380` 证明匿名可装。
+- **`v0.1.4`** 是第二次、也是第一次全绿走完的一次：`publish-npm` run `48685576721` 发布 `0.1.4`，
+  provenance 是 `slsa.dev/provenance/v1`，`dist-tags.latest = 0.1.4`。
+- README 在合并 v0.1.4 之前就改成了 `npm install -g @ratchet-dev/cli`，但 **`scripts/release-body.ts`
+  里那句 “npm — coming soon” 没有跟着删**，所以 v0.1.4 的 release notes 发出时仍写着
+  “not on the registry yet”。同批修掉。
+
 ## 6. 失败恢复
 
 - `EPUBLISHCONFLICT`（版本已存在）：同一版本不可重发。修前进，发下一个 patch；不要删 release、
@@ -152,6 +162,14 @@ npm view @ratchet-dev/cli dist-tags
 ```
 
 npmjs.com 的版本页应显示 provenance（由 `publish-npm.yml` 在公开仓库上签名）。
+
+发布后立刻查会看到两种 404，含义完全不同，都不能直接当成“发布失败”：
+
+- **packument 根 404**（`registry.npmjs.org/@ratchet-dev%2fcli`）→ 包是 restricted，不是延迟；
+  修法是 PR #18 那条（改包可见性，再用匿名 `npm view` 证明）。
+- **根 200、版本 manifest 404**（`.../cli/<version>`）→ registry 复制延迟。v0.1.4 的发布在 `00:54:07Z`，
+  版本 URL 到 `00:56:18Z` 才变 200。带随机 query 轮询版本 URL
+  （`?cb=$(date +%s%N)`），不要只看一次就判失败。
 
 ## 8. 安全边界
 
