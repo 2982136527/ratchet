@@ -1,6 +1,6 @@
 {
   "name": "ratchet",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Process-native guardrails for agent-written code: exact-SHA release gates, a git-backed lessons ledger, and scheduled review ticks.",

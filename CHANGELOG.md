@@ -5,7 +5,23 @@ All notable changes to Ratchet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-11
+
+Crew mode: several agents and at least one human writing one ledger at once. Concurrent writes
+converge instead of colliding, the budget verdict becomes authoritative after merge, and agent
+identity gets a checked-in registry that `lint` and `doctor` check.
+
+### Compatibility
+
+- No migration. Existing ledgers keep working: counted `L-<shard>-<4 digits>` ids stay valid, `ledger
+  lint` counts them in `legacy_ids` and never rewrites them, and `ratchet init` without `--crew`
+  writes the same files as v0.1.5.
+- `ratchet init --crew`, `ratchet ledger verify`, and `ledger lint --budget` are new commands and
+  flags; a v0.1 binary rejects them, so move a workflow's pin to `v0.2.0` before adding `--budget`.
+- The three agent lint findings only fire on entries (and rules) that set `author_agent`, so a
+  repository without a registry gains no new errors until an agent writes.
+- `ledger verify` changes meaning: v0.1's documented `open_since` verify subcommand was never wired,
+  so no working command disappears; the name now re-checks every promoted entry.
 
 ### Added
 
