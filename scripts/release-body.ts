@@ -15,6 +15,7 @@ const checksumsPath = arg("checksums") ?? "SHA256SUMS";
 const sha = arg("sha") ?? "";
 const runUrl = arg("run-url") ?? "";
 const repo = arg("repo") ?? "2982136527/ratchet";
+const npmVersion = version.replace(/^v/, "");
 
 const checksums = readFileSync(checksumsPath, "utf8").trim();
 if (checksums.length === 0) throw new Error(`${checksumsPath} is empty`);
@@ -61,10 +62,10 @@ irm ${rawRepo}/install.ps1 | iex
 npm install -g @ratchet-dev/cli
 \`\`\`
 
-**Already have Bun** — runs the CLI from this repository with no binary download:
+**Already have Bun** — runs the published CLI with no global install:
 
 \`\`\`bash
-bunx --bun github:${repo} --version
+bunx @ratchet-dev/cli@${npmVersion} --version
 \`\`\`
 
 Install a specific version by passing \`--version ${version}\` to either install script.
