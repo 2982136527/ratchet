@@ -322,6 +322,7 @@ How to verify: ratchet init --github --dry-run
 | --- | --- | --- |
 | `git.present` | `git --version` 可执行 | 缺失 `error` → 4 |
 | `config.parse` | `ratchet.yaml` 可解析、键已知 | `error` → 3 |
+| `code.config` | 配置的 provider key 可见且格式正确 | 缺 key → `warn`；格式错误 → `error` → 3 |
 | `ledger.lint` | 复用 `ledger lint` 的离线判定 | 违规 `error` → 4；缺 `index.yaml` → 3；有 warning → `warn` |
 | `workflow.gate` | `ratchet-gate.yml` 存在，且 `RATCHET_REF` 是 40 位 SHA | 缺失 → 4；未 pin → `warn` |
 | `workflow.reviewed_head` | `ratchet-reviewed-head.yml` 存在 | 缺失 → 4 |
@@ -349,6 +350,7 @@ Ratchet doctor · owner/repo · ratchet 0.1.2
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
+  warn  code.config              openai-compatible · gpt-4.1-mini · OPENAI_API_KEY not set
   ok    ledger.lint              0 entries · 3 shards · 0 errors
   ok    workflow.gate            .github/workflows/ratchet-gate.yml · pinned
   ok    workflow.reviewed_head   .github/workflows/ratchet-reviewed-head.yml
@@ -362,7 +364,7 @@ Ratchet doctor · owner/repo · ratchet 0.1.2
         What to write: Settings -> Branches -> Add ruleset, or copy the `gh api .../rulesets` command from docs/adopt.md (needs admin).
         How to verify: gh api repos/owner/repo/rules/branches/main
 
-0 errors · 1 warning · 0 skipped
+0 errors · 2 warnings · 0 skipped
 ```
 
 `warn` 的四段修复内嵌在该行之后；`error` 的完整四段写到 stderr（与其它命令一致），所以 `--json`

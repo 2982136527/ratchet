@@ -183,7 +183,8 @@ test("doctor warns about a missing token, exits 0, and fails under --strict", ()
   expect(result.exitCode).toBe(0);
   const stdout = result.stdout.toString();
   expect(stdout).toContain("warn  token.present");
-  expect(stdout).toContain("0 errors · 1 warning · 3 skipped");
+  expect(stdout).toContain("warn  code.config");
+  expect(stdout).toContain("0 errors · 2 warnings · 3 skipped");
 
   const strict = run(["doctor", "--offline", "--strict"], repo);
   expect(strict.exitCode).toBe(4);

@@ -193,6 +193,7 @@ Ratchet doctor · you/repo · ratchet 0.3.0
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
+  warn  code.config              openai-compatible · gpt-4.1-mini · OPENAI_API_KEY not set
   ok    ledger.lint              0 entries · 3 shards · 0 errors
   ok    workflow.gate            .github/workflows/ratchet-gate.yml · pinned
   ok    workflow.reviewed_head   .github/workflows/ratchet-reviewed-head.yml
@@ -206,7 +207,7 @@ Ratchet doctor · you/repo · ratchet 0.3.0
         What to write: Settings -> Branches -> Add ruleset, or copy the `gh api .../rulesets` command from docs/adopt.md (needs admin).
         How to verify: gh api repos/you/repo/rules/branches/main
 
-0 errors · 1 warning · 0 skipped
+0 errors · 2 warnings · 0 skipped
 ```
 
 `doctor` is read-only. It checks:
@@ -215,6 +216,7 @@ Ratchet doctor · you/repo · ratchet 0.3.0
 | --- | --- |
 | `git.present` | Is git on `PATH`? |
 | `config.parse` | Does `ratchet.yaml` parse, and are its keys known? |
+| `code.config` | Is the configured provider key visible and well-formed? A missing key is a warning; a malformed key is an error. |
 | `ledger.lint` | Does the ledger satisfy the schema and the byte/line budget? |
 | `workflow.gate` / `workflow.reviewed_head` / `workflow.tick` | Are all three workflows present, and is `RATCHET_REF` a full SHA? |
 | `template.reviewed_head` | Does the PR template have the `Reviewed-head` slot and the three negative-space sections? |
@@ -227,7 +229,7 @@ Exit codes:
 
 - `0` — usable. Warnings are allowed; they describe work that needs admin rights or a token.
 - `4` — an error, or any warning under `--strict`.
-- `3` — `ratchet.yaml` or the ledger is unreadable; fix that first.
+- `3` — `ratchet.yaml` or the ledger is unreadable, or a configured provider key is malformed; fix that first.
 - `5` — the token was rejected or the network is unreachable. Run `--offline` to separate the two.
 - `2` — usage error.
 

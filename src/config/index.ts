@@ -19,6 +19,63 @@ export interface ReviewConfig {
   mode: ReviewMode;
 }
 
+export type CodeProvider = "openai-compatible" | "anthropic";
+export type CodePermission = "allow" | "ask" | "deny";
+
+export interface CodePermissions {
+  read: CodePermission;
+  write: CodePermission;
+  edit: CodePermission;
+  grep: CodePermission;
+  glob: CodePermission;
+  bash: CodePermission;
+  ask_user: CodePermission;
+  note: CodePermission;
+}
+
+export interface CodeConfig {
+  provider: CodeProvider;
+  model: string;
+  base_url: string | null;
+  max_turns: number;
+  compact_at: number;
+  permissions: CodePermissions;
+  gated_commands: string[];
+}
+
+export const CODE_PERMISSIONS = ["read", "write", "edit", "grep", "glob", "bash", "ask_user", "note"] as const;
+export const DEFAULT_GATED_COMMANDS = [
+  "git tag",
+  "git push --tags",
+  "npm publish",
+  "gh release create",
+  "cargo publish",
+  "docker push",
+];
+export const DEFAULT_CODE_MODEL = "gpt-4.1-mini";
+export const DEFAULT_CODE_COMPACT_AT = 60_000;
+
+export function defaultCodeConfig(): CodeConfig {
+  return {
+    provider: "openai-compatible",
+    model: DEFAULT_CODE_MODEL,
+    base_url: null,
+    max_turns: 40,
+    compact_at: DEFAULT_CODE_COMPACT_AT,
+    permissions: {
+      read: "allow",
+      write: "ask",
+      edit: "ask",
+      grep: "allow",
+      glob: "allow",
+      bash: "ask",
+      ask_user: "allow",
+      note: "allow",
+    },
+    gated_commands: [...DEFAULT_GATED_COMMANDS],
+  };
+}
+
 export interface LedgerBudget {
   shard_max_lines: number;
   shard_max_entries: number;
@@ -70,6 +127,7 @@ export interface RatchetConfig {
   default_branch: string;
   gate: GateConfig;
   review: ReviewConfig;
+  code: CodeConfig;
   ledger: LedgerConfig;
   tick: TickConfig;
   audit: AuditConfig;
@@ -94,6 +152,7 @@ export function defaultConfig(repo: string, defaultBranch = "main", ledgerDir = 
     review: {
       mode: "approval",
     },
+    code: defaultCodeConfig(),
     ledger: {
       dir: ledgerDir,
       budget: {
@@ -137,6 +196,19 @@ export function defaultConfig(repo: string, defaultBranch = "main", ledgerDir = 
   };
 }
 
+function serializeCodeConfig(code: CodeConfig): string {
+  const baseUrl = code.base_url === null ? "" : `  base_url: ${JSON.stringify(code.base_url)}\n`;
+  return `code:
+  provider: ${code.provider}
+  model: ${JSON.stringify(code.model)}
+${baseUrl}  max_turns: ${code.max_turns}
+  compact_at: ${code.compact_at}
+  permissions:
+${CODE_PERMISSIONS.map((permission) => `    ${permission}: ${code.permissions[permission]}`).join("\n")}
+  gated_commands:
+${code.gated_commands.map((command) => `    - ${JSON.stringify(command)}`).join("\n")}`;
+}
+
 export function serializeConfig(config: RatchetConfig): string {
   return `schema_version: 1
 repo: ${config.repo}
@@ -149,6 +221,8 @@ gate:
 
 review:
   mode: ${config.review.mode}
+
+${serializeCodeConfig(config.code)}
 
 ledger:
   dir: ${JSON.stringify(config.ledger.dir)}
@@ -210,7 +284,7 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
     throw new ConfigError(`${file}: ${message}`);
   };
   const object = expectObject(value, "top level", fail);
-  onlyKeys(object, ["schema_version", "repo", "default_branch", "gate", "review", "ledger", "tick", "audit"], "top level", fail);
+  onlyKeys(object, ["schema_version", "repo", "default_branch", "gate", "review", "code", "ledger", "tick", "audit"], "top level", fail);
 
   if (object.schema_version !== 1) fail("schema_version must be 1");
 
@@ -241,6 +315,39 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
   const reviewMode = review.mode === undefined ? "self-signed" : expectString(review.mode, "review.mode", fail);
   if (reviewMode !== "approval" && reviewMode !== "self-signed") {
     fail("review.mode must be approval or self-signed");
+  }
+
+  const defaults = defaultCodeConfig();
+  const code = object.code === undefined ? {} : expectObject(object.code, "code", fail);
+  onlyKeys(code, ["provider", "model", "base_url", "max_turns", "compact_at", "permissions", "gated_commands"], "code", fail);
+  const provider = code.provider === undefined ? defaults.provider : expectString(code.provider, "code.provider", fail);
+  if (provider !== "openai-compatible" && provider !== "anthropic") {
+    fail("code.provider must be openai-compatible or anthropic");
+  }
+  const model = code.model === undefined ? defaults.model : expectString(code.model, "code.model", fail);
+  const baseUrl = parseCodeBaseUrl(code.base_url, fail);
+  const maxTurns = code.max_turns === undefined ? defaults.max_turns : expectInt(code.max_turns, "code.max_turns", 1, 1000, fail);
+  const compactAt =
+    code.compact_at === undefined ? defaults.compact_at : expectInt(code.compact_at, "code.compact_at", 1_000, 2_000_000, fail);
+
+  const permissionsObject = code.permissions === undefined ? {} : expectObject(code.permissions, "code.permissions", fail);
+  onlyKeys(permissionsObject, [...CODE_PERMISSIONS], "code.permissions", fail);
+  const permissions = {} as CodePermissions;
+  for (const permission of CODE_PERMISSIONS) {
+    const value = permissionsObject[permission] === undefined ? defaults.permissions[permission] : expectString(permissionsObject[permission], `code.permissions.${permission}`, fail);
+    if (value !== "allow" && value !== "ask" && value !== "deny") {
+      fail(`code.permissions.${permission} must be allow, ask, or deny`);
+    }
+    permissions[permission] = value as CodePermission;
+  }
+
+  const gatedCommands =
+    code.gated_commands === undefined
+      ? [...defaults.gated_commands]
+      : expectStringArray(code.gated_commands, "code.gated_commands", fail);
+  if (gatedCommands.length === 0) fail("code.gated_commands must contain at least one pattern (removing every release guard is not a config option)");
+  for (const command of gatedCommands) {
+    if (/[\u0000-\u001f\u007f]/.test(command)) fail("code.gated_commands must not contain control characters or newlines");
   }
 
   const ledger = expectObject(object.ledger, "ledger", fail);
@@ -331,6 +438,15 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
     review: {
       mode: reviewMode as ReviewMode,
     },
+    code: {
+      provider: provider as CodeProvider,
+      model,
+      base_url: baseUrl,
+      max_turns: maxTurns,
+      compact_at: compactAt,
+      permissions,
+      gated_commands: gatedCommands,
+    },
     ledger: {
       dir: ledgerDir,
       budget: parsedBudget,
@@ -359,6 +475,22 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
 }
 
 type Fail = (message: string) => never;
+
+function parseCodeBaseUrl(value: unknown, fail: Fail): string | null {
+  if (value === undefined || value === null) return null;
+  const raw = expectString(value, "code.base_url", fail);
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    fail("code.base_url must be an absolute http(s) URL");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") fail("code.base_url must use http or https");
+  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
+    fail("code.base_url must not contain credentials, a query, or a fragment; keep keys in the environment");
+  }
+  return raw.replace(/\/+$/, "");
+}
 
 function expectObject(value: unknown, path: string, fail: Fail): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
