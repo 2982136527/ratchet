@@ -433,7 +433,7 @@ ratchet doctor
 一个会自己变的发布门禁不是门禁。升级到新 release 的步骤：
 
 ```bash
-# 1. 看当前 CLI 会写什么。改过 workflow 的话，手改两处 RATCHET_REF，
+# 1. 看当前 CLI 会写什么。改过 workflow 的话，手改 RATCHET_REF 行，
 #    不要用 --force 整体覆盖。
 ratchet init --github --dry-run
 
@@ -473,8 +473,9 @@ ratchet doctor
   [示例仓库](https://github.com/2982136527/ratchet-example)那样手写一条 class key 不含点的 hotfix
   条目。这段历史保留在这里：这个缺陷确实随 v0.1.0 发布过。
 - **`RATCHET_REF` pin 在生成 workflow 的那个 release 上。** 这是故意的：升级二进制不会静默改变
-  门禁。升级时先跑 `ratchet init --github --dry-run` 看 diff，再决定 `--force`（或手改两处
-  `RATCHET_REF`），单独开 PR。
+  门禁。升级时先跑 `ratchet init --github --dry-run` 看 diff，再决定 `--force`（或手改
+  `RATCHET_REF` 行），单独开 PR。pin 的二进制比 `ratchet.yaml` 旧时，`ledger.config` 会以
+  exit 3 报未知键并提示 bump pin（例如到 v0.4.0）；不要靠删键来消错。
 - **`GitHub Actions is not permitted to create or approve pull requests`。** 仓库不允许时，内置的
   `GITHUB_TOKEN` 开不了 tick PR。两条路选一条：**Settings → Actions → General → Workflow permissions →
   允许 GitHub Actions 创建和批准 pull request**，或加一个 `RATCHET_BOT_TOKEN` secret（fine-grained PAT，
@@ -494,6 +495,7 @@ CI 里的 `doctor` job 故意把这个 exit 4 降级成 warning，而那三个�
 | `.github/workflows/ratchet-gate.yml` | `.github/workflows/ci.yml`（lint、ledger lint、build、`bun test`、pack、npm smoke） | 这个仓库**就是**工具本身，`init --github` 出现之前它就有自己的 ci。[ADR-0003](decisions/0003-check-names.md) 保留 `ci` / `reviewed-head` / `readme-pair` 这三个 check 名。 |
 | `.github/workflows/ratchet-reviewed-head.yml` | `.github/workflows/reviewed-head.yml`——同一个谓词，更早的名字 | 改 required check 的名字是一次独立迁移，不是加一个文件的副作用。 |
 | `.github/workflows/ratchet-tick.yml` | `.github/workflows/ratchet-tick.yml`——文件存在，但构建当前 checkout，不 pin `RATCHET_REF` | 拿自己的克隆去 tick，等于用一个已经被替换掉的二进制。doctor 把缺 pin 报成 `workflow.tick` **warn**，不是 error。 |
+| `.github/workflows/ratchet-budget.yml` | `.github/workflows/ratchet-budget.yml`——文件存在，但构建当前 checkout，不 pin `RATCHET_REF` | 预算检查必须读它守护的同一份 `ratchet.yaml`。pin 的旧 CLI 不认识新配置键（例如 v0.4.0 的 `code:`），会把一次配置新增变成 main 的假红。 |
 
 所以在本仓库里 `doctor.workflow_missing` 的含义是「这里不是生成出来的」，不是「坏了」。
 **不要**把 `docs/adopt/workflows/*.yml` 覆盖到手维护的文件上来让它闭嘴：那会把发布门禁和
