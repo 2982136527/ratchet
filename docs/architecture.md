@@ -56,7 +56,7 @@ flowchart LR
 - **`src/cli` 是唯一边缘层。** 它做 I/O、读配置、调 git、渲染错误、决定退出码。
 - **域模块保持纯输入输出。** `gate.verifyExactSha(input, deps)`、`tick.planWindow(...)`、
   `ledger.isWatermarkRegression(...)` 都能在测试里直接调用。
-- **只允许的边**：`cli → {config, gate, ledger, tick, code}`、`tick → ledger`、`code → config`。
+- **只允许的边**：`cli → {config, gate, ledger, tick, code, crew}`、`tick → ledger`、`code → config`、`crew → {config, ledger}`。
   没有环；除 `cli` 外任何模块不得导入 `cli`。`scripts/lint-repo.ts` 机械检查无环与 cli 边界；
   `code` 需要 gate/ledger 时由 `cli` 注入函数（`gate` 运行器、`note` 写入器），所以不新增
   `code → gate/ledger` 的边。

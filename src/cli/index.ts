@@ -12,6 +12,7 @@ import { runAuditCommand } from "./commands/audit";
 import { runStudioCommand } from "./commands/studio";
 import { runCodeCommand } from "./commands/code";
 import { runMerge, runReviewSign } from "./commands/review";
+import { runCrew } from "./commands/crew";
 import { error, printResult, result } from "./output";
 import type { CommandResult, GlobalOptions } from "./types";
 
@@ -110,6 +111,15 @@ async function main(): Promise<number> {
     }
     case "merge": {
       const value = await runMerge(command, global);
+      printResult(value, global);
+      return value.exitCode;
+    }
+    case "crew-plan":
+    case "crew-claim":
+    case "crew-verify":
+    case "crew-release":
+    case "crew-status": {
+      const value = await runCrew(command, global);
       printResult(value, global);
       return value.exitCode;
     }

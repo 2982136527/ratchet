@@ -175,6 +175,42 @@ export type Command =
       kind: "merge";
       pr: number;
       dryRun: boolean;
+    }
+  | {
+      kind: "crew-plan";
+      id: string;
+      title: string;
+      issue: number | null;
+      done: string[];
+      scope: string[];
+      outOfScope: string[];
+      dependsOn: string[];
+      force: boolean;
+      dryRun: boolean;
+    }
+  | {
+      kind: "crew-claim";
+      id: string;
+      owner: string;
+      base: string | null;
+      worktree: string | null;
+      ttlMinutes: number;
+    }
+  | {
+      kind: "crew-verify";
+      id: string;
+      worktree: string | null;
+      noRun: boolean;
+      timeoutMs: number;
+    }
+  | {
+      kind: "crew-release";
+      id: string;
+      owner: string;
+      force: boolean;
+    }
+  | {
+      kind: "crew-status";
     };
 
 export interface ParsedArgs {
@@ -193,6 +229,7 @@ const HELP_COMMAND_TOPICS: Record<string, HelpTopic> = {
   code: "code",
   review: "review sign",
   merge: "merge",
+  crew: "crew",
 };
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -283,8 +320,114 @@ export function parseArgs(argv: string[]): ParsedArgs {
   if (first === "merge") {
     return { global, command: parseMerge(rest.slice(1)) };
   }
+  if (first === "crew") {
+    return { global, command: parseCrew(rest.slice(1)) };
+  }
 
   throw new UsageError(`unknown command: ${first}`);
+}
+
+function parseCrew(argv: string[]): Command {
+  const sub = argv[0];
+  if (sub === undefined || sub === "--help" || sub === "-h") return { kind: "help", topic: "crew" };
+  if (sub === "status") {
+    if (argv.length > 1) throw new UsageError("crew status takes no arguments");
+    return { kind: "crew-status" };
+  }
+  if (sub === "plan") {
+    const id = argv[1];
+    if (id === undefined || id.startsWith("-")) throw new UsageError("crew plan requires a task id");
+    let title: string | null = null;
+    let issue: number | null = null;
+    let force = false;
+    let dryRun = false;
+    const done: string[] = [];
+    const scope: string[] = [];
+    const outOfScope: string[] = [];
+    const dependsOn: string[] = [];
+    for (let index = 2; index < argv.length; index += 1) {
+      const arg = argv[index] as string;
+      if (arg === "--help" || arg === "-h") return { kind: "help", topic: "crew" };
+      if (arg === "--force") { force = true; continue; }
+      if (arg === "--dry-run") { dryRun = true; continue; }
+      const option = readValue(argv, index, arg, arg.split("=")[0] ?? arg);
+      if (option.consumedNext) index += 1;
+      switch (arg.split("=")[0]) {
+        case "--title": title = option.value; break;
+        case "--issue": issue = positive(option.value, "--issue"); break;
+        case "--done": done.push(option.value); break;
+        case "--scope": scope.push(option.value); break;
+        case "--out-of-scope": outOfScope.push(option.value); break;
+        case "--depends-on": dependsOn.push(option.value); break;
+        default: throw new UsageError(`unknown option for crew plan: ${arg}`);
+      }
+    }
+    if (title === null) throw new UsageError("crew plan requires --title");
+    return { kind: "crew-plan", id, title, issue, done, scope, outOfScope, dependsOn, force, dryRun };
+  }
+  if (sub === "claim") {
+    const id = argv[1];
+    if (id === undefined || id.startsWith("-")) throw new UsageError("crew claim requires a task id");
+    let owner: string | null = null;
+    let base: string | null = null;
+    let worktree: string | null = null;
+    let ttlMinutes = 120;
+    for (let index = 2; index < argv.length; index += 1) {
+      const arg = argv[index] as string;
+      if (arg === "--help" || arg === "-h") return { kind: "help", topic: "crew" };
+      const option = readValue(argv, index, arg, arg.split("=")[0] ?? arg);
+      if (option.consumedNext) index += 1;
+      switch (arg.split("=")[0]) {
+        case "--owner": owner = option.value; break;
+        case "--base": base = option.value; break;
+        case "--worktree": worktree = option.value; break;
+        case "--ttl": ttlMinutes = positive(option.value, "--ttl"); break;
+        default: throw new UsageError(`unknown option for crew claim: ${arg}`);
+      }
+    }
+    if (owner === null) throw new UsageError("crew claim requires --owner <thread-code>");
+    return { kind: "crew-claim", id, owner, base, worktree, ttlMinutes };
+  }
+  if (sub === "verify") {
+    const id = argv[1];
+    if (id === undefined || id.startsWith("-")) throw new UsageError("crew verify requires a task id");
+    let worktree: string | null = null;
+    let noRun = false;
+    let timeoutSeconds = 600;
+    for (let index = 2; index < argv.length; index += 1) {
+      const arg = argv[index] as string;
+      if (arg === "--help" || arg === "-h") return { kind: "help", topic: "crew" };
+      if (arg === "--no-run") { noRun = true; continue; }
+      const option = readValue(argv, index, arg, arg.split("=")[0] ?? arg);
+      if (option.consumedNext) index += 1;
+      switch (arg.split("=")[0]) {
+        case "--worktree": worktree = option.value; break;
+        case "--timeout": timeoutSeconds = positive(option.value, "--timeout"); break;
+        default: throw new UsageError(`unknown option for crew verify: ${arg}`);
+      }
+    }
+    return { kind: "crew-verify", id, worktree, noRun, timeoutMs: timeoutSeconds * 1000 };
+  }
+  if (sub === "release") {
+    const id = argv[1];
+    if (id === undefined || id.startsWith("-")) throw new UsageError("crew release requires a task id");
+    let owner: string | null = null;
+    let force = false;
+    for (let index = 2; index < argv.length; index += 1) {
+      const arg = argv[index] as string;
+      if (arg === "--help" || arg === "-h") return { kind: "help", topic: "crew" };
+      if (arg === "--force") { force = true; continue; }
+      const option = readValue(argv, index, arg, arg.split("=")[0] ?? arg);
+      if (option.consumedNext) index += 1;
+      switch (arg.split("=")[0]) {
+        case "--owner": owner = option.value; break;
+        default: throw new UsageError(`unknown option for crew release: ${arg}`);
+      }
+    }
+    if (owner === null) throw new UsageError("crew release requires --owner <thread-code>");
+    return { kind: "crew-release", id, owner, force };
+  }
+  throw new UsageError("crew requires a subcommand: plan, claim, verify, release, or status");
 }
 
 function parseReview(argv: string[]): Command {
