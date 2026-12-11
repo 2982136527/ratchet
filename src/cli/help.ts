@@ -96,7 +96,8 @@ EXIT CODES
   4  POLICY        5  EXTERNAL       6  CONFLICT
 
 gate verify reads GitHub Actions evidence with RATCHET_GITHUB_TOKEN, GH_TOKEN, or
-GITHUB_TOKEN. Missing or ambiguous evidence exits 5: that is deliberate fail-closed
-behavior, not a pass.
+GITHUB_TOKEN; when none is set it falls back to "gh auth token" (RATCHET_NO_KEYRING=1
+disables that fallback, for CI). Missing or ambiguous evidence exits 5: that is
+deliberate fail-closed behavior, not a pass.
 
 Docs: README.md · docs/prd-v0.1.md · docs/cli.md · docs/data-model.md`;

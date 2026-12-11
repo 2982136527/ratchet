@@ -144,8 +144,8 @@ ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 `ratchet.yaml` 里改 `gate.required_workflows`；仓库里没有匹配的 workflow 时 exit 3
 （`workflow_unknown`），消息里带修法——这是配置错误，不是一次绿色通过。
 
-另外，`doctor` 会从 keyring 读 `gh auth token`，但 `gate verify`、`tick run`、`audit` 只读环境变量。
-依赖 `gh` 时先导出：`export GH_TOKEN="$(gh auth token)"`。
+所有命令用同一个解析器：先读 `RATCHET_GITHUB_TOKEN`、`GH_TOKEN`、`GITHUB_TOKEN`，都没有才回退到
+`gh auth token`。CI 里设 `RATCHET_NO_KEYRING=1`，避免 token 缺失时隐式依赖开发机的 keyring。
 
 如果 `~/.local/bin` 不在 `PATH` 里，加上它（`export PATH="$HOME/.local/bin:$PATH"`）。用 `bunx`
 路线时，每条命令前加 `bunx --bun github:2982136527/ratchet`，例如

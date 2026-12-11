@@ -18,8 +18,8 @@
 - 想把新检查设成 required 的话，需要 admin 权限；不设 workflow 也能跑。
 - 本地和 CI 都有 [Bun](https://bun.sh) ≥ 1.4。
 - 一个能读 Actions、checks、issues、pull requests 的 token（`GH_TOKEN`、`GITHUB_TOKEN` 或
-  `RATCHET_GITHUB_TOKEN`）。CLI 只读环境变量，所以先导出：`export GH_TOKEN="$(gh auth token)"`；
-  `ratchet doctor` 自己也能读 gh 的 keyring。
+  `RATCHET_GITHUB_TOKEN`）。所有命令都会回退到 `gh auth token`，本地登录过 gh 就够；CI 里设
+  `RATCHET_NO_KEYRING=1` 并显式传 token。
 
 想先看成品再动自己的仓库，读
 [`2982136527/ratchet-example`](https://github.com/2982136527/ratchet-example)：里面有账本、

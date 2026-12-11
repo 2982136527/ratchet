@@ -175,9 +175,9 @@ called something else, change `gate.required_workflows` in `ratchet.yaml` before
 repository with no matching workflow exits 3 (`workflow_unknown`) with the exact fix, which is a
 configuration error rather than a green run.
 
-Note that `doctor` reads a `gh auth token` from the keyring, but `gate verify`, `tick run`, and
-`audit` only read the environment. Export it first when you rely on `gh`:
-`export GH_TOKEN="$(gh auth token)"`.
+Every command resolves the token the same way: `RATCHET_GITHUB_TOKEN`, `GH_TOKEN`, or
+`GITHUB_TOKEN` first, then `gh auth token` when the environment is empty. Set
+`RATCHET_NO_KEYRING=1` in CI so a missing token cannot fall back to a developer's keyring.
 
 If `~/.local/bin` is not on your `PATH`, add it (`export PATH="$HOME/.local/bin:$PATH"`). With the
 `bunx` route, prefix every command with `bunx --bun github:2982136527/ratchet`, for example

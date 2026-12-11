@@ -25,7 +25,7 @@ ratchet [全局参数] <命令> [<子命令>] [参数]
 | `-V, --version` | | 等价 `ratchet version` |
 
 配置优先级：**命令行参数 > 环境变量 > `ratchet.yaml` > 内置默认值**。
-环境变量：`RATCHET_CONFIG`、`RATCHET_REPO`、`RATCHET_GITHUB_TOKEN`、`GH_TOKEN`、`GITHUB_TOKEN`、`NO_COLOR`、`RATCHET_LOG`（`debug|info|warn|error`）。
+环境变量：`RATCHET_CONFIG`、`RATCHET_REPO`、`RATCHET_GITHUB_TOKEN`、`GH_TOKEN`、`GITHUB_TOKEN`、`RATCHET_NO_KEYRING`、`NO_COLOR`、`RATCHET_LOG`（`debug|info|warn|error`）。
 
 本地前置：`git` 必须在 `PATH` 上。`gate verify` 用 git 定位仓库根（`ratchet.yaml`）；缺失时按 §4.2 的 `gate.git_missing` 处理。
 
@@ -310,12 +310,15 @@ How to verify: ratchet init --github --dry-run
 | `workflow.reviewed_head` | `ratchet-reviewed-head.yml` 存在 | 缺失 → 4 |
 | `workflow.tick` | `ratchet-tick.yml` 存在，且 `RATCHET_REF` 是 40 位 SHA | 缺失 → 4；未 pin → `warn` |
 | `template.reviewed_head` | PR 模板含 `Reviewed-head:` 与负空间三段 | 缺失 → 4 |
-| `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`，或 `gh auth token` | 缺失 → `warn`（`--offline` 时只看环境变量） |
+| `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`；线上还会回退 `gh auth token`（`RATCHET_NO_KEYRING=1` 关闭） | 缺失 → `warn`（`--offline` 时只看环境变量） |
 | `token.scopes` | `GET /repos/{repo}` 与 `/actions/runs?per_page=1` | 401/网络 → 5；403/404 → `warn`；`--offline` → `skip` |
-| `branch.required_checks` | 当前分支（无规则时回退默认分支）的 rules/protection 是否含 reviewed-head workflow 的 `name:`（默认 `ratchet-reviewed-head`） | 缺失 → `warn`；无 token/`--offline`/游离 HEAD → `skip` |
+| `branch.required_checks` | 当前分支（无规则时回退默认分支）的 rules/protection 是否含 reviewed-head workflow 的 `name:`（默认 `ratchet-reviewed-head`），以及每个 required context 是否真的出现在分支 head 或最近 3 个 PR 的 check-runs/statuses 里 | 缺 reviewed-head → `warn`；required context 从未上报 → **4**；无 token/`--offline`/游离 HEAD → `skip` |
 
-`branch.required_checks` 是 warning 而不是 error：设 required checks 需要 admin 权限，而且不回填
-gate 在 tag 时的拒绝。`--strict` 下它变成失败，适合放进采用者自己的 CI。
+`branch.required_checks` 缺 reviewed-head 时是 warning 而不是 error：设 required checks 需要 admin
+权限，而且不回填 gate 在 tag 时的拒绝；`--strict` 下它变成失败，适合放进采用者自己的 CI。
+required context 名字不存在是 **error**：workflow 再绿，PR 也会永远停在 `Expected — Waiting for
+status to be reported`。context 对 GitHub Actions 是 job 的 `name:`（或 job id），不是 workflow 的
+`name:`。比对范围是分支 head 与最近 3 个 PR（含已合并）的 check-runs/statuses；都读不到时 `skip`。
 
 ### 3.3 人类输出
 
@@ -471,9 +474,11 @@ How to verify: ratchet gate verify --sha 9f2c1ab7d3e4f5061728394a5b6c7d8e9f0a1b2
 `src/gate/github.ts`。`verifyExactSha` 不做网络调用，证据通过 `GateEvidence` 注入，单元测试
 全部用 fake transport，不触网。
 
-- **token 顺序**：`RATCHET_GITHUB_TOKEN` > `GH_TOKEN` > `GITHUB_TOKEN`；都没有时 exit 5
-  （`gate.token_missing`），不发匿名请求。token 只进 HTTPS 请求头，不写日志、不写 `--json`、
-  不出现在 `argv`。
+- **token 解析**：`RATCHET_GITHUB_TOKEN` > `GH_TOKEN` > `GITHUB_TOKEN`；三个都没有时回退到
+  `gh auth token`。`RATCHET_NO_KEYRING=1`（或 `true`/`yes`）关闭回退，CI 应当开启。回退也拿不到时
+  exit 5（`gate.token_missing`），不发匿名请求。`gate verify`、`tick run`、`audit`、
+  `ledger promote --online` 与 `doctor` 共用 `src/github/token.ts` 这一个解析器。token 只进 HTTPS
+  请求头，不写日志、不写 `--json`、不出现在 `argv`。
 - **传输**：Bun 内置 `fetch` + `AbortSignal`，10s 连接超时 / 30s 总超时，`redirect: "error"`；
   token 只进请求头。**单次尝试，不自动重试**；403/429 只报告 reset 时间，避免重试风暴。
 - **分页**：workflow 与 run 列表 `per_page=100`、最多 5 页；仍无法唯一分类时 exit 5
