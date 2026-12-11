@@ -18,7 +18,10 @@ ratchet tick run --since 2026-12-01T00:00:00Z --issues     # write candidates an
 (`.github/workflows/ratchet-tick.yml`). `--dry-run` never calls the issue API, even with `--issues`.
 The workflow uses the repository's `issues: write` permission when it runs with `GITHUB_TOKEN`, or the
 `RATCHET_BOT_TOKEN` secret when that is configured. After a successful write, the scheduled
-workflow rebuilds `docs/studio` and commits it with the ledger so `studio-drift` stays green.
+workflow rebuilds `docs/studio` and commits it with the ledger so `studio-drift` stays green. The
+scheduled workflow writes `Agent: ratchet-tick workflow / thread TICK-1` as the first line of its PR.
+`TICK-1` is the reserved author code for the timed tick, not an agent thread; it lets a reviewer's
+`Reviewed-by` be proven different.
 
 ## What an issue contains
 

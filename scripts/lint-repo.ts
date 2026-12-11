@@ -428,7 +428,15 @@ check("workflows encode the gates", () => {
   for (const file of ["ci.yml", "reviewed-head.yml", "release-gate.yml", "readme-pair.yml"]) {
     expect(!read(`.github/workflows/${file}`).includes("pull_request_target"), `${file} uses pull_request_target`);
   }
-  return "ci + reviewed-head + release-gate + readme-pair";
+  const tick = read(".github/workflows/ratchet-tick.yml");
+  for (const token of ["Agent: ratchet-tick workflow / thread TICK-1", "ratchet studio build --out docs/studio", "git add docs/ticks docs/ledger docs/studio"]) {
+    expect(tick.includes(token), `ratchet-tick.yml missing ${token}`);
+  }
+  const adoptTick = read("docs/adopt/workflows/ratchet-tick.yml");
+  for (const token of ["Agent: ratchet-tick workflow / thread TICK-1", "ratchet studio build --out docs/studio", "git add docs/ledger docs/ticks docs/studio"]) {
+    expect(adoptTick.includes(token), `docs/adopt/workflows/ratchet-tick.yml missing ${token}`);
+  }
+  return "ci + reviewed-head + release-gate + readme-pair + tick author";
 });
 
 check("release ships five platforms, checksums, and installers", () => {
