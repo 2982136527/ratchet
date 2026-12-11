@@ -103,6 +103,20 @@ live snapshot for this repository at
 [2982136527.github.io/ratchet/studio/](https://2982136527.github.io/ratchet/studio/), or build your own
 with `ratchet studio build`.
 
+### Code — an agent that cannot ship what it cannot prove (v0.4, in progress)
+
+`ratchet code` is an in-progress v0.4 terminal coding harness (not yet released) that streams from an
+OpenAI-compatible endpoint or Anthropic against a small tool set: `read`, `write`, `edit`, `grep`,
+`glob`, `bash`, `ask_user`, and `note`. By default, `write`, `edit`, and `bash` print the diff or
+exact command and ask for confirmation before running, while each completed message and tool result is
+appended to a local resumable session file. Release commands matching `code.gated_commands` (by
+default `git tag`, `git push --tags`, `npm publish`, `gh release create`, `cargo publish`, and
+`docker push`) cannot be overridden by tool permissions and require `ratchet gate verify` to pass for
+the exact current `HEAD` in the same run. Provider keys (`OPENAI_API_KEY` and `ANTHROPIC_API_KEY`)
+are read only from environment variables and never written to `ratchet.yaml`, session files, logs,
+or error messages; configuration, endpoint resolution, the process brief, and the privacy boundary
+are documented in [docs/code.md](docs/code.md).
+
 ## Where Ratchet fits
 
 Ratchet is an execution and verification plane, not an orchestrator. It owns exact-SHA gates, a
@@ -352,6 +366,9 @@ argued with at release time.
 - **v0.3 — Studio (not released).** One offline page for people who do not write CI: read the ledger,
   its evidence, candidates, ticks, and audit numbers, and see which review claims are proven. It is a
   renderer, not a hosted dashboard; a desktop client is later.
+- **v0.4 — Code (in progress).** A thin terminal harness around OpenAI-compatible and Anthropic
+  providers: a small tool set, session save/resume, deterministic compaction, a process brief, and
+  gated release commands that cannot be talked past.
 - **1.0 — later.** Multi-repo ledgers, app-based tag creation, and an audit dashboard rebuilt from
   git.
 

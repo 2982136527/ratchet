@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { ConfigError, loadConfig, type RatchetConfig } from "../../config";
 import { currentBranch, locateGitRoot, runGit } from "../../config/git";
 import { GITHUB_API_BASE, GITHUB_API_VERSION, resolveGitHubToken } from "../../gate/github";
+import { providerCredentialStatus } from "../../code/providers";
 import { VERSION } from "../../version";
 import { loadContext } from "./ledger";
 import { parseYaml } from "../../config/yaml";
@@ -74,6 +75,7 @@ export async function runDoctor(
   const repo = global.repo ?? config?.repo ?? null;
   const defaultBranch = config?.default_branch ?? "main";
 
+  checks.push(checkCode(config));
   checks.push(checkLedger(global, config, gitAvailable, cwd));
   checks.push(...checkCrew(root, config));
   checks.push(...checkWorkflows(root));
@@ -165,6 +167,32 @@ export async function runDoctor(
       : ["ratchet init --github --dry-run", "ratchet ledger lint", "ratchet doctor"],
     human,
   );
+}
+
+function checkCode(config: RatchetConfig | null): Check {
+  if (config === null) {
+    return skip("code.config", "skipped: ratchet.yaml is unreadable (see config.parse)");
+  }
+  const status = providerCredentialStatus(config.code);
+  const label = `${config.code.provider} · ${config.code.model}`;
+  if (status.ok) {
+    return ok("code.config", `${label} · ${status.envVar} present`);
+  }
+  const missing = status.reason === "missing";
+  return {
+    id: "code.config",
+    status: missing ? "warn" : "error",
+    detail: `${label} · ${status.envVar} ${missing ? "not set" : "is malformed"}`,
+    issue: error(
+      missing ? "doctor.code_key_missing" : "doctor.code_key_invalid",
+      status.message.split("\n")[0] ?? status.message,
+      "Without a usable key, `ratchet code` exits before its first model request; gating and ledger checks are unaffected.",
+      status.envVar,
+      `Export a valid key before starting a session: ${status.message.split("\n")[1]?.trim() ?? `export ${status.envVar}=<your-key>`}`,
+      "ratchet doctor --offline",
+    ),
+    exitHint: missing ? null : 3,
+  };
 }
 
 function checkGit(missing: boolean): Check {

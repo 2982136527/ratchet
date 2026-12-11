@@ -10,6 +10,28 @@ gate:
 review:
   mode: self-signed
 
+code:
+  provider: openai-compatible
+  model: "gpt-4.1-mini"
+  max_turns: 40
+  compact_at: 60000
+  permissions:
+    read: allow
+    write: ask
+    edit: ask
+    grep: allow
+    glob: allow
+    bash: ask
+    ask_user: allow
+    note: allow
+  gated_commands:
+    - "git tag"
+    - "git push --tags"
+    - "npm publish"
+    - "gh release create"
+    - "cargo publish"
+    - "docker push"
+
 ledger:
   dir: docs/ledger
   budget:

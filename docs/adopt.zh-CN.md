@@ -181,6 +181,7 @@ Ratchet doctor · you/repo · ratchet 0.3.0
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
+  warn  code.config              openai-compatible · gpt-4.1-mini · OPENAI_API_KEY not set
   ok    ledger.lint              0 entries · 3 shards · 0 errors
   ok    workflow.gate            .github/workflows/ratchet-gate.yml · pinned
   ok    workflow.reviewed_head   .github/workflows/ratchet-reviewed-head.yml
@@ -194,7 +195,7 @@ Ratchet doctor · you/repo · ratchet 0.3.0
         What to write: Settings -> Branches -> Add ruleset, or copy the `gh api .../rulesets` command from docs/adopt.md (needs admin).
         How to verify: gh api repos/you/repo/rules/branches/main
 
-0 errors · 1 warning · 0 skipped
+0 errors · 2 warnings · 0 skipped
 ```
 
 `doctor` 只读，检查这些：
@@ -203,6 +204,7 @@ Ratchet doctor · you/repo · ratchet 0.3.0
 | --- | --- |
 | `git.present` | `PATH` 里有没有 git？ |
 | `config.parse` | `ratchet.yaml` 能否解析、键是否已知？ |
+| `code.config` | 配置的 provider key 是否可见且格式正确？缺 key 是 warning，key 格式错误是 error。 |
 | `ledger.lint` | 账本是否满足 schema 与字节/行数预算？ |
 | `workflow.gate` / `workflow.reviewed_head` / `workflow.tick` | 三个 workflow 是否齐全，`RATCHET_REF` 是否是完整 SHA？ |
 | `template.reviewed_head` | PR 模板是否有 `Reviewed-head` 槽位与负空间三段？ |
@@ -215,7 +217,7 @@ Ratchet doctor · you/repo · ratchet 0.3.0
 
 - `0` — 可用。允许 warning；warning 描述的是需要 admin 权限或 token 才能补的活。
 - `4` — 有 error，或 `--strict` 下有 warning。
-- `3` — `ratchet.yaml` 或账本不可读；先修这个。
+- `3` — `ratchet.yaml` 或账本不可读，或配置的 provider key 格式错误；先修这个。
 - `5` — token 被拒或网络不可达。用 `--offline` 区分两者。
 - `2` — 用法错误。
 

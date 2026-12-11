@@ -73,6 +73,18 @@ ratchet audit --period 2026-Q4 --json
 [2982136527.github.io/ratchet/studio/](https://2982136527.github.io/ratchet/studio/)，或用
 `ratchet studio build` 构建自己的。
 
+### Code：交不出证据就不允许发布的 agent（v0.4，进行中）
+
+`ratchet code` 是面向 v0.4 的终端编程 harness（目前仍在开发中，尚未发布），支持 OpenAI 兼容与
+Anthropic 两个 provider，并仅提供一组精简工具：`read`、`write`、`edit`、`grep`、`glob`、`bash`、
+`ask_user` 和 `note`。默认权限下，`write`、`edit` 与 `bash` 在写文件或执行 shell 命令前会先打印
+diff 或完整命令并询问确认，同时每条完整消息与工具结果都会追加保存到本地可恢复的 session 文件中。
+命中 `code.gated_commands` 的发布命令（默认包含 `git tag`、`git push --tags`、`npm publish`、
+`gh release create`、`cargo publish` 和 `docker push`）不能被工具权限覆盖，必须在同一轮内通过
+`ratchet gate verify` 对当前精确 `HEAD` 的验证后才能执行。provider key（`OPENAI_API_KEY`、
+`ANTHROPIC_API_KEY`）只从环境变量读取，不会写入 `ratchet.yaml`、session 文件、日志或错误输出；
+详细配置、端点规则、process brief 与隐私边界见 [docs/code.zh-CN.md](docs/code.zh-CN.md)。
+
 ## Ratchet 在什么位置
 
 Ratchet 是执行与验证平面，不是编排器。它负责精确 SHA 的门禁、放在 git 里的账本，以及按钟点评审已合并工作的 tick；任何编排器——人工评审队列、CI，或「船长/船员」式的多 agent 团队——都坐在它上面调用这些操作，Ratchet 自己不调度 agent、不派活、也不决定谁审谁。v0.1 是 CLI + CI；v0.2 加上多写者共用一个账本的 crew 语义，但仍然没有调度器。v0.3 加上 Studio——把账本渲染成离线
@@ -295,6 +307,8 @@ Ratchet 不替代 CI、review 或 issue tracker。它把这三者接到一条在
     `ledger verify` 重查证据与证明。没有 claim/lease，也没有调度器；git 仍是唯一的协调原语。
 - **v0.3 — Studio（未发布）。** 给不写 CI 的人的一页离线页面：读账本、证据、候选、tick 和审计数字，
   并看清哪些复核声明被证明。它是渲染器，不是托管面板；桌面客户端更晚。
+- **v0.4 — Code（进行中）。** 围绕 OpenAI 兼容与 Anthropic provider 的薄终端 harness：小工具集、
+  session 保存/恢复、确定性压缩、process brief，以及无法靠说服绕过的发布命令门禁。
 - **1.0 — 之后。** 多仓库账本、用 App 创建 tag、从 git 重建的审计面板。
 
 ## 贡献
