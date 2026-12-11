@@ -574,7 +574,7 @@ created L-runtime-0042  [S2] candidate  runtime/queue  owner=role:runtime-owner
   ｜Why: 否则每个用户升级时重读每个调用分片（acme/app#1794）。
 
 Next: 再有一次独立事件时 `ratchet ledger observe L-runtime-0042 --evidence pr:acme/app#1188 --observed-at 2026-10-20T03:10:00Z`
-      晋升：`ratchet ledger promote L-runtime-0042 --reviewed-by <第二人> --scope 'internal/usage/**'`
+      晋升：`ratchet ledger promote L-runtime-0042 --reviewed-by <第二人> --online --pr <owner/repo#n> --scope 'internal/usage/**'`
 ```
 
 退出码：`0` 创建；`2` 参数；`3` 分片/owner/ID/日期不合法；`4` 预算或证据约束；`6` 同类已存在/ID 冲突/工作树脏。
@@ -680,7 +680,7 @@ L-ci-0007       S2  promoted  open_since=2026-09-11  verified=2026-12-11  ci/rel
 把候选晋升为 rule。**v0.1 只支持 1 entry ↔ 1 rule**；合并多 entry 是 v0.2。
 
 ```
-ratchet ledger promote <entry-id> --reviewed-by <handle> --pr <owner/repo#n>
+ratchet ledger promote <entry-id> --pr <owner/repo#n> [--reviewed-by <handle>]
   [--by <handle>] [--scope <glob>]... [--rule-id R-...]
   [--mechanizable true|false]
   --waiver-days N --waiver-reason "..."     # mechanizable=true 时必填
@@ -690,9 +690,17 @@ ratchet ledger promote <entry-id> --reviewed-by <handle> --pr <owner/repo#n>
 ```
 
 `--pr` **必填**（2026-12-11 起）：晋升必须能追到一次真实评审，`--pr` 的 `owner/repo` 必须等于账本仓库。
-独立性校验：`--online` 用 GitHub API 证明 PR 作者 ≠ `reviewed_by`，且 `reviewed_by` 有
-write/admin/maintain 权限或已 approve；离线时 `reviewed_by` 必须是 `index.yaml` 的
-`owners[].backup` 中登记过的 handle。任一校验失败都拒绝（fail closed）；网络/限流/无 token 返回 exit 5。
+`review_basis` 记录复核由谁完成，CLI 按输入推导：
+
+- `second-party`：人类 `--reviewed-by` + `--online`，由 GitHub 证明 PR 作者 ≠ reviewer、
+  reviewer 有 write/admin/maintain 权限或已 approve。离线的人类 reviewer 会被拒绝
+  （`promotion.second_party_unproven`），因为离线无法证明独立性。
+- `agent`：reviewer 是 bot（`name[bot]`）或在 `ledger.promotion.agent_handles` 登记；
+  自动写 `verified_by`，记下 PR、作者/权限与核对的证据。
+- `self`：省略 `--reviewed-by`，或 reviewer 等于 `--by`/`created_by`，或在线校验发现是 PR 作者。
+  不写 `reviewed_by`；active 规则会被 lint 报 `promotion.self_recorded` warning。
+
+任一校验失败都拒绝（fail closed）；网络/限流/无 token 返回 exit 5。
 
 **必须全部满足**（缺一项 exit 4，消息给出缺的字段）：
 
@@ -700,27 +708,27 @@ write/admin/maintain 权限或已 approve；离线时 `reviewed_by` 必须是 `i
 2. 晋升条件：`kind=seen` 且 `dates[]` ≥3 个不同日期；或 `severity=S1` 且证据 ≥1。`open_since` 的年龄**不**构成条件。
 3. `why` 含具体代价（数字/链接/ID/代价词，见 data-model §4.6）。
 4. `--scope` 至少一个 glob（不允许空 scope）。
-5. `--reviewed-by` 必填，是人类 GitHub handle，且 ≠ `created_by`、≠ `--by`（自审 exit 4）。
+5. `--reviewed-by` 可选，给了就必须是 GitHub handle；人类 reviewer 必须配 `--online`，否则 exit 4（`promotion.second_party_unproven`）。
 6. `mechanizable=true`：`--waiver-days 1..90` + `--waiver-reason` 必填。v0.1 的 guard 在晋升之后单独用 YAML + lint 登记（guard 的 `rule_ids` 必须指向 active rule，无法在 rule 创建前存在）；waiver 覆盖这段空窗，到期前必须机械化。
 7. `mechanizable=false`：`--reason-code`、`--manual-question`、`--manual-where` 必填。
 8. 写入后 `rules.yaml` 行数 ≤ 配置 `ledger.budget.rules_max_lines`，否则 exit 4。
 9. `--pr` 必填且属于账本仓库（`promotion.pr_required` / `promotion.pr_repo`，exit 2）。
-10. 独立性：离线时 `reviewed_by` ∈ `index.yaml owners[].backup`（`promotion.reviewer_unverified`，exit 4）；`--online` 时由 GitHub 证明作者 ≠ 复核人且有 write 权限或已 approve（`promotion.self_review` / `promotion.reviewer_unprivileged`，exit 4；认证/网络 `promotion.online_auth` / `promotion.online_error`，exit 5）。
+10. 复核来源：`--online` 时由 GitHub 证明作者 ≠ 复核人且有 write 权限或已 approve（`promotion.self_review` / `promotion.reviewer_unprivileged`，exit 4；认证/网络 `promotion.online_auth` / `promotion.online_error`，exit 5）；离线人类 reviewer 直接拒绝（`promotion.second_party_unproven`，exit 4）；agent 必须写 `verified_by`。
 
-副作用：entry `state=promoted` + `promoted{rule_id,at,by,reviewed_by,pr}`；`rules.yaml` 新增 rule；`AuditEvent(action=promote)`；`version++`。
+副作用：entry `state=promoted` + `promoted{rule_id,at,by,review_basis,reviewed_by,verified_by,pr}`；`rules.yaml` 新增 rule；`AuditEvent(action=promote)` 记录 basis；`version++`。
 
 ```
 promoted L-runtime-0042 → R-runtime-0042  [S2] active
   scope: internal/usage/**
   mechanizable: true · guard waiver until 2027-01-19（到期前必须登记 guard）
-  reviewed_by: bob · by: alice
+  review_basis: second-party · reviewed_by: bob · by: alice
   sunset: 2027-04-18
 
 Next:
   git add docs/ledger && git commit -m "promote: L-runtime-0042 → R-runtime-0042" -m "Rule: R-runtime-0042" -m "Evidence: acme/app#1045, #1120, #1188"
 ```
 
-退出码：`0` 成功；`2` 参数；`3` entry/rule 不存在；`4` 晋升条件/预算/自审；`6` 状态冲突/工作树脏。
+退出码：`0` 成功；`2` 参数；`3` entry/rule 不存在；`4` 晋升条件/预算/复核校验；`5` 在线校验拿不到证据；`6` 状态冲突/工作树脏。
 
 ### 5.6 `ratchet ledger retire`
 

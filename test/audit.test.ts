@@ -4,6 +4,7 @@ import {
   ledgerSize,
   promotionRate,
   redOnMain,
+  reviewBasisCounts,
   releaseSatisfaction,
   tickCoverage,
   type EntryFact,
@@ -171,11 +172,32 @@ describe("promotion and ledger size", () => {
   });
 });
 
+describe("review basis counts", () => {
+  const rules: RuleFact[] = [
+    { id: "R-1", status: "active", mechanizable: true, guardIds: [], reviewBasis: "second-party" },
+    { id: "R-2", status: "active", mechanizable: false, guardIds: [], reviewBasis: "agent" },
+    { id: "R-3", status: "active", mechanizable: false, guardIds: [], reviewBasis: "self" },
+    { id: "R-4", status: "retired", mechanizable: false, guardIds: [], reviewBasis: "self" },
+  ];
+
+  test("counts active rules by basis and ignores retired ones", () => {
+    const metric = reviewBasisCounts(rules);
+    expect(metric.value).toBe(3);
+    expect(metric.numerator).toBe(1);
+    expect(metric.denominator).toBe(3);
+    expect(metric.detail).toMatchObject({ active_rules: 3, second_party: 1, agent: 1, self: 1 });
+  });
+
+  test("no active rules is n/a", () => {
+    expect(reviewBasisCounts([]).status).toBe("n/a");
+  });
+});
+
 describe("guard tests", () => {
   const rules: RuleFact[] = [
-    { id: "R-1", status: "active", mechanizable: true, guardIds: ["G-1"] },
-    { id: "R-2", status: "active", mechanizable: true, guardIds: [] },
-    { id: "R-3", status: "active", mechanizable: false, guardIds: [] },
+    { id: "R-1", status: "active", mechanizable: true, guardIds: ["G-1"], reviewBasis: "second-party" },
+    { id: "R-2", status: "active", mechanizable: true, guardIds: [], reviewBasis: "agent" },
+    { id: "R-3", status: "active", mechanizable: false, guardIds: [], reviewBasis: "self" },
   ];
   const guards: GuardFact[] = [
     { id: "G-1", status: "active" },

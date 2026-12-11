@@ -219,14 +219,9 @@ const REMEDIES: Record<string, Remedy> = {
     what: "Pass --pr with the ledger repository's owner/name and the PR number.",
     how: "git remote get-url origin",
   },
-  "promotion.reviewer_unverified": {
-    why: "Offline promotion has no identity proof; 1 unregistered handle can play the second reviewer and the independence check becomes a string comparison.",
-    what: "Add `backup: <handle>` under the owning role in docs/ledger/index.yaml, then rerun; or use --online so GitHub proves the reviewer.",
-    how: "ratchet ledger lint",
-  },
   "promotion.online_auth": {
     why: "Online verification needs a token with checks/repo read access; without it the API cannot prove who authored or approved the PR, so the check must fail closed.",
-    what: "Set RATCHET_GITHUB_TOKEN (or GH_TOKEN/GITHUB_TOKEN) with repo read, or rerun without --online and register the reviewer as a backup.",
+    what: "Set RATCHET_GITHUB_TOKEN (or GH_TOKEN/GITHUB_TOKEN) with repo read, or rerun without --online to record review_basis: self; an offline human reviewer cannot be proven.",
     how: "gh auth status",
   },
   "promotion.online_error": {
@@ -265,13 +260,43 @@ const REMEDIES: Record<string, Remedy> = {
     how: "ratchet ledger list --state promoted",
   },
   "promotion.incomplete": {
-    why: "A promoted entry without rule_id, at, by, and reviewed_by has no mechanical link to the rule and no second person on record; 1 missing field makes the promotion unauditable.",
+    why: "A promoted entry without rule_id, at, by, and review_basis has no mechanical link to the rule and no review record; 1 missing field makes the promotion unauditable.",
     what: "Re-run promotion through `ratchet ledger promote`; do not hand-edit the state.",
+    how: "ratchet ledger lint",
+  },
+  "promotion.review_basis_legacy": {
+    why: "A ledger written before review_basis existed cannot prove who reviewed the promotion; guessing a second party would repeat the bug this field fixes.",
+    what: "Treating it as self is safe. Write review_basis: self on the record, or re-promote with a proven second-party or agent review.",
+    how: "ratchet ledger lint",
+  },
+  "promotion.self_recorded": {
+    why: "A self-recorded rule is still a rule one person wrote and approved; calling it reviewed would make the ledger claim a second party that does not exist.",
+    what: "Keep the rule if it is useful, but record it as self. Add a second-party review later only when a different GitHub login approves the promotion PR.",
+    how: "ratchet ledger lint",
+  },
+  "promotion.review_basis_invalid": {
+    why: "review_basis is the field that says who actually checked the promotion; an unknown value makes the record unauditable.",
+    what: "Set review_basis to exactly second-party, agent, or self.",
+    how: "ratchet ledger lint",
+  },
+  "promotion.reviewer_invalid": {
+    why: "A reviewer that is not a GitHub handle cannot be checked against the PR author, so the independence claim cannot be verified.",
+    what: "Pass a GitHub login such as bob, or a bot account written as name[bot].",
+    how: "ratchet ledger lint",
+  },
+  "promotion.online_reviewer_required": {
+    why: "Online verification answers one question: is this reviewer different from the PR author? Without a reviewer there is nothing to verify.",
+    what: "Pass --reviewed-by with --online, or omit --online to record a self promotion.",
+    how: "ratchet ledger lint",
+  },
+  "promotion.second_party_unproven": {
+    why: "Offline promotion cannot prove a second person; 1 unverifiable handle is exactly the self-review the field exists to prevent.",
+    what: "Rerun with --online so GitHub proves the reviewer is not the PR author, or omit --reviewed-by to record review_basis self.",
     how: "ratchet ledger lint",
   },
   "promotion.self_review": {
     why: "Self-review defeats the only independence check in the promotion gate; 1 self-approved rule is indistinguishable from an opinion.",
-    what: "Name a second human handle that differs from by and created_by.",
+    what: "Name a second human handle that differs from by, created_by, and the PR author, and pass --online so GitHub proves it; otherwise record review_basis: self.",
     how: "ratchet ledger lint",
   },
   "promotion.not_eligible": {

@@ -120,7 +120,7 @@ bunx ratchet gate verify --sha <40hex>
 - 作者只能加 `candidate` 条目，必须带日期 + 证据（PR/issue/SHA/tag）+ 具体代价；
   不要自己标 `promoted`。
 - 同一类失败第二次出现：把证据加到已有条目，不要新建重复条目（R14）。
-- 晋升需要 3 个独立日期、或 1 个 S1；有 check；`reviewed_by` 必须是第二个人。
+- 晋升需要 3 个独立日期、或 1 个 S1；有 check；晋升必须写真实复核来源（`review_basis`: second-party / agent / self），只有 second-party 写 `reviewed_by`。
 - 规则挡住合法改动：开 `rule-conflict` issue，带证据；不要静默忽略，也不要在聊天里解决。
 
 ## 8. 什么时候停下来问人

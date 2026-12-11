@@ -53,6 +53,7 @@ export interface RuleFact {
   status: string;
   mechanizable: boolean;
   guardIds: string[];
+  reviewBasis: string;
 }
 
 export interface GuardFact {
@@ -269,6 +270,27 @@ export function promotionRate(entries: EntryFact[], fromMs: number, toMs: number
     status: "ok",
     detail: { created: created.length, promoted },
     sources: ["ledger.shards", "ledger.audit"],
+  };
+}
+
+export function reviewBasisCounts(ruleFacts: RuleFact[]): AuditMetric {
+  const active = ruleFacts.filter((rule) => rule.status === "active");
+  const counts: Record<string, number> = { "second-party": 0, agent: 0, self: 0 };
+  for (const rule of active) counts[rule.reviewBasis] = (counts[rule.reviewBasis] ?? 0) + 1;
+  return {
+    id: "review_basis",
+    value: active.length,
+    unit: "count",
+    numerator: counts["second-party"] ?? 0,
+    denominator: active.length,
+    status: active.length === 0 ? "n/a" : "ok",
+    detail: {
+      active_rules: active.length,
+      second_party: counts["second-party"] ?? 0,
+      agent: counts.agent ?? 0,
+      self: counts.self ?? 0,
+    },
+    sources: ["ledger.rules"],
   };
 }
 

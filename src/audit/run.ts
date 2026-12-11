@@ -12,6 +12,7 @@ import {
   guardTests,
   ledgerSize,
   promotionRate,
+  reviewBasisCounts,
   redOnMain,
   releaseSatisfaction,
   tickCoverage,
@@ -293,6 +294,8 @@ function metricLine(metric: AuditMetric): string {
     extra = `; active guards ${String(metric.detail.active_guards ?? "n/a")}, mechanizable rules ${String(metric.detail.mechanizable_rules ?? "n/a")}`;
   } else if (metric.id === "release_satisfaction") {
     extra = `; break-glass ${String(metric.detail.break_glass ?? "n/a")}`;
+  } else if (metric.id === "review_basis") {
+    extra = `; second-party ${String(metric.detail.second_party ?? 0)}, agent ${String(metric.detail.agent ?? 0)}, self ${String(metric.detail.self ?? 0)}`;
   }
   return `  ${metric.id.padEnd(22)} ${formatValue(metric).padEnd(8)} (${numerator}${denominator}${extra}) ${metric.status}`;
 }
@@ -370,6 +373,7 @@ export async function runAudit(options: AuditRunOptions): Promise<Outcome> {
     status: record.rule.status,
     mechanizable: record.rule.mechanizable,
     guardIds: record.rule.guard_ids,
+    reviewBasis: record.rule.promotion.review_basis,
   }));
   const guardFacts: GuardFact[] = analysis.guards.map((record) => ({ id: record.guard.id, status: record.guard.status }));
 
@@ -466,6 +470,7 @@ export async function runAudit(options: AuditRunOptions): Promise<Outcome> {
   metrics.push(coverageMetric);
 
   metrics.push(promotionRate(entries, period.fromMs, period.toMs));
+  metrics.push(reviewBasisCounts(ruleFacts));
   metrics.push(
     ledgerSize({
       sessionBytes: analysis.session.bytes,

@@ -219,7 +219,9 @@ promoted:
   rule_id: R-runtime-0042
   at: 2026-10-21T02:00:00Z
   by: alice
+  review_basis: second-party
   reviewed_by: bob
+  verified_by: null
   pr: acme/app#1201
 retired: null
 supersedes: []
@@ -249,7 +251,7 @@ updated_at: 2026-10-21T02:00:00Z
 | `shard` | string | 是 | 必须存在；等于所在分片 | `runtime/queue` |
 | `cross_refs` | id[] | 否 | 指向其他分片的 active entry；不得自引用 | `[]` |
 | `created_by` | string | 是 | 人类 GitHub handle：`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`；不能是 `bot:`；用于复核独立性 | `alice` |
-| `promoted` | object\|null | 条件 | `state=promoted` 时必填；`rule_id/at/by/reviewed_by/pr` | 见上 |
+| `promoted` | object\|null | 条件 | `state=promoted` 时必填；`rule_id/at/by/review_basis` 必填，`reviewed_by`（仅 second-party）、`verified_by`（仅 agent）；`pr` 可读旧数据，CLI 晋升必填 | 见 4.7 |
 | `retired` | object\|null | 条件 | `state=retired` 时必填；见 4.7 | `null` |
 | `supersedes` | id[] | 否 | 被本条合并/取代的旧 ID（v0.1 只允许指向 retired） | `[]` |
 | `legacy` | object\|null | 否 | v0.2 回填保留：`{source, sha, line}`；v0.1 不产生 | `null` |
@@ -331,7 +333,9 @@ promoted:
   rule_id: R-runtime-0042      # 必须存在且 entry_ids 含本条
   at: 2026-10-21T02:00:00Z     # UTC；晋升命令执行时间
   by: alice                    # 执行人 handle
-  reviewed_by: bob             # 第二人；≠ created_by、≠ by
+  review_basis: second-party   # second-party | agent | self；见下
+  reviewed_by: bob             # 仅 second-party：人类 handle；≠ created_by、≠ by、≠ owner handle
+  verified_by: null            # 仅 agent：写清核对了哪些 sha/run/PR；其它 basis 为 null
   pr: acme/app#1201            # schema 可空（读旧数据）；2026-12-11 起 CLI promote 必填；空且 >7 天 → warning promoted.no_pr
 
 retired:
@@ -343,6 +347,22 @@ retired:
   pr: acme/app#1400            # 可空
   note: 180 天无命中；已被 R-runtime-0050 合并。   # rejected/duplicate 必填，≥20 字
 ```
+
+三种 `review_basis`：
+
+- `second-party`：第二个**人**复核。只能由 `promote --online` 产生：GitHub 证明 `reviewed_by` ≠ PR 作者，
+  且 reviewer 有 write/admin/maintain 权限或已 approve。离线不能声明 second-party。
+- `agent`：复核者是 agent（handle 形如 `name[bot]`，或在 `ledger.promotion.agent_handles` 登记）。
+  必须写 `verified_by`（读了哪些 sha/run/PR）；不得写 `reviewed_by`。
+- `self`：作者/执行人自己的记录，不声称独立复核。不得写 `reviewed_by`；active 规则会被 lint 报
+  `promotion.self_recorded` warning。
+
+`reviewed_by` 只属于 second-party，是独立性的唯一凭据；`owners[].backup` 不再充当晋升证明，
+只用于退役时 `rejected`/`duplicate` 的复核登记。
+
+**旧账本**：缺少 `review_basis` 的记录按 `self` 读取，报 `promotion.review_basis_legacy` warning（不是
+error），升级路径是写明 `review_basis: self` 或用已证明的复核重新 promote；写了不认识的取值仍是
+`promotion.review_basis_invalid` error。旧记录里的 `reviewed_by` 不再被当作 second-party 证据。
 
 ---
 
@@ -367,7 +387,9 @@ rules:
     promotion:
       at: 2026-10-21T02:00:00Z
       by: alice
+      review_basis: second-party
       reviewed_by: bob
+      verified_by: null
       pr: acme/app#1201
     sunset_at: 2027-04-18
     version: 2
@@ -387,7 +409,7 @@ rules:
 | `guard_ids` | id[] | 条件 | `mechanizable=true` 且无 waiver 时 ≥1 个 active guard |
 | `guard_waiver` | object\|null | 条件 | `{reason, expires_at, approved_by}`；`expires_at` ≤ 今天+90 天；到期后 lint 失败 |
 | `manual_check` | object\|null | 条件 | `mechanizable=false` 时必填：`{reason_code, question, where}` |
-| `promotion` | object | 是 | `{at, by, reviewed_by, pr}`；`reviewed_by` 是人类 handle 且 ≠ `by` |
+| `promotion` | object | 是 | `{at, by, review_basis, reviewed_by?, verified_by?, pr}`；second-party 需人类 `reviewed_by` 且 ≠ `by`；agent 需 `verified_by`；self 在 active 时 warning |
 | `sunset_at` | date | 是 | 派生：来源 entry 的 `sunset_at`（seen 用 `last_evidence_at + sunset_days`；open_since 用 `max(since,last_verified) + sunset_days`）；证据更新时重算 |
 | `version` | int | 是 | 乐观锁 |
 
@@ -742,8 +764,11 @@ records:
 | `shard.retired_entry` | error | 分片里有 retired | 移到 archive |
 | `owner.unknown` | error | owner 不在 index | 加到 owners |
 | `owner.not_role` | error | owner 不是 `role:` | 用角色 ID，不用人名 |
-| `promotion.incomplete` | error | promoted 缺字段 | 补 rule_id/at/by/reviewed_by |
-| `promotion.self_review` | error | reviewed_by == by/created_by | 找第二人 |
+| `promotion.incomplete` | error | promoted 缺字段，或 basis 与字段不匹配 | 补 rule_id/at/by/review_basis；second-party 补 reviewed_by，agent 补 verified_by |
+| `promotion.review_basis_legacy` | warning | 旧记录缺 review_basis | 按 self 读取；写 review_basis: self 或重新 promote |
+| `promotion.review_basis_invalid` | error | review_basis 不是三值之一 | 写 second-party、agent 或 self |
+| `promotion.self_review` | error | 声称 second-party 的 reviewed_by 缺失/== by/created_by/owner；agent/self 带 reviewed_by | 换独立人类复核，或改成真实 basis |
+| `promotion.self_recorded` | warning | active 规则的 review_basis=self | 补真实复核，或接受 warning 并在 PR 说明 |
 | `promotion.not_eligible` | error | 日数 <3 且非 S1 | 加独立事件，或改 open_since |
 | `promotion.no_scope` | error | rule.scope 为空 | 加路径 glob |
 | `promotion.rules_over_budget` | error | rules.yaml >200 行 | 合并/退役规则 |
@@ -803,9 +828,11 @@ records:
 | `retire.reviewer_unverified` | error | `reviewed_by` 不在 `owners[].backup` | 先在 index.yaml 登记 backup |
 | `promotion.pr_required` | error | `promote` 缺 `--pr` | 指向真实评审 PR |
 | `promotion.pr_repo` | error | `--pr` 不是账本仓库 | 用本仓库的 `owner/repo#n` |
-| `promotion.reviewer_unverified` | error | 离线时 reviewer 不在 `owners[].backup` | 登记 backup，或用 `--online` |
-| `promotion.self_review` | error | PR 作者 = 复核人，或复核人 = 作者/执行人/owner | 换第二人 |
-| `promotion.reviewer_unprivileged` | error | 复核人只有 read/triage 且未 approve | 让有 write 权限的人 approve |
+| `promotion.second_party_unproven` | error | 离线声明 second-party（人类 reviewer 且 ≠ by/created_by） | 加 `--online` 让 GitHub 证明，或省略 `--reviewed-by` 记 self |
+| `promotion.self_review` | error | 在线 PR 作者 = reviewer，或 reviewer = 执行人/作者 | 换独立 reviewer；作者自审只能记 self |
+| `promotion.reviewer_invalid` | error | `--reviewed-by` 不是 GitHub handle | 用登录名；bot 写成 `name[bot]` |
+| `promotion.online_reviewer_required` | error | `--online` 缺 `--reviewed-by` | 补 reviewer，或去掉 `--online` 记 self |
+| `promotion.reviewer_unprivileged` | error | reviewer 只有 read/triage 且未 approve | 让有 write 权限的人 approve |
 | `promotion.online_auth` | error | `--online` 缺 token 或 401/403 | 配 `RATCHET_GITHUB_TOKEN`，或离线走 backup |
 | `promotion.online_error` | error | 网络/限流/响应不合法 | 重试；不要用假 handle 绕过 |
 | `promotion.pr_missing` | error | `--pr` 指向的 PR 不存在 | 用存在的评审 PR |
@@ -826,7 +853,7 @@ records:
 ```mermaid
 stateDiagram-v2
   [*] --> candidate: add（证据 ≥1）
-  candidate --> promoted: promote（3 日期 或 S1 + 第二人 + 预算）
+  candidate --> promoted: promote（3 日期 或 S1 + review_basis + 预算）
   candidate --> retired: retire(reason=rejected|duplicate)
   promoted --> promoted: rejustify（新证据，sunset 顺延）
   promoted --> retired: retire(reason=sunset|merged|superseded)
@@ -836,11 +863,11 @@ stateDiagram-v2
 | 转换 | 触发 | 前置 | 副作用 | 审计动作 |
 | --- | --- | --- | --- | --- |
 | `→ candidate` | `ledger add` | 证据 ≥1；class_key 唯一；shard 存在 | 写分片；`version=1` | `add` |
-| `candidate → promoted` | `ledger promote` | 3 日期或 S1；reviewed_by 独立；scope；mechanizable 判定；预算 | 写 `promoted`；建 rule | `promote` |
+| `candidate → promoted` | `ledger promote` | 3 日期或 S1；review_basis 记录真实复核来源；scope；mechanizable 判定；预算 | 写 `promoted`；建 rule | `promote` |
 | `promoted → promoted` | `ledger observe/verify` 或 tick | 新证据；`last_evidence_at` 更新 | 重算 `sunset_at` | `observe`/`verify`/`rejustify` |
 | `candidate/promoted → retired` | `ledger retire` | 理由合法；merged/superseded 有 replaced_by | 移入 archive；rule/guard 退役 | `retire` |
 
-**不允许**：`retired → candidate`（要重新开一条新 ID）；`candidate → promoted` 跳过第二人；`promoted → candidate`（降级只能退役后新建）。
+**不允许**：`retired → candidate`（要重新开一条新 ID）；`candidate → promoted` 跳过复核记录；`promoted → candidate`（降级只能退役后新建）。
 
 ### 11.2 Rule 与 Guard
 
@@ -913,7 +940,9 @@ entries:
       rule_id: R-runtime-0042
       at: 2026-10-21T02:00:00Z
       by: alice
+      review_basis: second-party
       reviewed_by: bob
+      verified_by: null
       pr: acme/app#1201
     retired: null
     supersedes: []

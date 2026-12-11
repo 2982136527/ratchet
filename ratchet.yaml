@@ -21,6 +21,7 @@ ledger:
   promotion:
     min_distinct_dates: 3
     allow_s1_single_event: true
+    agent_handles: ["capy-ai"]
 
 tick:
   signals: [S1, S2, S3, S4]

@@ -15,6 +15,7 @@ import type {
   Quarantine,
   RedProof,
   Retired,
+  ReviewBasis,
   Rule,
   RulePromotion,
   RulesDoc,
@@ -70,7 +71,7 @@ const ENTRY_KEYS = [
 const FORBIDDEN_KEYS = ["assignee", "due_date", "priority", "comments", "tags", "labels", "state_reason"];
 
 const EVIDENCE_KEYS = ["type", "repo", "sha", "number", "tag", "run_id", "url", "observed_at", "note"];
-const PROMOTED_KEYS = ["rule_id", "at", "by", "reviewed_by", "pr"];
+const PROMOTED_KEYS = ["rule_id", "at", "by", "review_basis", "reviewed_by", "verified_by", "pr"];
 const RETIRED_KEYS = ["reason", "at", "by", "reviewed_by", "replaced_by", "pr", "note"];
 const RULE_KEYS = [
   "id",
@@ -293,20 +294,44 @@ export function parseIndex(raw: unknown, path: string, report: Report): IndexDoc
   };
 }
 
+function parseReviewBasis(value: Record<string, unknown>, path: string, report: Report, entryId: string | null, warnLegacy: boolean): ReviewBasis {
+  const raw = value.review_basis;
+  if (raw === "second-party" || raw === "agent" || raw === "self") return raw;
+  if (raw === undefined || raw === null) {
+    if (warnLegacy) {
+      report("promotion.review_basis_legacy", `${entryId ?? path}: no review_basis; treating this legacy promotion as self`, {
+        path,
+        entryId,
+        severity: "warning",
+      });
+    }
+  } else {
+    report("promotion.review_basis_invalid", `${entryId ?? path}: review_basis must be second-party, agent, or self`, {
+      path,
+      entryId,
+    });
+  }
+  return "self";
+}
+
 function parsePromoted(raw: unknown, path: string, report: Report, entryId: string | null): Promoted | null {
   if (raw === undefined || raw === null) return null;
   const value = record(raw, path, report, entryId);
   if (value === null) return null;
   checkKeys(value, PROMOTED_KEYS, path, report, entryId);
+  const legacy = value.review_basis === undefined || value.review_basis === null;
   const promoted: Promoted = {
     rule_id: text(value, "rule_id", path, report, entryId),
     at: text(value, "at", path, report, entryId),
     by: text(value, "by", path, report, entryId),
-    reviewed_by: text(value, "reviewed_by", path, report, entryId),
+    review_basis: parseReviewBasis(value, path, report, entryId, true),
+    review_basis_legacy: legacy || undefined,
+    reviewed_by: legacy ? null : optionalText(value, "reviewed_by", path, report, entryId),
+    verified_by: legacy ? null : optionalText(value, "verified_by", path, report, entryId),
     pr: optionalText(value, "pr", path, report, entryId),
   };
-  if (promoted.rule_id === "" || promoted.at === "" || promoted.by === "" || promoted.reviewed_by === "") {
-    report("promotion.incomplete", `${entryId ?? path}: promoted is missing rule_id, at, by, or reviewed_by`, {
+  if (promoted.rule_id === "" || promoted.at === "" || promoted.by === "") {
+    report("promotion.incomplete", `${entryId ?? path}: promoted is missing rule_id, at, or by`, {
       path,
       entryId,
     });
@@ -474,15 +499,19 @@ export function parseArchive(raw: unknown, path: string, report: Report): Archiv
 
 function parsePromotion(raw: unknown, path: string, report: Report, ruleId: string): RulePromotion {
   const value = raw === undefined || raw === null ? {} : record(raw, path, report, null) ?? {};
-  checkKeys(value, ["at", "by", "reviewed_by", "pr"], path, report, null);
+  checkKeys(value, ["at", "by", "review_basis", "reviewed_by", "verified_by", "pr"], path, report, null);
+  const legacy = value.review_basis === undefined || value.review_basis === null;
   const promotion: RulePromotion = {
     at: text(value, "at", path, report, ruleId),
     by: text(value, "by", path, report, ruleId),
-    reviewed_by: text(value, "reviewed_by", path, report, ruleId),
+    review_basis: parseReviewBasis(value, path, report, ruleId, false),
+    review_basis_legacy: legacy || undefined,
+    reviewed_by: legacy ? null : optionalText(value, "reviewed_by", path, report, ruleId),
+    verified_by: legacy ? null : optionalText(value, "verified_by", path, report, ruleId),
     pr: optionalText(value, "pr", path, report, ruleId),
   };
-  if (promotion.at === "" || promotion.by === "" || promotion.reviewed_by === "") {
-    report("promotion.incomplete", `${ruleId}: promotion needs at, by, and reviewed_by`, { path, entryId: ruleId });
+  if (promotion.at === "" || promotion.by === "") {
+    report("promotion.incomplete", `${ruleId}: promotion needs at and by`, { path, entryId: ruleId });
   }
   return promotion;
 }
@@ -780,7 +809,9 @@ export function serializeEntry(entry: Entry, indent = "  "): string[] {
     lines.push(`${indent}    rule_id: ${yamlScalar(entry.promoted.rule_id)}`);
     lines.push(`${indent}    at: ${yamlScalar(entry.promoted.at)}`);
     lines.push(`${indent}    by: ${yamlScalar(entry.promoted.by)}`);
+    lines.push(`${indent}    review_basis: ${entry.promoted.review_basis}`);
     lines.push(`${indent}    reviewed_by: ${yamlScalar(entry.promoted.reviewed_by)}`);
+    lines.push(`${indent}    verified_by: ${yamlScalar(entry.promoted.verified_by)}`);
     lines.push(`${indent}    pr: ${yamlScalar(entry.promoted.pr)}`);
   }
   if (entry.retired === null) {
@@ -883,7 +914,9 @@ function ruleLines(rule: Rule, indent: string): string[] {
   field("promotion", "");
   lines.push(`${indent}    at: ${yamlScalar(rule.promotion.at)}`);
   lines.push(`${indent}    by: ${yamlScalar(rule.promotion.by)}`);
+  lines.push(`${indent}    review_basis: ${rule.promotion.review_basis}`);
   lines.push(`${indent}    reviewed_by: ${yamlScalar(rule.promotion.reviewed_by)}`);
+  lines.push(`${indent}    verified_by: ${yamlScalar(rule.promotion.verified_by)}`);
   lines.push(`${indent}    pr: ${yamlScalar(rule.promotion.pr)}`);
   field("sunset_at", yamlScalar(rule.sunset_at));
   field("version", String(rule.version));
@@ -897,7 +930,7 @@ export function renderRule(rule: Rule): string[] {
     `R ${rule.id} [${rule.status}] ${rule.statement}`,
     `R   scope: ${rule.scope.join(", ")}`,
     `R   owner: ${rule.owner} · mechanizable: ${rule.mechanizable ? "true" : "false"}`,
-    `R   promotion: ${rule.promotion.at} by ${rule.promotion.by}, reviewed_by ${rule.promotion.reviewed_by}`,
+    `R   promotion: ${rule.promotion.at} by ${rule.promotion.by}, basis ${rule.promotion.review_basis}${rule.promotion.reviewed_by !== null ? `, reviewed_by ${rule.promotion.reviewed_by}` : ""}${rule.promotion.verified_by !== null ? `, verified_by ${rule.promotion.verified_by}` : ""}`,
     `R   guards: ${rule.guard_ids.length > 0 ? rule.guard_ids.join(", ") : "none"}`,
     `R   sunset: ${rule.sunset_at}`,
   ];

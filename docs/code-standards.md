@@ -107,9 +107,11 @@ magpie 的 #974 在评审期间 push 后仍然合并，是上游 code-standards 
 
 **怎么查.** `reviewed-head` 在每次 `synchronize` 时比对；branch ruleset 把它设为 required；
 审计抽查 PR body 与 merge commit。
-**独立复核靠身份校验，不靠字符串.** `reviewed_by` 只有在两种情况下算数：(a) `promote --online`
-由 GitHub 证明 PR 作者 ≠ 复核人，且复核人有 write/admin/maintain 权限或已 approve；(b) 离线时
-该 handle 已登记在 `docs/ledger/index.yaml` 的 `owners[].backup`。填一个不同的名字不算第二人。
+**独立复核靠身份校验，不靠字符串.** 晋升记录 `review_basis`：`second-party` 只有在 `promote --online`
+由 GitHub 证明 PR 作者 ≠ 复核人、且复核人有 write/admin/maintain 权限或已 approve 时才算数；
+`agent` 必须由受信 agent handle 复核并写清核对了哪些 sha/run/PR；否则只能记 `self`，active 规则会被
+lint 报 `promotion.self_recorded`。填一个不同的名字不算第二人；`owners[].backup` 只用于退役时
+`rejected`/`duplicate` 的复核登记。
 
 **反例.** 在 `abc1234` 获批；作者 push `def5678`；直接合并；回归；reviewer 说“我以为合的是我审的那版”。
 
