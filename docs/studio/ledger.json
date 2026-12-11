@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repo": "2982136527/ratchet",
-  "generated_by": "ratchet 0.2.0",
+  "generated_by": "ratchet 0.3.0",
   "config": {
     "review_mode": "self-signed",
     "default_branch": "main",

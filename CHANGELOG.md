@@ -5,6 +5,50 @@ All notable changes to Ratchet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-11
+
+Studio: the ledger as one page a person opens. Every number on it comes from the same functions
+`ledger audit` and `ledger lint` already run, the page is a single offline file, and CI keeps the
+committed copy equal to a fresh build.
+
+### Compatibility
+
+- `ratchet studio` is a new command; a v0.2 binary rejects it. Ledgers, `ratchet.yaml`, workflows,
+  and adopt templates keep working unchanged.
+- The committed page in this repository is rebuilt on release. `studio-drift` fails on a stale copy
+  instead of publishing numbers that no longer match the tree, so the failure means "run `studio
+  build`", not "the release broke".
+
+### Added
+
+- `ratchet studio build [--out docs/studio] [--lang en|zh]`: writes one self-contained `index.html`
+  (inline CSS and JavaScript, no CDN, no fonts, no network calls) plus `ledger.json`, the exact
+  snapshot it rendered, and prints the audit command it used. Rebuilding the same tree is
+  byte-identical.
+- `ratchet studio serve [--port 4173]`: serves the same renderer on 127.0.0.1 only, rebuilding on
+  every request, read-only against `ratchet.yaml`, `docs/ledger/**`, and `docs/ticks/*.json`.
+- Five sections: state (review mode, owner handles, schema version, last tick, per-shard budget),
+  entries (all entries with review basis, evidence links, sunset, and guard coverage), candidates
+  (distinct dates and what promotion still needs), ticks (window actually scanned, findings, skipped
+  candidates with their codes, drift between windows), and audit (every metric with its recompute
+  command).
+- Honest colour: second-party reviews are green; `review_basis: agent` and `self` are amber, and the
+  page summary counts how many entries have no second-party review. The page never calls a
+  self-recorded entry approved.
+- `studio-drift` CI job: rebuilds the page and fails when `docs/studio/` differs from the tree.
+- Bilingual guides (`docs/studio.md`, `docs/studio.zh-CN.md`), a README section in both languages,
+  and a site entry pointing at the published page.
+
+### Changed
+
+- Tick reports label each scanner with the running Ratchet version; a report now says which
+  implementation produced it instead of a fixed string.
+
+### Fixed
+
+- Tick reports hard-coded the scanner version `0.2.0`, so a v0.2.0-era report field drifted from
+  `ratchet version`. `SCANNER_VERSION` now follows `src/version.ts`.
+
 ## [0.2.0] - 2026-12-11
 
 Crew mode: several agents and at least one human writing one ledger at once. Concurrent writes

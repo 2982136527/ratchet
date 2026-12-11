@@ -1,3 +1,5 @@
+import { VERSION } from "../version";
+
 import type { TickConfig, TickSignal } from "../config";
 import type { EntryKind, EvidenceType, Severity } from "../ledger/model";
 
@@ -183,7 +185,7 @@ export interface TickReport {
   cost: { model: null; tokens_in: 0; tokens_out: 0; usd: 0; api_calls: number };
 }
 
-export const SCANNER_VERSION = "0.2.0";
+export const SCANNER_VERSION = VERSION;
 
 export const SIGNAL_SOURCES: Record<TickSignal, string[]> = {
   S1: ["commits", "prs"],

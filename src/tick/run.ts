@@ -10,7 +10,7 @@ import type { Violation } from "../ledger/messages";
 import { parseYamlText } from "../ledger/yaml";
 import { outcome as result, problem as error, type Outcome } from "../result";
 import { createTickReader, TickApiError, type TickReader } from "./github";
-import type { Finding, ScannerInput, TickReport } from "./model";
+import { SCANNER_VERSION, type Finding, type ScannerInput, type TickReport } from "./model";
 import { applyProposalsIsolated, planProposals, type ActiveEntry, type Proposal } from "./plan";
 import { renderTickJson, renderTickMarkdown, tickIdFor } from "./report";
 import { scanAll, classifyPulls } from "./scan";
@@ -762,7 +762,7 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
         },
       ]),
     ),
-    scanners: config.tick.signals.map((id) => ({ id, version: "0.2.0" })),
+    scanners: config.tick.signals.map((id) => ({ id, version: SCANNER_VERSION })),
     stats: {
       merged_prs: mergedPrs,
       classified_prs: classified,
