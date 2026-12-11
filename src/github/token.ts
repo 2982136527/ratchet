@@ -47,7 +47,7 @@ export function keyringDisabled(env: Record<string, string | undefined> = proces
 
 function readGhAuthToken(): string | null {
   try {
-    const result = spawnSync(["gh", "auth", "token"], { timeout: 3000 });
+    const result = spawnSync(["gh", "auth", "token"], { timeout: 3000, env: process.env });
     if (result.exitCode !== 0) return null;
     return result.stdout.toString();
   } catch {
