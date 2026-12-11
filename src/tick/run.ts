@@ -361,11 +361,11 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
         "tick run",
         4,
         "tick.window_too_wide",
-        `source ${source} window is ${((to - from) / DAY_MS).toFixed(1)} days (max ${config.tick.max_window_days})`,
+        `source ${source} window is ${((to - from) / DAY_MS).toFixed(1)} days (max ${config.tick.max_window_days}) including the ${config.tick.overlap_hours[source]}h overlap`,
         "a wide window hides which run classified which event and blows the API budget.",
         `${config.ledger.dir}/state/watermarks.yaml`,
-        "split the backfill into windows of at most 30 days; do not raise max_window_days to skip this.",
-        `ratchet tick run --since ${iso(from + config.tick.max_window_days * DAY_MS)} --source ${source}`,
+        `split the backfill into windows of at most ${config.tick.max_window_days} days including the ${config.tick.overlap_hours[source]}h overlap; do not raise max_window_days to skip this.`,
+        `ratchet tick run --since ${iso(to - config.tick.max_window_days * DAY_MS + overlap)} --until ${iso(to + lag)} --source ${source}`,
       );
     }
     states.set(source, {
@@ -552,10 +552,9 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
   const excluded = classifications.filter((item) => item.verdict === "excluded").length;
   const coverage = mergedPrs === 0 ? 1 : (classified + excluded) / mergedPrs;
 
-  const reportWindow =
-    requestedSince !== null
-      ? { from: requestedSince, to: untilMs }
-      : input.window;
+  // Report what was scanned: each source's `from` already carries its overlap and
+  // `to` its lag, so the raw --since/--until pair would understate the interval.
+  const reportWindow = input.window;
   const tickId = tickIdFor(config.repo, reportWindow.to);
   const jsonPath = join(loaded.ledgerAbsolute, "ticks", `${tickId}.json`);
   const previousWatermarks = (() => {

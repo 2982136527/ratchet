@@ -21,7 +21,7 @@ ratchet [全局参数] <命令> [<子命令>] [参数]
 | `--quiet` | 关 | 只输出错误；与 `--json` 互斥（同时给 exit 2） |
 | `--no-color` | 自动 | 非 TTY 或 `NO_COLOR` 时自动关闭 |
 | `--verbose` | 关 | 把 API 请求、文件读写打到 stderr；**不打印 token** |
-| `-h, --help` | | 命令帮助；`ratchet help <command>` 等价 |
+| `-h, --help` | | 子命令帮助：`ratchet <命令> --help` 打印该命令自己的参数，不带命令时打印总览；`ratchet help <command>` 等价 |
 | `-V, --version` | | 等价 `ratchet version` |
 
 配置优先级：**命令行参数 > 环境变量 > `ratchet.yaml` > 内置默认值**。
@@ -831,6 +831,10 @@ docs/ledger · 14 entries · 3 shards · 2 rules · 1 guard
 - `T-...`：从该 tick 的 `window.to` 开始；
 - 40 位 sha：commits 源从该 sha 之后（拓扑序）开始，其余源用该 sha 的提交时间。
 
+报告的 `window.from` / `window.to` 与实际扫描区间一致，不是命令行原文：`from` 已减去该源的
+`overlap_hours`（commits/prs 48h、issues/releases 72h、checks 24h），`to` 已减去 `lag_minutes`；
+`tick_id` 也取 `window.to`。所以回填时 `--since` 是事件下界，报告里的起点才是真正开始拉事件的时刻。
+
 ### 6.2 执行顺序
 
 1. 读配置、`index.yaml`、水位线、`seen-events`；检查工作树。任何启用的源没有水位线且未给 `--since` → exit 3（`tick.watermark_missing`），消息给出首次回填命令。
@@ -912,7 +916,7 @@ Next:
 | 水位线非法 | 3 | `tick.watermark` |
 | 新水位线小于旧值 | 6 | `tick.watermark_regression` |
 | 账本文件有未提交改动 | 6 | `tick.dirty_ledger` |
-| 窗口 >30 天且未分片 | 4 | `tick.window_too_wide` |
+| 扫描区间（含 per-source `overlap_hours`）> `tick.max_window_days`（默认 30 天） | 4 | `tick.window_too_wide` |
 | API 调用预算超限 | 4 | `tick.budget_api` |
 | 源失败但其他源成功 | 0（报告 `partial`，文件已写）；`--strict` → 4 | `tick.source_failed` |
 | 全部源失败 | 4 | `tick.failed` |
