@@ -181,6 +181,8 @@ exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt
 
 详见 [crew-mode.md](crew-mode.md)。
 
+v0.5 的 `ratchet crew`（`plan`、`claim`、`verify`、`release`、`status`）见 [crew.md](crew.md)。
+
 ### 2.2 所有权模式
 
 | 模式 | 文件 | init 行为 |
@@ -1239,7 +1241,174 @@ gh pr merge <pr> --repo <owner/name> --squash --match-head-commit <current-head>
 
 ---
 
-## 11. `ratchet version`
+## 11. `ratchet crew`
+
+`ratchet crew` 用于在本地多工作线程环境中拆分任务、领取文件路径租约、在独立 worktree 执行验收命令并记录证据。它提供 `plan`、`claim`、`verify`、`release`、`status` 五个子命令。所有状态均存储在本地 git 仓库与工作区文件中，不依赖服务器、调度器、数据库或托管队列。在合并前，该流程通过核对 `HEAD` 与命令运行记录提供可核查的本地证据。任务循环的完整说明见 [crew.md](crew.md)。
+
+### 11.1 任务、运行记录与租约
+
+- **任务文件**：`docs/crew/tasks/<id>.yaml`，由 `plan` 写入运行命令的 checkout（通常是主 checkout）。字段含 `schema_version: 1`、`id`、`title`、`issue`（整数或 `null`）、`status`（新建为 `planned`）、`done_when`（字符串数组）、`scope`（字符串数组）、`out_of_scope`（字符串数组）、`depends_on`（任务 id 数组）、`created_at`（ISO 时间）。
+- **运行记录**：`docs/crew/runs/<id>.yaml`，位于 worker worktree 内；`claim` 写入骨架，`verify` 重写。字段含 `schema_version: 1`、`task`、`head`（40 位 SHA）、`worktree`、`branch`、`owner`、`verified`（`claimed`、`replay`、`evidence-only` 或 `failed`）、`verified_at`、`commands`（每条含 `command`、`exit_code`、`duration_ms`、`stdout_tail`、`stderr_tail`，stdout 与 stderr 各保留末尾 2000 字符）。
+- **本地认领记录**：`.git/ratchet/crew/<id>.json`，保存 `worktree`、`branch`、`owner`、`head`；`verify` 未指定 `--worktree` 时读取该文件定位 worktree。
+- **租约**：git ref `refs/ratchet/lease/<scope 的 sha256 前 16 位>`，内容含 `scope`、`task`、`owner`、`generation`、`acquired_at`、`expires_at`。租约只在本地 clone 内维护，不 push、不 fetch。
+- **标识格式**：任务 id 必须匹配 `^[a-z][a-z0-9-]{1,63}$`；`--owner` 必须是线程码，匹配 `^[A-Z][A-Z0-9]*-[0-9]{1,6}$`（例如 `MAGP-22`）。
+
+### 11.2 `ratchet crew plan <id>`
+
+```bash
+ratchet crew plan demo --title "Add the lease model" --done "bun test test/crew-lease.test.ts" --scope "src/crew/**"
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `<id>` | 无（必填） | 任务 id，匹配 `^[a-z][a-z0-9-]{1,63}$`。 |
+| `--title <text>` | 无（必填） | 任务标题，不能为空。 |
+| `--done "<command>"` | 无（必填） | 验收命令，可重复，至少一条；首尾 trim，空串丢弃，全空报错。 |
+| `--scope <glob>` | 无（必填） | 按路径前缀表达的文件范围，可重复，至少一条；必须是 repo 相对路径或 glob，不能以 `/` 开头、不能含 `..`、首尾不能有空格。 |
+| `--out-of-scope <text>` | 无（可选） | 范围外说明，可重复，空串丢弃。 |
+| `--depends-on <id>` | 无（可选） | 依赖的任务 id，可重复，每项须为合法任务 id。 |
+| `--issue <n>` | `null` | 关联的 issue 编号，可选，正整数；只记录编号，不创建 issue。 |
+| `--force` | 关 | 覆盖已存在的任务文件；默认文件已存在即失败。 |
+| `--dry-run` | 关 | 只打印 YAML 文本和摘要 `planned <id>`，不写任何文件，不给出下一步命令。 |
+
+执行顺序：
+1. 校验 `id`、`title`、`done_when`、`scope`、`depends_on`。
+2. 检查 `docs/crew/tasks/<id>.yaml` 是否已存在。
+3. 写入 YAML（`--dry-run` 不写）。
+4. 打印输出。非 `--dry-run` 时 JSON 的 `next` 给出 `ratchet crew claim demo --owner <thread>`。
+
+```
+planned /repos/ratchet/docs/crew/tasks/demo.yaml
+planned demo
+```
+
+### 11.3 `ratchet crew claim <id>`
+
+```bash
+ratchet crew claim demo --owner MAGP-22
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `<id>` | 无（必填） | 任务 id，匹配 `^[a-z][a-z0-9-]{1,63}$`。 |
+| `--owner <thread>` | 无（必填） | 线程码，匹配 `^[A-Z][A-Z0-9]*-[0-9]{1,6}$`。 |
+| `--base <ref>` | `ratchet.yaml` 的 `default_branch` | 基准 ref，必须能解析成 40 位 commit。 |
+| `--worktree <path>` | `../<仓库目录名>-<id>` | worker worktree 路径；默认解析为仓库根目录上一级的 `<仓库目录名>-<id>`。 |
+| `--ttl <minutes>` | `120` | 租约有效期（分钟），正整数，最小值为 `1`。 |
+
+执行顺序：
+1. 校验 `owner` 与 `ttl`，读取任务文件并确认状态为 `planned` 或 `claimed`。
+2. 解析 `base`；检查分支 `crew/<id>` 不存在，检查 `worktree` 路径不存在且不等于主 checkout。
+3. 将 `scope` 去重排序后逐个取租约（通过 `git update-ref` 比较并交换，最多重试 3 次）。
+4. 执行 `git worktree add -b crew/<id> <worktree> <base>`。
+5. 在新 worktree 写运行记录骨架（`verified: claimed`，命令列表为空），在主 checkout 写 `.git/ratchet/crew/<id>.json`；中途失败会释放本任务已取得的租约（worktree 或分支可能已经创建）。
+
+租约规则：同一 `scope` 已有未过期租约且不属同一 `owner` 与同一 `task` 时失败；其他 `task` 的未过期租约若路径前缀重叠也失败（例如 `src/crew/**` 与 `src/crew/lease.ts` 冲突）。过期租约可以接管，同一 `owner` 与同一 `task` 再取视为续租，两种情况 `generation` 均加 1。
+
+```
+claimed demo
+  worktree /repos/ratchet-demo
+  branch   crew/demo
+  lease    src/crew/** generation 1
+claimed demo on crew/demo
+```
+输出中每个 `scope` 占一行 `lease`，最后一行是摘要。
+
+### 11.4 `ratchet crew verify <id>`
+
+```bash
+ratchet crew verify demo
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `<id>` | 无（必填） | 任务 id，匹配 `^[a-z][a-z0-9-]{1,63}$`。 |
+| `--worktree <path>` | `.git/ratchet/crew/<id>.json` 中的 `worktree` | worker worktree 路径；无认领记录时必须显式提供。 |
+| `--no-run` | 关 | 审计路径，只接受同一 `head` 上全绿的旧运行记录并标为 `evidence-only`，不执行命令。 |
+| `--timeout <seconds>` | `600` | 每条 `done_when` 命令的单独超时秒数，正整数。 |
+
+执行顺序：
+1. 读取任务文件与运行记录，解析 worktree 的 `HEAD`；`default_branch` 必须是 `HEAD` 的祖先，否则报错并提示先 rebase。
+2. 默认模式以 worktree 为工作目录，按顺序用 `bash -lc` 重放每条 `done_when`（每条单独超时），记录退出码、耗时及 stdout/stderr 尾部；全部退出 `0` 记 `replay`，否则记 `failed` 并以退出码 `4` 退出。
+3. 传 `--no-run` 时不执行命令，要求旧记录 `head` 等于当前 `HEAD`、至少含一条命令且全部退出 `0`，然后把运行记录标成 `verified: evidence-only`，并刷新 `verified_at`。
+4. 写入 `docs/crew/runs/<id>.yaml`。
+
+```
+verified demo
+  head     <40 位 SHA>
+  evidence /repos/ratchet-demo/docs/crew/runs/demo.yaml
+  mode     replay
+  ok bun test test/crew-lease.test.ts
+  ok bunx tsc --noEmit
+verified demo (replay)
+```
+失败时每条失败命令输出一行 `FAIL <command>`，摘要为 `verified demo: N command(s) failed`，退出码 `4`。
+
+### 11.5 `ratchet crew release <id>`
+
+```bash
+ratchet crew release demo --owner MAGP-22
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `<id>` | 无（必填） | 任务 id，匹配 `^[a-z][a-z0-9-]{1,63}$`。 |
+| `--owner <thread>` | 无（必填） | 线程码，匹配 `^[A-Z][A-Z0-9]*-[0-9]{1,6}$`。 |
+| `--force` | 关 | 允许非 `owner` 的线程释放租约。 |
+
+释放该任务的全部租约并删除 `.git/ratchet/crew/<id>.json` 认领记录；任务没有任何租约时失败。`release` 不删除 worktree、不删除 `crew/<id>` 分支，也不修改任务文件的 `status`。人类输出为每个 `scope` 一行 `released <scope>`，最后摘要为 `released N lease(s) for demo`。
+
+### 11.6 `ratchet crew status`
+
+```bash
+ratchet crew status
+```
+
+不接受任何参数，多给参数报用法错误。按文件名排序读取 `docs/crew/tasks/*.yaml`；运行记录通过 `.git/ratchet/crew/<id>.json` 认领记录定位，`release` 清掉认领记录后不再显示。每个任务输出 `id`、`status`、`title`、`scope`、每个租约的 `scope`/`owner`/`generation`/`expires_at`，以及运行记录的 `verified` 与 `head`（无运行记录时不输出该行）。没有任何任务时打印 `no crew tasks` 与摘要 `0 task(s)`。
+
+```
+demo  planned
+  Add the lease model
+  scope src/crew/**, test/crew-*.test.ts
+  lease src/crew/** MAGP-22 generation 1 until 2026-12-11T13:00:00.000Z
+  run evidence-only at 3f2c1ab9d8e4f6a0b1c2d3e4f5a6b7c8d9e0f1a2
+1 task(s)
+```
+
+### 11.7 边界
+
+- 租约是本地 git ref，不 push 也不从远端 fetch；换一台机器看不到别的机器的租约。
+- 租约只阻止另一个 worker 认领同一 `scope`，不阻止任何进程直接改文件。
+- `scope` 冲突按字面路径前缀重叠判断，两个 `task` 的 `scope` 前缀重叠就不能同时持有。
+- `crew` 不写 ledger、不改 rules、不创建 issue、不开 PR；worker 在 `verify` 之后自己开 PR，走正常的 `ratchet review sign` 与 `ratchet merge`。
+- `crew` 不绕过 review、gate、merge 的任何检查；运行记录只是 review 的输入。
+- `done_when` 通过 `bash -lc` 执行，Windows shell 不在本批覆盖范围内。
+- `release` 不清理 worktree 和分支。
+- `crew` 只写任务文件、运行记录、认领记录和租约 ref，外加 `claim` 创建的 worktree 与 `crew/<id>` 分支；账本、规则文件、workflow 都不在其中。
+
+### 11.8 失败与退出码
+
+`crew` 不调用网络。正常路径用 `0`、`2`、`3`、`4`、`6`；未捕获的内部错误由顶层退出 `1`。具体如下：
+
+- `0`：成功。
+- `2`：用法或配置错误。用法包括未知子命令、缺任务 id、`plan` 缺 `--title`、`claim`/`release` 缺 `--owner`、未知参数、`status` 带参数、非法任务 id、空 `title`、没有 `--done`、没有 `--scope`、非法 `--depends-on`、非法 `owner`、`--ttl` 小于 `1`。配置错误码为 `crew.config`。
+- `3`：数据不可读或缺失。错误码：`crew.git_missing`（不在 git 仓库里）、`crew.task_missing`、`crew.schema`、`crew.lease_corrupt`、`crew.run_missing`、`crew.worktree_missing`（无认领记录且未给 `--worktree`）。
+- `4`：策略不满足。错误码：`crew.base`（`base` 无法解析或 `default_branch` 不是 `HEAD` 祖先）、`crew.head`（无法解析 `HEAD` 或 `--no-run` 时 `head` 不一致）、`crew.task_state`（任务状态不是 `planned`/`claimed`）、`crew.worktree`（worktree 创建失败或等于主 checkout）、`crew.evidence`（`--no-run` 的旧记录不全绿）、`crew.lease_git`、`crew.lease_missing`、`crew.serialize`，以及 `verify` 命令失败（`crew.command_failed`）。
+- `6`：状态冲突。错误码：`crew.task_exists`、`crew.branch_exists`、`crew.worktree_exists`、`crew.lease_held`、`crew.lease_conflict`、`crew.lease_not_owner`。
+
+### 11.9 JSON
+
+全局 `--json` 输出信封，顶层字段为 `schema_version`、`command`、`ok`、`exit_code`、`summary`、`data`、`errors`、`next`。各子命令的 `data` 字段如下：
+
+- `plan`：`task`、`path`、`yaml`。
+- `claim`：`task`、`worktree`、`branch`、`leases`。
+- `verify`：`task`、`run`、`path`。
+- `release`：`task`、`leases`。
+- `status`：`tasks`（每项含 `task`、`leases`、`run` 或 `null`）。
+
+---
+
+## 12. `ratchet version`
 
 ```
 ratchet version [--json] [--check]
@@ -1263,9 +1432,9 @@ JSON：`{"version","commit","built_at","schema_version","supported_schema_versio
 
 ---
 
-## 12. CI 用法示例
+## 13. CI 用法示例
 
-### 10.1 PR 门禁（`ratchet-gate.yml` 的核心步骤）
+### 13.1 PR 门禁（`ratchet-gate.yml` 的核心步骤）
 
 > **bootstrap 过渡：** 当前仓库实际 workflow 是 `.github/workflows/ci.yml`、`reviewed-head.yml`、
 > `readme-pair.yml`，外加自维护的 `release-gate.yml`、`publish-npm.yml`、`ratchet-tick.yml`；
@@ -1284,7 +1453,7 @@ JSON：`{"version","commit","built_at","schema_version","supported_schema_versio
 
 失败时 exit 4，job 红；`gate.json` 作为 artifact 供审计。
 
-### 10.2 发布（`workflow_dispatch`）
+### 13.2 发布（`workflow_dispatch`）
 
 ```bash
 ratchet gate verify --sha "$SHA" --tag "$TAG" --json
@@ -1295,7 +1464,7 @@ gh api -X POST "repos/$REPO/git/refs" \
 
 创建 tag 的 API 失败（含 422 已存在）必须让 job 失败；不允许 `--force`。
 
-### 10.3 tick
+### 13.3 tick
 
 ```bash
 ratchet tick run --strict --json > tick.json
@@ -1306,20 +1475,20 @@ git commit -m "tick: $(jq -r .data.tick_id tick.json)" \
 gh pr create --fill --label ratchet:tick
 ```
 
-### 10.4 每周审计
+### 13.4 每周审计
 
 ```bash
 ratchet audit --strict \
   --out "docs/ledger/audit/$(date -u +%Y-%m).md"
 ```
 
-### 10.5 在 CI 中判断结果
+### 13.5 在 CI 中判断结果
 
 只依赖退出码：`0` 通过、`4` 策略不满足（不要重试）、`5` 外部错误（可重试）、`6` 冲突（人工）、`2/3` 配置或用法（改 workflow）。**不要解析人类输出。**
 
 ---
 
-## 13. 退出码 × 命令矩阵
+## 14. 退出码 × 命令矩阵
 
 | 命令 | 0 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1339,6 +1508,11 @@ ratchet audit --strict \
 | `break-glass close` | 关闭 | 参数 | 不存在 | — | — | 已关闭/dirty |
 | `review sign` | 已签 | 参数/线程格式/配置 | — | head/check/作者条件不满足 | gh 缺失/未登录/API 失败 | — |
 | `merge` | 已合并/可合并 | 参数/配置 | — | 任一门禁条件不满足 | gh 缺失/权限/分支保护/API 失败 | — |
+| `crew plan` | 生成/覆盖 | 参数 | 不在 git 仓库 | — | — | 任务已存在 |
+| `crew claim` | 认领 | 参数 | 任务不可读 | base/task_state/worktree 不满足 | — | 租约/分支/worktree 冲突 |
+| `crew verify` | 全绿 | 参数 | 任务/运行记录不可读 | 命令失败或 head/base/evidence 不满足 | — | — |
+| `crew release` | 释放 | 参数 | — | 无租约 | — | 非 owner |
+| `crew status` | 有/无任务 | 带参数 | 任务文件不可读 | — | — | — |
 | `version` | 总是 | — | — | — | — | — |
 
 `ratchet code`（v0.4）的退出码与全局表同一套：
@@ -1353,7 +1527,7 @@ ratchet audit --strict \
 
 ---
 
-## 14. 实现顺序（给工程师）
+## 15. 实现顺序（给工程师）
 
 1. `version` + `doctor`（无网络路径）：先把配置、账本读取、错误渲染跑通。
 2. `gate verify`：先做负例表（cancelled/skipped/neutral/旧 SHA/非祖先/已存在 tag），再接真实 API。

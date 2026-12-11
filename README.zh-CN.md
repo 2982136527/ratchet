@@ -134,6 +134,16 @@ agent 写入的条目必须记录 `author_agent`。lint 会拒绝未登记的 ke
 
 条目可以固定 `attested_at_commit`。之后 `ratchet ledger verify` 会重新读取 GitHub。它会核对证据是否存在、commit 是否在默认分支上以及作者是否匹配。登记表格式与错误码见 [docs/crew-mode.zh-CN.md](docs/crew-mode.zh-CN.md)。
 
+### Crew 执行层
+
+`ratchet crew` 是架在 crew mode 之上的 v0.5 执行层：只用本地 git，没有服务器，也没有调度器。
+
+`ratchet crew plan` 写出带 `done_when` 命令的任务，worker 运行 `ratchet crew claim` 获取 `refs/ratchet/lease/<scope-hash>` 下的本地租约，并在 `crew/<id>` 分支的独立 worktree 里工作；租约记录谁持有哪些路径范围，Ratchet 不派活。
+
+`ratchet crew verify` 在该 worktree 中用 `bash -lc` 重放每条 `done_when` 命令，把退出码、耗时、输出尾部与精确 head 写进 `docs/crew/runs/<id>.yaml`。
+
+验证完成后 worker 开 PR，复核的人看记录下来的证据和 diff，之后走常规 review/merge 规则；`ratchet crew release` 解除租约（[docs/crew.zh-CN.md](docs/crew.zh-CN.md)）。
+
 ### 定时评审（Tick）
 
 定时评审（tick）从各数据源的 `(at, id)` 水位线开始扫描已合并的改动。扫描后会写出候选教训，并生成 `docs/ticks/<tick_id>.md`。

@@ -4,7 +4,7 @@
 - 状态：accepted
 - Owner：Captain（magpie调研团长），实现：MAGP-11
 - 关联：PR #2、[prd-v0.1.md §6.1/§6.2/§10](../prd-v0.1.md)、[gates.md](../gates.md)、
-  [cli.md §10](../cli.md)
+  [cli.md §13](../cli.md)
 
 ## 背景
 
@@ -43,7 +43,7 @@ PRD 增加“bootstrap 过渡”说明；仓库文档说明实际检查名。
 
 - `docs/prd-v0.1.md` §6.1、§6.2、§10 增加 bootstrap 过渡说明：当前 required checks 是
   `ci`、`reviewed-head`、`readme-pair`；目标仍是 `ratchet-gate`、`ratchet-reviewed-head`。
-- `docs/cli.md` §10 的 `ratchet-gate.yml` 示例保持目标契约不变，仅加一句过渡指向本 ADR。
+- `docs/cli.md` §13 的 `ratchet-gate.yml` 示例保持目标契约不变，仅加一句过渡指向本 ADR。
 - `docs/gates.md` 继续保持“实际仓库”的描述，并链接本 ADR 与 0002。
 - 不改 workflow、不改 ruleset、不改 job 名；PR #2 的合并条件不受影响。
 
