@@ -11,6 +11,7 @@ import { FakeProvider } from "../src/code/fake";
 import type { Message } from "../src/code/provider";
 import { compactMessages, estimateTokens, loadSession } from "../src/code/session";
 import { askUserKeyAction, decodeKeys } from "../src/code/terminal";
+import { exitForLoop } from "../src/code/exit";
 import { globToRegExp, runTool, TOOL_SPECS, type ToolRuntime } from "../src/code/tools";
 
 const cli = join(import.meta.dir, "..", "src", "cli", "index.ts");
@@ -97,7 +98,7 @@ describe("gated command interception", () => {
     ]);
     const result = run(["code", "--print", "publish it"], repo, { RATCHET_FAKE_SCRIPT: fake });
     const stderr = result.stderr.toString();
-    expect(result.exitCode).toBe(3);
+    expect(result.exitCode).toBe(7);
     expect(stderr).toContain("GATE REFUSED");
     expect(stderr).toContain("BLOCKED : npm publish && touch sentinel-published");
     expect(stderr).toContain("MISSING EVIDENCE");
@@ -144,6 +145,17 @@ describe("gated command interception", () => {
     expect(refused.gate).toBe("refused");
     expect(refused.content).toContain("MISSING EVIDENCE");
     expect(Bun.spawnSync({ cmd: ["test", "-e", join(root, "sentinel-refused")] }).exitCode).not.toBe(0);
+  });
+});
+
+describe("exit codes", () => {
+  test("gated refusal is 7, user interrupt is 130, and runtime errors stay 1", () => {
+    expect(exitForLoop("end", false, false)).toBe(0);
+    expect(exitForLoop("end", false, true)).toBe(7);
+    expect(exitForLoop("aborted", false, true)).toBe(130);
+    expect(exitForLoop("error", false, false)).toBe(1);
+    expect(exitForLoop("max_turns", false, false)).toBe(1);
+    expect(exitForLoop("end", true, false)).toBe(2);
   });
 });
 

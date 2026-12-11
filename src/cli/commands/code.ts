@@ -6,6 +6,7 @@ import type { CodeConfig } from "../../config";
 import { findGitRoot } from "../../config/git";
 import { buildBrief, briefSize } from "../../code/brief";
 import { gateFixCommands, matchGatedCommand, refusalBox, type GateRunResult, type GateRefusal } from "../../code/gate";
+import { exitForLoop } from "../../code/exit";
 import { runLoop } from "../../code/loop";
 import type { CodeToolName, PermissionPolicy } from "../../code/permissions";
 import { FakeProvider } from "../../code/fake";
@@ -139,13 +140,6 @@ function describeToolCall(call: ToolCall): string {
   if (call.name === "note") return `note: ${String(args.statement ?? "?")}`;
   if (call.name === "ask_user") return `ask_user: ${String(args.question ?? "?")}`;
   return call.name;
-}
-
-function exitForLoop(stop: string, credential: boolean, gateRefused: boolean): number {
-  if (credential) return 2;
-  if (stop === "error" || stop === "max_turns" || stop === "max_tokens" || stop === "aborted") return 1;
-  if (gateRefused) return 3;
-  return 0;
 }
 
 interface RunnerContext {
@@ -484,7 +478,7 @@ export async function runCodeCommand(command: CodeCommand, global: GlobalOptions
       process.stdout.write(`\nResume: ratchet code --resume ${sessionId}\n`);
       terminalHandle.stop();
       pump.stop();
-      process.exit(0);
+      process.exit(130);
     }
     if (key.type === "enter") {
       if (editBuffer.trim().length > 0) submitCurrent();
