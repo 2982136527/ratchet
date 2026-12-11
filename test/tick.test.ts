@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { defaultConfig, serializeConfig, type TickConfig } from "../src/config";
@@ -14,8 +14,9 @@ import type {
   ScannerInput,
 } from "../src/tick/model";
 import { classifyPulls, scanFixReleases, scanRedOnMain, scanRepeatFixes, scanReverts } from "../src/tick/scan";
-import { applyProposals, applyProposalsIsolated, planProposals } from "../src/tick/plan";
+import { applyProposals, applyProposalsIsolated, chooseShard, entryIdFor, planProposals } from "../src/tick/plan";
 import { violation } from "../src/ledger/messages";
+import { hasCostMarker } from "../src/ledger/evidence";
 import { runTick } from "../src/tick/run";
 import { TickApiError, type TickReader } from "../src/tick/github";
 
@@ -488,11 +489,33 @@ describe("tick idempotency", () => {
     writeFileSync(join(root, "ratchet.yaml"), serializeConfig(config));
   }
 
+  function setShardBudget(root: string, lines: number): void {
+    const config = defaultConfig("acme/app");
+    config.ledger.budget.shard_max_lines = lines;
+    writeFileSync(join(root, "ratchet.yaml"), serializeConfig(config));
+  }
+
   function revertReader(): TickReader {
     return {
       ...fakeReader(),
       pulls: async () => [
         pull({ number: 9, title: 'Revert "add queue"', body: `This reverts commit ${SHA_A}.` }),
+      ],
+    };
+  }
+
+  function twoRevertReader(): TickReader {
+    return {
+      ...fakeReader(),
+      pulls: async () => [
+        pull({ number: 9, title: 'Revert "add queue"', body: `This reverts commit ${SHA_A}.`, url: "https://github.com/acme/app/pull/9" }),
+        pull({
+          number: 10,
+          title: 'Revert "add worker"',
+          body: `This reverts commit ${SHA_B}.`,
+          mergeCommitSha: SHA_B,
+          url: "https://github.com/acme/app/pull/10",
+        }),
       ],
     };
   }
@@ -614,7 +637,9 @@ describe("tick idempotency", () => {
       now: new Date("2026-12-10T01:00:00Z"),
       reader: revertReader(),
     });
-    expect(result.exitCode).toBe(0);
+    // A candidate that failed validation is not a success: the loop lost an event.
+    expect(result.exitCode).toBe(4);
+    expect(result.summary).toContain("warning");
     expect(result.data.stats).toMatchObject({ findings: 2, new_candidates: 2, skipped_candidates: 1 });
     const skipped = result.data.skipped as Array<{ class_key: string; violations: Array<{ code: string }> }>;
     expect(skipped).toHaveLength(1);
@@ -626,13 +651,14 @@ describe("tick idempotency", () => {
     expect(skipped[0]?.class_key).toContain("revert-");
     expect(skipped[0]?.violations[0]?.code).toBe("evidence.url_mismatch");
     const markdown = readFileSync(join(root, "docs/ticks", `${String(result.data.tick_id)}.md`), "utf8");
-    expect(markdown).toContain("Skipped candidates");
+    expect(markdown).toContain("Warnings");
     expect(markdown).toContain(skipped[0]!.class_key);
   });
 
   test("when every candidate fails validation the tick writes nothing and exits 4", async () => {
     const root = skeleton();
-    setSessionBudget(root, 40);
+    // 20 lines fits the empty ledger and nothing else, so every candidate fails.
+    setSessionBudget(root, 20);
     const before = snapshotTree(root, "docs");
     const result = await runTick({
       root,
@@ -650,6 +676,67 @@ describe("tick idempotency", () => {
     expect(result.exitCode).toBe(4);
     expect(result.summary).toContain("all 2 candidates failed validation");
     expect(snapshotTree(root, "docs")).toEqual(before);
+  });
+
+  test("a namespaced shard writes into the file index.yaml names", async () => {
+    const root = skeleton();
+    unlinkSync(join(root, "docs/ledger/shards/verification.yaml"));
+    writeFileSync(
+      join(root, "docs/ledger/shards/verification-ci.yaml"),
+      'schema_version: 1\nshard: verification/ci\nupdated_at: "2026-12-01T00:00:00Z"\nentries: []\n',
+    );
+    writeFileSync(
+      join(root, "docs/ledger/index.yaml"),
+      'schema_version: 1\nrepo: acme/app\nupdated_at: "2026-12-01T00:00:00Z"\nshards:\n  - name: release\n    path: shards/release.yaml\n    owner: role:release-owner\n  - name: verification/ci\n    path: shards/verification-ci.yaml\n    owner: role:verification-owner\nowners:\n  - role: role:release-owner\n    handle: alice\n  - role: role:verification-owner\n    handle: alice\n',
+    );
+    const result = await runTick({
+      root,
+      since: "2026-12-01T00:00:00Z",
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs", "issues", "releases", "checks"],
+      dryRun: false,
+      strict: false,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: false,
+      now: new Date("2026-12-10T01:00:00Z"),
+      reader: fakeReader(),
+    });
+    expect(result.exitCode).toBe(0);
+    expect(readFileSync(join(root, "docs/ledger/shards/verification-ci.yaml"), "utf8")).toContain("L-verification-0001");
+    expect(existsSync(join(root, "docs/ledger/shards/verification.yaml"))).toBe(false);
+  });
+
+  test("a shard over budget is a warning and exit 4, not a silent complete", async () => {
+    const root = skeleton();
+    // One entry fits, two do not: the first is written, the second is dropped by
+    // the shard budget.
+    setShardBudget(root, 30);
+    const result = await runTick({
+      root,
+      since: "2026-12-01T00:00:00Z",
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs", "issues", "releases", "checks"],
+      dryRun: false,
+      strict: false,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: false,
+      now: new Date("2026-12-10T01:00:00Z"),
+      reader: twoRevertReader(),
+    });
+    expect(result.exitCode).toBe(4);
+    expect(result.summary).toContain("warning");
+    expect(result.data.skipped).toEqual([
+      expect.objectContaining({ violations: [expect.objectContaining({ code: "shard.over_budget" })] }),
+    ]);
+    expect(result.data.warnings).toEqual([
+      expect.objectContaining({ code: "shard.over_budget", codes: ["shard.over_budget"] }),
+    ]);
+    expect(result.problems.some((problem) => problem.code === "shard.over_budget")).toBe(true);
+    const markdown = readFileSync(join(root, "docs/ticks", `${String(result.data.tick_id)}.md`), "utf8");
+    expect(markdown).toContain("Warnings");
+    expect(markdown).toContain("shard.over_budget");
   });
 });
 
@@ -692,6 +779,44 @@ describe("proposal planning", () => {
     expect(entry?.state).toBe("candidate");
     expect(entry?.created_by).toBe("alice");
     expect(applied.events[0]?.action).toBe("add");
+  });
+});
+
+describe("scanner contracts", () => {
+  test("every scanner emits a why the ledger accepts", () => {
+    const findings = [
+      ...scanReverts(input({ pulls: [pull({ number: 9, title: "Revert \"x\"", body: `This reverts commit ${SHA_A}.` })] })),
+      ...scanRepeatFixes(
+        input({
+          pulls: [pull({ number: 11, body: "Fixes #42" }), pull({ number: 12, body: "Fixes #42", mergeCommitSha: SHA_B })],
+          lookbackPulls: [pull({ number: 10, body: "Fixes #42", mergedAt: "2026-11-20T00:00:00Z" })],
+        }),
+      ),
+      ...scanRedOnMain(input({ runs: [run({ conclusion: "cancelled" })] })),
+      ...scanRedOnMain(input({ runs: [run()] })),
+      ...scanFixReleases(input({ releases: [release({ id: "1", tag: "v1.0.0" }), release({ id: "2", tag: "v1.0.1", at: "2026-12-06T00:00:00Z" })] })),
+    ];
+    expect(findings.length).toBeGreaterThan(0);
+    for (const finding of findings) expect({ key: finding.class_key, cost: hasCostMarker(finding.why) }).toEqual({ key: finding.class_key, cost: true });
+  });
+});
+
+describe("namespaced shards", () => {
+  const shards = [
+    { name: "verification/ci", owner: "role:verification-owner", handle: "alice" },
+    { name: "verification/release", owner: "role:verification-owner", handle: "alice" },
+  ];
+
+  test("a red check lands in the shard that owns its pipeline", () => {
+    const red = (check: string) => scanRedOnMain(input({ runs: [run({ name: check })] }))[0]!;
+    expect(chooseShard(red("reviewed-head"), shards)?.name).toBe("verification/ci");
+    expect(chooseShard(red("publish @acme/cli"), shards)?.name).toBe("verification/release");
+    expect(chooseShard(red("verify exact SHA"), shards)?.name).toBe("verification/release");
+  });
+
+  test("a namespaced shard keeps the entry id prefix of its first segment", () => {
+    expect(entryIdFor("verification/ci", new Set(["L-verification-0005"]))).toBe("L-verification-0006");
+    expect(entryIdFor("verification/release", new Set(["L-verification-0006"]))).toBe("L-verification-0007");
   });
 });
 

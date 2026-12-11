@@ -1,0 +1,61 @@
+schema_version: 1
+shard: verification/discipline
+updated_at: "2026-12-10T23:30:00Z"
+entries:
+  - id: L-verification-0001
+    statement: 修类不修样本，覆盖所有兄弟调用点。
+    why: 只修截图里的入口，同一个 bug 会在另一个入口回来；每轮都要重新发布、重新等用户复现，代价比一次 grep 高得多。
+    kind: seen
+    class_key: verification-fix-the-class
+    severity: S2
+    evidence:
+      - {type: issue, repo: yetone/magpie, number: 823, observed_at: "2026-10-04T18:23:10Z", note: 会话直接废了；之后在 v0.1.909/.912/.919 修了三次}
+      - {type: issue, repo: yetone/magpie, number: 834, observed_at: "2026-10-04T21:15:37Z", note: v0.1.920 → .925 → .931 → .938 回来四次，每轮只修截图里的 agent}
+      - {type: release, repo: yetone/magpie-releases, tag: v0.1.919, observed_at: "2026-10-05T05:09:00Z", note: "同一天第三次修 #823"}
+    dates: ["2026-10-04", "2026-10-05"]
+    since: null
+    last_verified: null
+    last_evidence_at: "2026-10-05T05:09:00Z"
+    state: candidate
+    owner: role:verification-owner
+    shard: verification/discipline
+    cross_refs: []
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: {source: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: 99}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T04:00:00Z"
+
+
+
+  - id: L-verification-0003
+    statement: flake 是发现，不是噪音。
+    why: 把 flake 当测试问题压下去，真实竞态或资源泄漏会继续进生产；用户遇到时定位成本高一个量级。
+    kind: seen
+    class_key: verification-flake-is-finding
+    severity: S2
+    evidence:
+      - {type: issue, repo: yetone/magpie, number: 1524, observed_at: "2026-10-10T15:37:52Z", note: TempDir 在测试结束后仍被写；测试隔离修了两次、每次漏一个包}
+      - {type: commit, repo: yetone/magpie, sha: 7c632ad0b407879898698366a37a75ec0f836168, observed_at: "2026-10-10T21:26:14Z", note: 把“测试结束即清理、时序测试留余量”移入 code standards}
+      - {type: issue, repo: yetone/magpie, number: 1794, observed_at: "2026-10-12T11:09:21Z", note: OTel 只读第一次 export，负载下变红；四条“又见到了”评论后才有人接手}
+    dates: ["2026-10-10", "2026-10-12"]
+    since: null
+    last_verified: null
+    last_evidence_at: "2026-10-12T11:09:21Z"
+    state: candidate
+    owner: role:verification-owner
+    shard: verification/discipline
+    cross_refs: []
+    created_by: "2982136527"
+    promoted: null
+    retired: null
+    supersedes: []
+    legacy: {source: yetone/magpie, sha: 1cc1b40abb8f5bb5d7f3c3d6e7b7f0fd9a9f3240, line: null}
+    version: 1
+    created_at: "2026-12-11T04:00:00Z"
+    updated_at: "2026-12-11T04:00:00Z"
+
+

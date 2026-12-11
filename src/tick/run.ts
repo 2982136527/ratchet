@@ -586,6 +586,7 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
   const fallbackHandle = loaded.analysis.index?.owners[0]?.handle ?? "";
   const shardInfos = (loaded.analysis.index?.shards ?? []).map((shard) => ({
     name: shard.name,
+    path: shard.path,
     owner: shard.owner,
     handle: ownerByRole.get(shard.owner) ?? fallbackHandle,
   }));
@@ -634,11 +635,20 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     pathExists: (relativePath: string) => existsSync(join(options.root, relativePath)),
   };
   const newWatermarksText = serializeWatermarks(watermarksAfter);
+  // A shard's identity lives in index.yaml, not in its file name: `verification/ci`
+  // is stored at shards/verification-ci.yaml so entry ids keep their prefix.
+  const shardPathByName = new Map(shardInfos.map((shard) => [shard.name, shard.path]));
+  const shardPathToName = new Map<string, string>();
+  for (const shard of shardInfos) {
+    shardPathToName.set(display(options.root, join(options.root, config.ledger.dir, shard.path)), shard.name);
+  }
+  const shardNameOf = (filePath: string): string =>
+    shardPathToName.get(filePath) ?? (filePath.split("/").pop()?.replace(/\.yaml$/, "") ?? "");
+  const shardFileOf = (name: string): string => `${config.ledger.dir}/${shardPathByName.get(name) ?? `shards/${name}.yaml`}`;
   const snapshotFor = (shardDocs: Map<string, ShardDoc>, auditText: string): LedgerSnapshot => ({
     ...loaded.snapshot,
     shardFiles: loaded.snapshot.shardFiles.map((file) => {
-      const name = file.path.split("/").pop()?.replace(/\.yaml$/, "") ?? "";
-      const doc = shardDocs.get(name);
+      const doc = shardDocs.get(shardNameOf(file.path));
       return doc === undefined ? file : { ...file, text: serializeShard(doc) };
     }),
     watermarksText: newWatermarksText,
@@ -815,8 +825,8 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
       const original = loaded.shardDocs.get(name);
       const text = serializeShard(doc);
       if (original !== undefined && serializeShard(original) === text) continue;
-      const file = loaded.snapshot.shardFiles.find((item) => item.path.endsWith(`/${name}.yaml`));
-      const target = file === undefined ? join(loaded.ledgerAbsolute, "shards", `${name}.yaml`) : join(options.root, file.path);
+      const file = loaded.snapshot.shardFiles.find((item) => shardNameOf(item.path) === name);
+      const target = file === undefined ? join(options.root, shardFileOf(name)) : join(options.root, file.path);
       writeAtomic(target, text);
     }
     writeAtomic(jsonPath, jsonText);
@@ -845,10 +855,14 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
   }
   if (isolated.skipped.length > 0) {
     human.push("");
-    human.push("SKIPPED CANDIDATES");
+    human.push(`WARNINGS ${isolated.skipped.length} (candidate${isolated.skipped.length === 1 ? "" : "s"} not written; exit 4)`);
     for (const item of isolated.skipped) {
       human.push(`  ${item.proposal.finding.signal} ${item.proposal.action.padEnd(16)} ${(item.entry_id ?? "(no entry)").padEnd(16)} ${item.proposal.finding.class_key}`);
-      for (const violation of item.violations) human.push(`    ${violation.code}: ${violation.message}`);
+      for (const violation of item.violations) {
+        human.push(`    ${violation.code}: ${violation.message}`);
+        if (violation.what.length > 0) human.push(`    fix: ${violation.what}`);
+        if (violation.how.length > 0) human.push(`    check: ${violation.how}`);
+      }
     }
   }
   if (sourceErrors.length > 0) {
@@ -868,8 +882,8 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
       const doc = applied.shardDocs.get(name);
       if (doc === undefined) continue;
       if (original !== undefined && serializeShard(original) === serializeShard(doc)) continue;
-      const file = loaded.snapshot.shardFiles.find((item) => item.path.endsWith(`/${name}.yaml`));
-      written.add(file?.path ?? `${config.ledger.dir}/shards/${name}.yaml`);
+      const file = loaded.snapshot.shardFiles.find((item) => shardNameOf(item.path) === name);
+      written.add(file?.path ?? shardFileOf(name));
     }
     for (const path of [...written, ...paths]) human.push(`  ${path}`);
     human.push(`  ${display(options.root, watermarkPath(loaded.ledgerAbsolute))}`);
@@ -877,13 +891,37 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     human.push(`  ${display(options.root, join(loaded.ledgerAbsolute, "state/audit.jsonl"))}`);
   }
 
-  const exitCode: number = allFailed ? (sourceErrors.every((item) => item.code === "tick.api_error") ? 5 : 4) : failedSources.length > 0 && options.strict ? 4 : coverage < config.tick.coverage_target ? 4 : 0;
-  const skippedLabel = isolated.skipped.length > 0 ? `, ${isolated.skipped.length} candidate${isolated.skipped.length === 1 ? "" : "s"} skipped` : "";
+  const skippedCandidates = isolated.skipped.length;
+  // A skipped candidate means the window found something the ledger could not
+  // record. Reporting `complete` with exit 0 turns a lost event into a green
+  // run, so it is a policy failure: write what passed, then exit 4.
+  const exitCode: number = allFailed
+    ? sourceErrors.every((item) => item.code === "tick.api_error")
+      ? 5
+      : 4
+    : failedSources.length > 0 && options.strict
+      ? 4
+      : coverage < config.tick.coverage_target
+        ? 4
+        : skippedCandidates > 0
+          ? 4
+          : 0;
+  const warned = skippedCandidates > 0 ? `with ${skippedCandidates} warning${skippedCandidates === 1 ? "" : "s"}: ` : "";
+  const skippedLabel = skippedCandidates > 0 ? ` · ${skippedCandidates} candidate${skippedCandidates === 1 ? "" : "s"} skipped` : "";
+  const warnings = isolated.skipped.map((item) => ({
+    code: item.violations[0]?.code ?? "tick.candidate_skipped",
+    class_key: item.proposal.finding.class_key,
+    entry_id: item.entry_id,
+    codes: [...new Set(item.violations.map((violation) => violation.code))],
+    message: item.violations[0]?.message ?? "candidate failed validation",
+    what: item.violations[0]?.what ?? "",
+    how: item.violations[0]?.how ?? "",
+  }));
   const summary = allFailed
     ? `failed: ${sourceErrors.length} sources could not be read`
     : failedSources.length > 0
-      ? `${options.strict ? "partial (strict)" : "partial"}: ${okSources.length}/${states.size} sources advanced, ${findings.length} findings${skippedLabel}`
-      : `complete: ${classified + excluded}/${mergedPrs} PRs classified, ${findings.length} findings${skippedLabel}`;
+      ? `${options.strict ? "partial (strict)" : "partial"}: ${warned}${okSources.length}/${states.size} sources advanced, ${findings.length} findings${skippedLabel}`
+      : `complete: ${warned}${classified + excluded}/${mergedPrs} PRs classified, ${findings.length} findings${skippedLabel}`;
 
   return result(
     "tick run",
@@ -900,20 +938,35 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
       classifications,
       findings: report.findings,
       skipped: report.skipped,
+      warnings,
       errors: report.errors,
       paths: options.dryRun ? [] : paths,
       cost: report.cost,
     },
-    sourceErrors.map((item) =>
-      error(
-        item.code,
-        `${item.source}: ${item.message}`,
-        "a failed source means its events were never classified; pretending it passed would understate red-on-main and repeat-fix signals.",
-        `source ${item.source} (retryable=${String(item.retryable)})`,
-        `confirm token and rate limit, then rerun \`ratchet tick run --source ${item.source} --since ${report.window.from}\`.`,
-        `ratchet tick run --source ${item.source} --dry-run --json`,
+    [
+      ...sourceErrors.map((item) =>
+        error(
+          item.code,
+          `${item.source}: ${item.message}`,
+          "a failed source means its events were never classified; pretending it passed would understate red-on-main and repeat-fix signals.",
+          `source ${item.source} (retryable=${String(item.retryable)})`,
+          `confirm token and rate limit, then rerun \`ratchet tick run --source ${item.source} --since ${report.window.from}\`.`,
+          `ratchet tick run --source ${item.source} --dry-run --json`,
+        ),
       ),
-    ),
+      ...isolated.skipped.slice(0, 5).flatMap((item) =>
+        item.violations.slice(0, 1).map((violation) =>
+          error(
+            violation.code,
+            `${item.proposal.finding.class_key}: ${violation.message}`,
+            violation.why,
+            violation.where,
+            violation.what,
+            violation.how,
+          ),
+        ),
+      ),
+    ],
     options.dryRun ? [] : [`git add ${config.ledger.dir} ${options.reportDir}`, `git commit -m "tick: ${tickId}"`],
     human,
   );

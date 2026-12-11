@@ -763,16 +763,18 @@ export function serializeEntry(entry: Entry, indent = "  "): string[] {
     }
   }
   field("dates", yamlStringList(entry.dates));
-  field("since", yamlScalar(entry.since));
-  field("last_verified", yamlScalar(entry.last_verified));
+  // Omit optional fields that are empty: 7 null/empty lines per entry is 5% of a
+  // shard's budget, and the budget is a hard limit on how many entries fit.
+  if (entry.since !== null) field("since", yamlScalar(entry.since));
+  if (entry.last_verified !== null) field("last_verified", yamlScalar(entry.last_verified));
   field("last_evidence_at", yamlScalar(entry.last_evidence_at));
   field("state", entry.state);
   field("owner", yamlScalar(entry.owner));
   field("shard", yamlScalar(entry.shard));
-  field("cross_refs", yamlStringList(entry.cross_refs));
+  if (entry.cross_refs.length > 0) field("cross_refs", yamlStringList(entry.cross_refs));
   field("created_by", yamlScalar(entry.created_by));
   if (entry.promoted === null) {
-    field("promoted", "null");
+    // nothing to write; parseEntry treats a missing key as null
   } else {
     field("promoted", "");
     lines.push(`${indent}    rule_id: ${yamlScalar(entry.promoted.rule_id)}`);
@@ -782,7 +784,7 @@ export function serializeEntry(entry: Entry, indent = "  "): string[] {
     lines.push(`${indent}    pr: ${yamlScalar(entry.promoted.pr)}`);
   }
   if (entry.retired === null) {
-    field("retired", "null");
+    // omit
   } else {
     field("retired", "");
     lines.push(`${indent}    reason: ${entry.retired.reason}`);
@@ -793,9 +795,9 @@ export function serializeEntry(entry: Entry, indent = "  "): string[] {
     lines.push(`${indent}    pr: ${yamlScalar(entry.retired.pr)}`);
     lines.push(`${indent}    note: ${yamlScalar(entry.retired.note)}`);
   }
-  field("supersedes", yamlStringList(entry.supersedes));
+  if (entry.supersedes.length > 0) field("supersedes", yamlStringList(entry.supersedes));
   if (entry.legacy === null) {
-    field("legacy", "null");
+    // omit
   } else {
     const entries: Array<[string, string | number | boolean | null]> = [];
     for (const key of ["source", "sha", "line"]) {

@@ -471,7 +471,7 @@ export function scanRedOnMain(input: ScannerInput): Finding[] {
             key,
             severity,
             `${first.name} was cancelled on ${where} (${first.signature}) and no later run on ${first.sha.slice(0, 12)} succeeded; that tree was never verified.`,
-            `A cancelled run is not green and not red: it proves nothing about the tree. No later green run on the same SHA means the merged tree shipped without a completed check, so reviewers and the release gate cannot claim it passed.`,
+            `A cancelled run is not green and not red: it proves nothing about the tree. ${sorted.length} cancelled run${sorted.length === 1 ? "" : "s"} on ${first.sha.slice(0, 12)} with no later success means the merged tree shipped without a completed check, so reviewers and the release gate cannot claim it passed.`,
             evidence,
             {
               dedup_key: `unverified:${first.name}:${first.signature}`,
