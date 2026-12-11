@@ -9,6 +9,7 @@ import { runGateVerify } from "./commands/gate";
 import { runLedger } from "./commands/ledger";
 import { runTickCommand } from "./commands/tick";
 import { runAuditCommand } from "./commands/audit";
+import { runStudioCommand } from "./commands/studio";
 import { error, printResult, result } from "./output";
 import type { CommandResult, GlobalOptions } from "./types";
 
@@ -89,6 +90,12 @@ async function main(): Promise<number> {
     }
     case "audit": {
       const value = await runAuditCommand(command, global);
+      printResult(value, global);
+      return value.exitCode;
+    }
+    case "studio-build":
+    case "studio-serve": {
+      const value = await runStudioCommand(command, global);
       printResult(value, global);
       return value.exitCode;
     }

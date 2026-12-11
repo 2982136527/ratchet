@@ -1,5 +1,6 @@
 import type { GlobalOptions } from "./types";
 import type { HelpTopic } from "./help";
+import type { StudioLang } from "../studio/snapshot";
 
 export class UsageError extends Error {
   constructor(
@@ -140,6 +141,16 @@ export type Command =
       strict: boolean;
       out: string | null;
       releaseLimit: number | null;
+    }
+  | {
+      kind: "studio-build";
+      out: string;
+      lang: StudioLang;
+    }
+  | {
+      kind: "studio-serve";
+      port: number;
+      lang: StudioLang;
     };
 
 export interface ParsedArgs {
@@ -154,6 +165,7 @@ const HELP_COMMAND_TOPICS: Record<string, HelpTopic> = {
   ledger: "ledger",
   tick: "tick run",
   audit: "audit",
+  studio: "studio",
 };
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -227,8 +239,80 @@ export function parseArgs(argv: string[]): ParsedArgs {
   if (first === "audit") {
     return { global, command: parseAudit(rest.slice(1)) };
   }
+  if (first === "studio") {
+    return { global, command: parseStudio(rest.slice(1)) };
+  }
 
   throw new UsageError(`unknown command: ${first}`);
+}
+
+function parseStudio(argv: string[]): Command {
+  const subcommand = argv[0];
+  if (subcommand === "--help" || subcommand === "-h" || subcommand === undefined) {
+    return { kind: "help", topic: "studio" };
+  }
+  let lang: StudioLang = "en";
+  const readLang = (option: { value: string }): StudioLang => {
+    if (option.value !== "en" && option.value !== "zh") {
+      throw new UsageError("--lang must be en or zh", "studio.bad_lang");
+    }
+    return option.value;
+  };
+
+  if (subcommand === "build") {
+    let out = "docs/studio";
+    for (let index = 1; index < argv.length; index += 1) {
+      const arg = argv[index];
+      if (arg === undefined) break;
+      if (arg === "--help" || arg === "-h") return { kind: "help", topic: "studio" };
+      if (arg === "--out" || arg.startsWith("--out=")) {
+        const option = readValue(argv, index, arg, "--out");
+        out = option.value;
+        if (option.consumedNext) index += 1;
+        continue;
+      }
+      if (arg === "--lang" || arg.startsWith("--lang=")) {
+        const option = readValue(argv, index, arg, "--lang");
+        lang = readLang(option);
+        if (option.consumedNext) index += 1;
+        continue;
+      }
+      throw new UsageError(`unknown option for studio build: ${arg}`);
+    }
+    if (out.startsWith("/") || out.split("/").includes("..")) {
+      throw new UsageError("--out must be a repository-relative path without ..", "studio.bad_out");
+    }
+    return { kind: "studio-build", out, lang };
+  }
+
+  if (subcommand === "serve") {
+    let port = 4173;
+    for (let index = 1; index < argv.length; index += 1) {
+      const arg = argv[index];
+      if (arg === undefined) break;
+      if (arg === "--help" || arg === "-h") return { kind: "help", topic: "studio" };
+      if (arg === "--port" || arg.startsWith("--port=")) {
+        const option = readValue(argv, index, arg, "--port");
+        const value = Number(option.value);
+        if (!Number.isInteger(value) || value < 0 || value > 65535) {
+          throw new UsageError("--port must be an integer between 0 and 65535", "studio.bad_port");
+        }
+        port = value;
+        if (option.consumedNext) index += 1;
+        continue;
+      }
+      if (arg === "--lang" || arg.startsWith("--lang=")) {
+        const option = readValue(argv, index, arg, "--lang");
+        lang = readLang(option);
+        if (option.consumedNext) index += 1;
+        continue;
+      }
+      throw new UsageError(`unknown option for studio serve: ${arg}`);
+    }
+    return { kind: "studio-serve", port, lang };
+  }
+
+  throw new UsageError(`unknown studio subcommand: ${subcommand}`);
 }
 
 function parseInit(argv: string[]): Command {
