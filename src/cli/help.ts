@@ -1,6 +1,6 @@
 import { VERSION } from "../version";
 
-export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit" | "studio" | "code" | "review sign" | "merge";
+export type HelpTopic = "init" | "doctor" | "gate verify" | "ledger" | "tick run" | "audit" | "studio" | "code" | "review sign" | "merge" | "crew";
 
 const HEADER = `ratchet ${VERSION} — process-native guardrails for agent-written code`;
 
@@ -22,6 +22,7 @@ const COMMANDS = `COMMANDS
   code [prompt]        Start a coding session that cannot ship what it cannot prove
   review sign          Record a second thread's review on the exact PR head
   merge <pr>           Squash-merge a PR only after every review condition holds
+  crew plan|claim|verify|release|status  Split tasks, lease scopes, replay evidence
   version              Print the version
   help                 Show this help`;
 
@@ -138,6 +139,20 @@ merge refuses unless: the PR is open against the default branch; every check is 
 Reviewed-head equals the current head; Reviewed-by exists and differs from the author thread;
 and ## Ran is non-empty. It merges with gh pr merge --squash --match-head-commit <head>.`;
 
+const CREW_OPTIONS = `CREW OPTIONS
+  plan <id> --title <text> --done "<command>" [--done ...] --scope <glob> [--scope ...]
+             [--issue <n>] [--out-of-scope <text>]... [--depends-on <id>]...
+             [--force] [--dry-run]
+  claim <id> --owner <thread> [--base <ref>] [--worktree <path>] [--ttl <minutes>]
+  verify <id> [--worktree <path>] [--no-run] [--timeout <seconds>]
+  release <id> --owner <thread> [--force]
+  status
+
+plan writes docs/crew/tasks/<id>.yaml. claim acquires path leases under refs/ratchet/lease/,
+creates a worktree and crew/<id> branch, and writes docs/crew/runs/<id>.yaml in that worktree.
+verify replays every done_when command by default and records command, exit code, time, and head.
+--no-run only accepts an existing all-green run for the same head and marks it evidence-only.`;
+
 const EXIT_CODES = `EXIT CODES
   0  OK            1  INTERNAL       2  USAGE        3  DATA
   4  POLICY        5  EXTERNAL       6  CONFLICT`;
@@ -164,6 +179,7 @@ export const HELP = [
   CODE_OPTIONS,
   REVIEW_OPTIONS,
   MERGE_OPTIONS,
+  CREW_OPTIONS,
   EXIT_CODES,
   GATE_NOTE,
   DOCS,
@@ -225,6 +241,11 @@ const TOPICS: Record<HelpTopic, TopicHelp> = {
     summary: "Squash-merge a PR only after every review condition holds",
     usage: "ratchet merge <pr> [--dry-run]",
     options: MERGE_OPTIONS,
+  },
+  crew: {
+    summary: "Split tasks, lease scopes, replay evidence, and verify a worker's head",
+    usage: "ratchet crew <plan|claim|verify|release|status> [options]",
+    options: CREW_OPTIONS,
   },
 };
 
