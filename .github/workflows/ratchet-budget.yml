@@ -3,6 +3,12 @@ name: ratchet-budget
 # Post-merge budget enforcement for crew repositories. A PR-local check cannot
 # see a sibling PR, so the authoritative verdict runs on the default branch
 # after merge. Over budget is red here, not a warning.
+#
+# This repository is the CLI source, so the job builds the current checkout
+# instead of pinning RATCHET_REF. A pinned older CLI rejects config keys added
+# by newer versions (for example top-level `code:` in v0.4.0), which turns a
+# config addition into a false red on main. Adopter repositories use the
+# pinned template in docs/adopt/workflows/ratchet-budget.yml.
 
 on:
   push:
@@ -13,10 +19,6 @@ permissions:
 concurrency:
   group: ratchet-budget-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  # Pin the budget implementation to the same ref as the other adopt workflows.
-  RATCHET_REF: 0d985309c13b046fd28e032efb41d77ad4733c60
 
 jobs:
   ratchet-budget:
@@ -32,14 +34,11 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      - name: Build Ratchet
+      - name: Build Ratchet from this checkout
         run: |
-          git clone --quiet https://github.com/2982136527/ratchet.git "$RUNNER_TEMP/ratchet-src"
-          cd "$RUNNER_TEMP/ratchet-src"
-          git checkout --quiet "$RATCHET_REF"
           bun install --frozen-lockfile
           bun run build
-          echo "$RUNNER_TEMP/ratchet-src/dist" >> "$GITHUB_PATH"
+          echo "$GITHUB_WORKSPACE/dist" >> "$GITHUB_PATH"
 
       - name: Authoritative ledger budget
         run: ratchet ledger lint --budget --strict
