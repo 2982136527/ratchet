@@ -76,6 +76,8 @@ test("init --github writes the workflows, the PR template, and a three-shard led
   expect(readFileSync(join(repo, ".github/workflows/ratchet-gate.yml"), "utf8")).toMatch(
     /^\s*RATCHET_REF: [0-9a-f]{40}$/m,
   );
+  expect(readFileSync(join(repo, ".github/workflows/ratchet-tick.yml"), "utf8")).toContain("issues: write");
+  expect(readFileSync(join(repo, ".github/workflows/ratchet-tick.yml"), "utf8")).toContain("--issues");
   expect(readFileSync(join(repo, ".github/pull_request_template.md"), "utf8")).toBe(
     template("pull_request_template.md"),
   );
@@ -184,7 +186,7 @@ test("doctor warns about a missing token, exits 0, and fails under --strict", ()
   const stdout = result.stdout.toString();
   expect(stdout).toContain("warn  token.present");
   expect(stdout).toContain("warn  code.config");
-  expect(stdout).toContain("0 errors · 2 warnings · 3 skipped");
+  expect(stdout).toContain("0 errors · 2 warnings · 4 skipped");
 
   const strict = run(["doctor", "--offline", "--strict"], repo);
   expect(strict.exitCode).toBe(4);

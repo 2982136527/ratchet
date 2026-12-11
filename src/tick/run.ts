@@ -10,6 +10,7 @@ import type { Violation } from "../ledger/messages";
 import { parseYamlText } from "../ledger/yaml";
 import { outcome as result, problem as error, type Outcome } from "../result";
 import { createTickReader, TickApiError, type TickReader } from "./github";
+import { createIssueTracker, syncCandidateIssues, TickIssueError, type IssueSyncResult, type IssueTracker } from "./issues";
 import { SCANNER_VERSION, type Finding, type ScannerInput, type TickReport } from "./model";
 import { applyProposalsIsolated, planProposals, type ActiveEntry, type Proposal } from "./plan";
 import { renderTickJson, renderTickMarkdown, tickIdFor } from "./report";
@@ -44,6 +45,8 @@ export interface TickRunOptions {
   allowDirty: boolean;
   now: Date;
   reader?: TickReader;
+  issues?: boolean;
+  issueTracker?: IssueTracker;
 }
 
 interface SourceState {
@@ -210,6 +213,13 @@ function ledgerDirty(root: string, ledgerDir: string): boolean {
   return git.stdout.length > 0;
 }
 
+function issueEntryMap(applied: ReturnType<typeof applyProposalsIsolated>["result"], loaded: LoadedLedger): Entry[] {
+  const entries = new Map<string, Entry>();
+  for (const doc of applied.shardDocs.values()) for (const entry of doc.entries) entries.set(entry.id, entry);
+  for (const record of loaded.analysis.archived) entries.set(record.entry.id, record.entry);
+  return [...entries.values()];
+}
+
 function failure(
   command: string,
   exitCode: number,
@@ -246,6 +256,27 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
   }
   if (options.repoOverride !== null && options.repoOverride !== undefined) {
     config = { ...config, repo: options.repoOverride };
+  }
+
+  let issueTracker: IssueTracker | null = null;
+  if (options.issues === true && !options.dryRun) {
+    try {
+      issueTracker = options.issueTracker ?? createIssueTracker(config.repo);
+    } catch (caught) {
+      if (caught instanceof TickIssueError) {
+        return failure(
+          "tick run",
+          5,
+          caught.code,
+          caught.message,
+          "candidate issues are the tracking surface for the tick; continuing without them would leave the loop broken.",
+          "RATCHET_GITHUB_TOKEN / GH_TOKEN / GITHUB_TOKEN",
+          "export a token with issues:write (and contents:read, actions:read, issues:read); then rerun without --dry-run.",
+          "gh auth token",
+        );
+      }
+      throw caught;
+    }
   }
 
   let loaded: LoadedLedger;
@@ -837,6 +868,23 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     writeAtomic(join(loaded.ledgerAbsolute, "state/audit.jsonl"), newAuditText);
   }
 
+  let issueSync: IssueSyncResult | null = null;
+  let issueError: TickIssueError | null = null;
+  if (issueTracker !== null && !options.dryRun) {
+    const entriesForIssues = issueEntryMap(applied, loaded);
+    const issueSignals = new Map<string, import("../config").TickSignal>();
+    for (const proposal of proposals) {
+      const id = appliedById.get(proposal);
+      if (id !== null && id !== undefined) issueSignals.set(id, proposal.finding.signal);
+    }
+    try {
+      issueSync = await syncCandidateIssues(issueTracker, [...entriesForIssues.values()], { signals: issueSignals, tickId });
+    } catch (caught) {
+      if (caught instanceof TickIssueError) issueError = caught;
+      else throw caught;
+    }
+  }
+
   const human: string[] = [];
   human.push(`ratchet tick · ${config.repo} · ${tickId}`);
   human.push(`window ${iso(reportWindow.from)} → ${iso(reportWindow.to)} (manual=${options.since !== null})`);
@@ -892,21 +940,30 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     human.push(`  ${display(options.root, join(loaded.ledgerAbsolute, "state/audit.jsonl"))}`);
   }
 
+  if (issueSync !== null) {
+    human.push("");
+    human.push(`ISSUES ${issueSync.created} created, ${issueSync.closed} closed${issueSync.skipped_labels.length > 0 ? `; labels skipped: ${issueSync.skipped_labels.join(", ")}` : ""}`);
+    for (const warning of issueSync.warnings) human.push(`  warning: ${warning}`);
+  }
+  if (issueError !== null) human.push(`ISSUE SYNC FAILED ${issueError.code}: ${issueError.message}`);
+
   const skippedCandidates = isolated.skipped.length;
   // A skipped candidate means the window found something the ledger could not
   // record. Reporting `complete` with exit 0 turns a lost event into a green
   // run, so it is a policy failure: write what passed, then exit 4.
-  const exitCode: number = allFailed
-    ? sourceErrors.every((item) => item.code === "tick.api_error")
-      ? 5
-      : 4
-    : failedSources.length > 0 && options.strict
-      ? 4
-      : coverage < config.tick.coverage_target
+  const exitCode: number = issueError !== null
+    ? 5
+    : allFailed
+      ? sourceErrors.every((item) => item.code === "tick.api_error")
+        ? 5
+        : 4
+      : failedSources.length > 0 && options.strict
         ? 4
-        : skippedCandidates > 0
+        : coverage < config.tick.coverage_target
           ? 4
-          : 0;
+          : skippedCandidates > 0
+            ? 4
+            : 0;
   const warned = skippedCandidates > 0 ? `with ${skippedCandidates} warning${skippedCandidates === 1 ? "" : "s"}: ` : "";
   const skippedLabel = skippedCandidates > 0 ? ` · ${skippedCandidates} candidate${skippedCandidates === 1 ? "" : "s"} skipped` : "";
   const warnings = isolated.skipped.map((item) => ({
@@ -918,11 +975,16 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     what: item.violations[0]?.what ?? "",
     how: item.violations[0]?.how ?? "",
   }));
-  const summary = allFailed
+  const issueSuffix = issueError !== null
+    ? ` · issues: failed (${issueError.code})`
+    : issueSync !== null && (issueSync.created > 0 || issueSync.closed > 0)
+      ? ` · issues: ${issueSync.created} created, ${issueSync.closed} closed`
+      : "";
+  const summary = (allFailed
     ? `failed: ${sourceErrors.length} sources could not be read`
     : failedSources.length > 0
       ? `${options.strict ? "partial (strict)" : "partial"}: ${warned}${okSources.length}/${states.size} sources advanced, ${findings.length} findings${skippedLabel}`
-      : `complete: ${warned}${classified + excluded}/${mergedPrs} PRs classified, ${findings.length} findings${skippedLabel}`;
+      : `complete: ${warned}${classified + excluded}/${mergedPrs} PRs classified, ${findings.length} findings${skippedLabel}`) + issueSuffix;
 
   return result(
     "tick run",
@@ -942,6 +1004,8 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
       warnings,
       errors: report.errors,
       paths: options.dryRun ? [] : paths,
+      issues: issueError !== null ? { status: "failed", error: issueError.code } : issueSync === null ? { status: options.issues === true ? "skipped" : "disabled" } : { status: "synced", ...issueSync },
+      issue_error: issueError === null ? null : { code: issueError.code, message: issueError.message, retryable: issueError.retryable },
       cost: report.cost,
     },
     [
@@ -955,6 +1019,18 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
           `ratchet tick run --source ${item.source} --dry-run --json`,
         ),
       ),
+      ...(issueError === null
+        ? []
+        : [
+            error(
+              issueError.code,
+              issueError.message,
+              "candidate issues are the tracking surface for the tick; a ledger-only candidate is invisible to the person who must fix it.",
+              `${config.repo} issues`,
+              "grant issues:write to the token, fix the issue API error, then rerun `ratchet tick run --issues`; existing issues are deduplicated by marker.",
+              "gh auth token",
+            ),
+          ]),
       ...isolated.skipped.slice(0, 5).flatMap((item) =>
         item.violations.slice(0, 1).map((violation) =>
           error(

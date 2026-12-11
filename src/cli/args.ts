@@ -131,6 +131,7 @@ export type Command =
       reportDir: string;
       maxApiCalls: number | null;
       allowDirty: boolean;
+      issues: boolean;
     }
   | {
       kind: "audit";
@@ -1243,6 +1244,7 @@ function parseTick(argv: string[]): Command {
   let reportDir = "docs/ticks";
   let maxApiCalls: number | null = null;
   let allowDirty = false;
+  let issues = false;
 
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -1258,6 +1260,10 @@ function parseTick(argv: string[]): Command {
     }
     if (arg === "--allow-dirty") {
       allowDirty = true;
+      continue;
+    }
+    if (arg === "--issues") {
+      issues = true;
       continue;
     }
     if (arg === "--since" || arg.startsWith("--since=")) {
@@ -1301,7 +1307,7 @@ function parseTick(argv: string[]): Command {
     }
     throw new UsageError(`unknown option for tick run: ${arg}`);
   }
-  return { kind: "tick-run", since, until, sources, dryRun, strict, reportDir, maxApiCalls, allowDirty };
+  return { kind: "tick-run", since, until, sources, dryRun, strict, reportDir, maxApiCalls, allowDirty, issues };
 }
 
 function parseAudit(argv: string[]): Command {

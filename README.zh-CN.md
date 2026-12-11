@@ -140,7 +140,7 @@ agent 写入的条目必须记录 `author_agent`。lint 会拒绝未登记的 ke
 
 四个确定性扫描器分别查找 revert、同一问题反复修、main 变红和发布后修复。它们不调用任何模型，同一窗口重跑时输出字节级一致。数据源不可读时直接失败关闭。
 
-每个源都会从水位线往前多扫描 `overlap_hours`，以免漏掉边界事件。报告里的 `window` 行和 `tick_id` 记录实际扫描区间，回填时的 `--since` 只代表事件下界。tick 在 CI 里运行，负责补充证据和提出规则建议。它不能晋升规则、修改 workflow 或合并自己的 PR。
+每个源都会从水位线往前多扫描 `overlap_hours`，以免漏掉边界事件。报告里的 `window` 行和 `tick_id` 记录实际扫描区间，回填时的 `--since` 只代表事件下界。tick 在 CI 里运行，负责补充证据和提出规则建议。带 `--issues` 时，每条候选还会开一个 GitHub issue，正文带同样的证据和 scanner，用账本标记去重，并在候选晋升或退役时关闭。它不能晋升规则、修改 workflow 或合并自己的 PR。详见 [docs/tick.md](docs/tick.md)。
 
 ```bash
 ratchet tick run --since 2026-12-01T00:00:00Z

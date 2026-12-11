@@ -2,7 +2,7 @@ name: ratchet-tick
 
 # The clock plane. Without a bot token it is report-only: it scans by
 # watermark, prints the tick JSON, and uploads it as an artifact. Add a
-# fine-grained PAT as RATCHET_BOT_TOKEN (contents + pull requests: write) to
+# fine-grained PAT as RATCHET_BOT_TOKEN (contents + pull requests + issues: write) to
 # let it open a candidate PR instead. A GITHUB_TOKEN-created PR does not
 # trigger further workflows, which is why the write mode needs its own token.
 
@@ -19,7 +19,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  issues: read
+  issues: write
   actions: read
   checks: read
 
@@ -67,7 +67,7 @@ jobs:
           SINCE_ARG=()
           if [ -n "${SINCE:-}" ]; then SINCE_ARG=(--since "$SINCE"); fi
           if [ -n "${BOT_TOKEN:-}" ]; then
-            ratchet tick run "${SINCE_ARG[@]}" --json | tee "$RUNNER_TEMP/tick/report.json"
+            ratchet tick run "${SINCE_ARG[@]}" --issues --json | tee "$RUNNER_TEMP/tick/report.json"
           else
             ratchet tick run "${SINCE_ARG[@]}" --dry-run --json | tee "$RUNNER_TEMP/tick/report.json"
           fi

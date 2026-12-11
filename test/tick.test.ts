@@ -20,6 +20,7 @@ import { violation } from "../src/ledger/messages";
 import { hasCostMarker } from "../src/ledger/evidence";
 import { runTick } from "../src/tick/run";
 import { TickApiError, type TickReader } from "../src/tick/github";
+import type { CandidateIssue, IssueTracker } from "../src/tick/issues";
 
 const FROM = Date.parse("2026-12-01T00:00:00Z");
 const TO = Date.parse("2026-12-10T00:00:00Z");
@@ -732,6 +733,60 @@ describe("tick idempotency", () => {
     const markdown = readFileSync(join(root, "docs/ticks", `${String(result.data.tick_id)}.md`), "utf8");
     expect(markdown).toContain("Warnings");
     expect(markdown).toContain("shard.over_budget");
+  });
+  test("--issues creates one issue per candidate and does not duplicate on rerun", async () => {
+    const root = skeleton();
+    const now = new Date("2026-12-10T01:00:00Z");
+    const issues: CandidateIssue[] = [];
+    let nextNumber = 100;
+    const tracker: IssueTracker = {
+      calls: () => 0,
+      list: async () => issues.map((issue) => ({ ...issue })),
+      labels: async () => ["ratchet:candidate", "P0", "P1", "P2"],
+      create: async (input) => {
+        const issue = { number: nextNumber++, state: "open", title: input.title, body: input.body, labels: input.labels, url: "" };
+        issues.push(issue);
+        return { number: issue.number, url: issue.url };
+      },
+      comment: async (number, body) => {
+        const issue = issues.find((item) => item.number === number);
+        if (issue !== undefined) issue.body += `\n${body}`;
+      },
+      close: async (number) => {
+        const issue = issues.find((item) => item.number === number);
+        if (issue !== undefined) issue.state = "closed";
+      },
+    };
+    const options = {
+      root,
+      since: "2026-12-01T00:00:00Z",
+      until: "2026-12-10T00:00:00Z",
+      sources: ["commits", "prs", "issues", "releases", "checks"] as const,
+      dryRun: false,
+      strict: false,
+      reportDir: "docs/ticks",
+      maxApiCalls: 100,
+      allowDirty: true,
+      now,
+      issues: true,
+      issueTracker: tracker,
+    };
+    const reader = { ...twoRevertReader(), runs: async () => [] };
+    const dry = await runTick({ ...options, sources: [...options.sources], reader, dryRun: true });
+    expect(dry.exitCode).toBe(0);
+    expect(dry.data.issues).toEqual({ status: "skipped" });
+    expect(issues).toHaveLength(0);
+
+    const first = await runTick({ ...options, sources: [...options.sources], reader });
+    expect(first.exitCode).toBe(0);
+    expect(first.data.issues).toMatchObject({ status: "synced", created: 2, closed: 0 });
+    expect(issues).toHaveLength(2);
+    expect(issues.every((issue) => issue.body.includes("<!-- ratchet:candidate:"))).toBe(true);
+
+    const second = await runTick({ ...options, sources: [...options.sources], reader });
+    expect(second.exitCode).toBe(0);
+    expect(second.data.issues).toMatchObject({ status: "synced", created: 0, closed: 0 });
+    expect(issues).toHaveLength(2);
   });
 });
 

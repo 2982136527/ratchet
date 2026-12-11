@@ -18,10 +18,10 @@ name: ratchet-tick
 # a pinned clone would keep ticking with a version we already replaced. Adopters
 # copy docs/adopt/workflows/ratchet-tick.yml, which does pin.
 #
-# RATCHET_BOT_TOKEN is optional. With it the tick PR gets checks. Without it the
-# PR is opened with GITHUB_TOKEN, GitHub starts no workflows on it, and the
-# required checks stay "Expected" until a human pushes — which is why a tick PR
-# is never mergeable on its own.
+# RATCHET_BOT_TOKEN is optional. With it the tick PR gets checks and candidate
+# issues are opened. Without it the PR is opened with GITHUB_TOKEN, GitHub
+# starts no workflows on it, and the required checks stay "Expected" until a
+# human pushes — which is why a tick PR is never mergeable on its own.
 
 on:
   schedule:
@@ -36,7 +36,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  issues: read
+  issues: write
   actions: read
   checks: read
 
@@ -86,7 +86,7 @@ jobs:
           fi
           UNTIL="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo "window: $SINCE -> $UNTIL"
-          ratchet tick run --since "$SINCE" --until "$UNTIL" --json | tee "$RUNNER_TEMP/tick/report.json"
+          ratchet tick run --since "$SINCE" --until "$UNTIL" --issues --json | tee "$RUNNER_TEMP/tick/report.json"
 
       - name: Open the candidate PR
         env:
