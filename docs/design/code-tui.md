@@ -172,13 +172,12 @@ Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`).
   - Permission policy `ask` in `--print`: **fails closed** (`[denied] bash requires interactive approval or ratchet.yaml allow`).
   - `ask_user` in `--print`: **fails closed** (`[denied] ask_user is unavailable in --print mode; ask the operator to run interactively`). There is no way to answer a question without a TTY, so the tool returns a denied result instead of blocking.
   - **Gate refusal**: prints the exact Section 3 refusal block (plain ASCII, no ANSI) to `stderr`.
-- **Exit codes** are the shipped ones in [docs/code.md](../code.md) (`exitForLoop` in [src/cli/commands/code.ts](../../src/cli/commands/code.ts)). `ratchet code` is the documented exception to the global table in [CLI contract §1.3](../cli.md), which still governs the other commands:
+- **Exit codes** are the global table in [CLI contract §1.3](../cli.md), including code `7`:
   - `0` the session completed normally;
   - `1` provider or runtime error, or `max_turns` reached;
-  - `2` missing credentials or invalid config (fails before the first model request);
-  - `3` a gated command was blocked and the session ended without resolving evidence.
-
-  If the project later unifies the two tables, this section and `docs/code.md` change with the implementation; the exception must not be dropped silently.
+  - `2` usage or config error: bad flags, missing credentials, invalid `ratchet.yaml`, unknown `--resume` id;
+  - `7` a gated command was refused by the gate and the session ended without resolving evidence;
+  - `130` the user interrupted the run.
 
 ---
 
@@ -205,10 +204,10 @@ Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`).
 | 3 | §3 示例 `REASON ... (exit 2)` | 改成 `exited 4 (gate.not_green)` | 非绿是谓词为假 → exit 4；exit 2 是用法错误（[CLI 契约 §1.3](../cli.md)、[gates.md](../gates.md)） |
 | 4 | §3 示例同时列“无绿跑”和“祖先落后 2 个提交” | 只保留一个失败（无绿跑） | `gate verify` 在第一个失败步骤停止，不会再查祖先（[CLI 契约 §4.2](../cli.md)） |
 | 5 | §3 示例的 `x No passing CI workflow run recorded...`、`x Ancestor check failed...`、`MISSING EVIDENCE` | 换成 gate 真实会打印的行（`release-green FAILED`、`ci MISSING`、`[ratchet:gate.not_green] ...`、四段式失败消息）；盒子放摘要，盒下逐字打印 gate 输出 | 仓库里没有任何代码会打印前一种文案；规格要求“逐字”，示例就必须是真实输出（`buildHuman` 在 [src/cli/commands/gate.ts](../../src/cli/commands/gate.ts)、`renderError` 在 [src/cli/output.ts](../../src/cli/output.ts)） |
-| 6 | §6 退出码 `0/1/2/3`（2=缺凭据、3=gated blocked） | 改用全局表 `0/1/2/3/4/5/6/130` | [CLI 契约 §1.3](../cli.md) 是命令面唯一退出码契约；新命令私有编号会让脚本分不清 3 是“配置错”还是“门禁挡住” |
+| 6 | §6 退出码 `0/1/2/3`（2=缺凭据、3=gated blocked） | 改用全局表；门禁拒绝的码最终为 `7`（见第 9 行） | [CLI 契约 §1.3](../cli.md) 是命令面唯一退出码契约；新命令私有编号会让脚本分不清配置错误和门禁拒绝 |
 | 7 | §2 状态 5 写 “Prints boxed refusal verbatim” | 写“盒子 + gate 自己的输出” | 与 §3 一致：四段式失败消息有 2,000 字符上限，塞不进 80 列盒子 |
 | 8 | 原文没有 `ask_user` 状态 | 新增状态 5：`[ASK:ask_user]`、`answer (Enter to send):`、`Esc` 拒绝、`--print` fail closed | Captain 2026-12-11 决定：实现（#48）已有该工具，规格补齐，而不是删工具 |
-| 9 | §6 退出码写成全局表；§1 会话路径写成 `.ratchet/sessions/`；§6 写 `--print` 只输出最终文本 | 退出码改成 `0/1/2/3`；路径改成 `.ratchet/local/sessions/<id>.jsonl`；`--print` 改成按顺序输出每条 assistant 消息 | #48 合并后核对实现：`exitForLoop` 返回 0-3，`session.ts` 用 `.ratchet/local/sessions`，`code.ts` 的 print 分支拼接全部 assistant 消息。共享 main 的文档以实现为准；全局表仍管其他命令，`code` 在 §6 写明是例外 |
+| 9 | §6 退出码写成全局表；§1 会话路径写成 `.ratchet/sessions/`；§6 写 `--print` 只输出最终文本 | 退出码最终按 Captain 2026-12-11 决策写成全局表并新增 `7`（0/1/2/7/130）；路径改成 `.ratchet/local/sessions/<id>.jsonl`；`--print` 改成按顺序输出每条 assistant 消息 | `session.ts` 用 `.ratchet/local/sessions`，`code.ts` 的 print 分支拼接全部 assistant 消息；退出码由 Captain 定义，`docs/cli.md` 新增 `7` |
 
 **与上游交接稿（`handoffs/ratchet-code-design.md`，不入仓库）的冲突**，按本设计稿处理：
 
@@ -220,7 +219,7 @@ Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`).
 **实现核对（2026-12-11，#48 合并后）**：
 
 - `ask_user` 的 `Esc` 与 `Ctrl-C` 已在 #48 的 `askUserKeyAction` 里映射到 `[denied] ask_user: user_denied (...)`，规格与实现一致，没有待补的键位。
-- 唯一残留的产品问题是 §6 的退出码例外：`ratchet code` 用 `0/1/2/3`，其他命令用全局表。要么把这条例外写进 `docs/cli.md`，要么让实现改用全局表；这是取舍，不是文案能定的。
+- 退出码已按 Captain 2026-12-11 决策统一为全局表（新增 `7` 表示门禁拒绝）。实现侧在 v0.4.0 前让门禁拒绝返回 `7`；文档按 `7` 写，不再保留私有编号。
 
 **未验证的假设（实现前必须先测）**：
 
