@@ -158,7 +158,7 @@ Before a `bash` command runs, the harness matches it against `code.gated_command
 
 ```bash
 ratchet code                                    # interactive session
-ratchet code --print "fix the failing test"     # one prompt in, final text on stdout
+ratchet code --print "fix the failing test"     # one prompt in, assistant transcript on stdout
 ratchet code --brief                            # print the 2 KB process brief and exit
 ```
 

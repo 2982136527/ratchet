@@ -158,7 +158,7 @@ ratchet audit --period 2026-Q4 --json
 
 ```bash
 ratchet code                                    # 交互式会话
-ratchet code --print "fix the failing test"     # 一个 prompt 进，最终文本出
+ratchet code --print "fix the failing test"     # 一个 prompt 进，assistant 记录出
 ratchet code --brief                            # 打印 2 KB process brief 后退出
 ```
 
