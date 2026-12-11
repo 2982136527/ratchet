@@ -666,7 +666,8 @@ async function checkRequiredChecks(
   if (observed.kind === "ok" && observed.names.length > 0) {
     const missing = missingRequiredContexts(contexts, observed.names);
     if (missing.length > 0) {
-      const seen = [...new Set(observed.names)].sort().join(", ");
+      const seenList = [...new Set(observed.names)].sort();
+      const seen = seenList.length > 10 ? `${seenList.slice(0, 10).join(", ")}, …` : seenList.join(", ");
       const unknownList = missing.join(", ");
       return {
         id: "branch.required_checks",
