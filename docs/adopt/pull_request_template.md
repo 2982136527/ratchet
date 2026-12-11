@@ -40,5 +40,5 @@ Blast radius:
 
 ## Reviewed-head
 
-<!-- Required. The reviewer fills the full 40-character SHA after the last push. -->
+<!-- Required. review.mode approval: the independent reviewer writes the full 40-character SHA in the review body or a PR comment. self-signed: the author fills it here and the workflow prints a warning. -->
 Reviewed-head:

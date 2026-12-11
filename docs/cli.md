@@ -157,12 +157,14 @@ CLI 生成的失败消息由结构化字段渲染，必须 100% 通过上述 lin
 v0.1.2 **不实现** `--with-workflows`、`--with-rulesets`、`--apply`、`--upgrade`：使用任一参数
 exit 2，并提示改用 `--github`；ruleset 的 `gh api` 命令见 `docs/adopt.md`。
 
+新 `ratchet.yaml` 写 `review.mode: approval`；已有配置没有 `review` 键时按 `self-signed` 读取（升级不变红）。
+
 `--github` 生成的四个受管文件与 `docs/adopt/` 下的模板逐字节相同（CLI 构建时内嵌这些文件）：
 
 | 路径 | 作用 |
 | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | tag / dispatch 时验证精确 SHA，通过后才建 tag |
-| `.github/workflows/ratchet-reviewed-head.yml` | PR body 的 `Reviewed-head:` 与负空间三段检查 |
+| `.github/workflows/ratchet-reviewed-head.yml` | `review.mode: approval` 时要求非作者 APPROVED review + 当前 head 签名；`self-signed` 时校验 PR body 并打 warning；负空间三段始终必填 |
 | `.github/workflows/ratchet-tick.yml` | 每日 `ratchet tick run`（cron `17 3 * * *`） |
 | `.github/pull_request_template.md` | `Reviewed-head:` 槽位与 `Ran` / `Broke manually` / `Not tried` |
 
@@ -312,6 +314,7 @@ How to verify: ratchet init --github --dry-run
 | `template.reviewed_head` | PR 模板含 `Reviewed-head:` 与负空间三段 | 缺失 → 4 |
 | `token.present` | `RATCHET_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`；线上还会回退 `gh auth token`（`RATCHET_NO_KEYRING=1` 关闭） | 缺失 → `warn`（`--offline` 时只看环境变量） |
 | `token.scopes` | `GET /repos/{repo}` 与 `/actions/runs?per_page=1` | 401/网络 → 5；403/404 → `warn`；`--offline` → `skip` |
+| `review.writers` | `GET /repos/{repo}/collaborators?affiliation=all` 里 admin/maintain/push 的人数 | 只有 1 个 → `warn`（`doctor.single_writer`，说明只能 self-signed）；无 token/`--offline` → `skip` |
 | `branch.required_checks` | 当前分支（无规则时回退默认分支）的 rules/protection 是否含 reviewed-head workflow 的 `name:`（默认 `ratchet-reviewed-head`），以及每个 required context 是否真的出现在分支 head 或最近 3 个 PR 的 check-runs/statuses 里 | 缺 reviewed-head → `warn`；required context 从未上报 → **4**；无 token/`--offline`/游离 HEAD → `skip` |
 
 `branch.required_checks` 缺 reviewed-head 时是 warning 而不是 error：设 required checks 需要 admin
@@ -713,7 +716,7 @@ ratchet ledger promote <entry-id> --pr <owner/repo#n> [--reviewed-by <handle>]
 7. `mechanizable=false`：`--reason-code`、`--manual-question`、`--manual-where` 必填。
 8. 写入后 `rules.yaml` 行数 ≤ 配置 `ledger.budget.rules_max_lines`，否则 exit 4。
 9. `--pr` 必填且属于账本仓库（`promotion.pr_required` / `promotion.pr_repo`，exit 2）。
-10. 复核来源：`--online` 时由 GitHub 证明作者 ≠ 复核人且有 write 权限或已 approve（`promotion.self_review` / `promotion.reviewer_unprivileged`，exit 4；认证/网络 `promotion.online_auth` / `promotion.online_error`，exit 5）；离线人类 reviewer 直接拒绝（`promotion.second_party_unproven`，exit 4）；agent 必须写 `verified_by`。
+10. 复核来源：`--online` 时由 GitHub 证明作者 ≠ 复核人且有 write 权限或已 approve（`promotion.self_review` / `promotion.reviewer_unprivileged`，exit 4；认证/网络 `promotion.online_auth` / `promotion.online_error`，exit 5）；离线人类 reviewer 直接拒绝（`promotion.second_party_unproven`，exit 4）；`review.mode: self-signed` 下 human 永远不能记 second-party，agent 仍按 `verified_by` 记录；agent 必须写 `verified_by`。
 
 副作用：entry `state=promoted` + `promoted{rule_id,at,by,review_basis,reviewed_by,verified_by,pr}`；`rules.yaml` 新增 rule；`AuditEvent(action=promote)` 记录 basis；`version++`。
 

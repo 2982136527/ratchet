@@ -52,6 +52,7 @@ export interface LedgerSettings {
   repo: string;
   budget: LedgerBudgetSettings;
   sunset_days: number;
+  review: { mode: "approval" | "self-signed" };
   promotion: {
     min_distinct_dates: number;
     allow_s1_single_event: boolean;
@@ -350,6 +351,9 @@ export function validateEntry(entry: Entry, ctx: ValidateContext): Violation[] {
       if (!isHandle(entry.promoted.by)) push("promotion.incomplete", `${id}: promoted.by is not a handle`);
       const ownerHandle = ctx.index?.owners.find((owner) => owner.role === entry.owner)?.handle;
       const basis = entry.promoted.review_basis;
+      if (ctx.settings.review.mode === "self-signed" && basis === "second-party") {
+        push("promotion.second_party_unproven", `${id}: review.mode is self-signed; a second-party review cannot be proven`);
+      }
       if (basis === "second-party") {
         if (entry.promoted.reviewed_by === null || !isHandle(entry.promoted.reviewed_by)) {
           push("promotion.incomplete", `${id}: second-party needs a reviewed_by handle`);
@@ -504,6 +508,9 @@ export function validateRule(rule: Rule, ctx: ValidateContext): Violation[] {
   const ownerHandle = promotedEntry === undefined
     ? undefined
     : ctx.index?.owners.find((owner) => owner.role === promotedEntry.owner)?.handle;
+  if (ctx.settings.review.mode === "self-signed" && rule.promotion.review_basis === "second-party") {
+    push("promotion.second_party_unproven", `${rule.id}: review.mode is self-signed; a second-party review cannot be proven`);
+  }
   if (rule.promotion.review_basis === "second-party") {
     if (rule.promotion.reviewed_by === null || !isHandle(rule.promotion.reviewed_by)) {
       push("promotion.incomplete", `${rule.id}: second-party needs a reviewed_by handle`);

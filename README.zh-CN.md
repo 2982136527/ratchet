@@ -115,8 +115,12 @@ ratchet doctor --offline
 `ratchet-tick.yml`、PR 模板、`ratchet.yaml` 和 `docs/ledger/`。它幂等：已有的
 `ratchet.yaml` 复用，已有的 PR 模板只追加缺失的段，被改过的 workflow 算冲突（exit 6），
 `--force` 才覆盖。`doctor` 检查 git、token、三个 workflow、模板、账本和当前分支的
-required checks。error 非 0 退出；warning（需要 admin、缺 token）默认 exit 0，加 `--strict` 才变 4。
+required checks。error 非 0 退出；warning（需要 admin、缺 token、仓库只有一个写权限账号）默认 exit 0，加 `--strict` 才变 4。
 不加 `--offline` 时还会调 GitHub 验证 token 的权限。
+
+`init --github` 写的是 `review.mode: approval`：reviewed-head 要求另一个 GitHub 账号 APPROVED，
+并在 review body 或 PR 评论里写当前 head。`ratchet doctor` 发现只有 1 个写权限账号时，把
+`review.mode` 改成 `self-signed`；workflow 会打印 warning，明确说明独立性未被证明，而不是假装有第二个人。
 
 门禁本身还是一条命令。先拿短 SHA 问它：
 

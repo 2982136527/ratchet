@@ -7,6 +7,9 @@ gate:
   release_tag_pattern: '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
   require_ancestor: true
 
+review:
+  mode: self-signed
+
 ledger:
   dir: docs/ledger
   budget:

@@ -13,6 +13,12 @@ export interface GateConfig {
   require_ancestor: boolean;
 }
 
+export type ReviewMode = "approval" | "self-signed";
+
+export interface ReviewConfig {
+  mode: ReviewMode;
+}
+
 export interface LedgerBudget {
   shard_max_lines: number;
   shard_max_entries: number;
@@ -63,6 +69,7 @@ export interface RatchetConfig {
   repo: string;
   default_branch: string;
   gate: GateConfig;
+  review: ReviewConfig;
   ledger: LedgerConfig;
   tick: TickConfig;
   audit: AuditConfig;
@@ -83,6 +90,9 @@ export function defaultConfig(repo: string, defaultBranch = "main", ledgerDir = 
       required_workflows: ["ci"],
       release_tag_pattern: "^v\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
       require_ancestor: true,
+    },
+    review: {
+      mode: "approval",
     },
     ledger: {
       dir: ledgerDir,
@@ -136,6 +146,9 @@ gate:
   required_workflows: [${config.gate.required_workflows.join(", ")}]
   release_tag_pattern: '${config.gate.release_tag_pattern}'
   require_ancestor: ${config.gate.require_ancestor}
+
+review:
+  mode: ${config.review.mode}
 
 ledger:
   dir: ${JSON.stringify(config.ledger.dir)}
@@ -197,7 +210,7 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
     throw new ConfigError(`${file}: ${message}`);
   };
   const object = expectObject(value, "top level", fail);
-  onlyKeys(object, ["schema_version", "repo", "default_branch", "gate", "ledger", "tick", "audit"], "top level", fail);
+  onlyKeys(object, ["schema_version", "repo", "default_branch", "gate", "review", "ledger", "tick", "audit"], "top level", fail);
 
   if (object.schema_version !== 1) fail("schema_version must be 1");
 
@@ -222,6 +235,13 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
   }
   if (!tagRegex!.test("v0.0.1")) fail("gate.release_tag_pattern must match v0.0.1");
   const requireAncestor = expectBoolean(gate.require_ancestor, "gate.require_ancestor", fail);
+
+  const review = object.review === undefined ? { mode: "self-signed" as ReviewMode } : expectObject(object.review, "review", fail);
+  onlyKeys(review, ["mode"], "review", fail);
+  const reviewMode = review.mode === undefined ? "self-signed" : expectString(review.mode, "review.mode", fail);
+  if (reviewMode !== "approval" && reviewMode !== "self-signed") {
+    fail("review.mode must be approval or self-signed");
+  }
 
   const ledger = expectObject(object.ledger, "ledger", fail);
   onlyKeys(ledger, ["dir", "budget", "sunset_days", "promotion"], "ledger", fail);
@@ -307,6 +327,9 @@ function validateConfig(value: unknown, file: string): RatchetConfig {
       required_workflows: workflows,
       release_tag_pattern: tagPattern,
       require_ancestor: requireAncestor,
+    },
+    review: {
+      mode: reviewMode as ReviewMode,
     },
     ledger: {
       dir: ledgerDir,

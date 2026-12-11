@@ -69,6 +69,14 @@ test("cli prints help and version", () => {
   expect(version.stdout.toString().trim()).toBe(packageVersion);
 });
 
+test("a config without a review block keeps the legacy self-signed behavior", () => {
+  const repo = tempRepo();
+  expect(initRepo(repo).exitCode).toBe(0);
+  const configPath = join(repo, "ratchet.yaml");
+  writeFileSync(configPath, readFileSync(configPath, "utf8").replace(/review:\s*\n\s*mode: [a-z-]+\n/, ""));
+  expect(run(["ledger", "lint"], repo).exitCode).toBe(0);
+});
+
 test("init creates ratchet.yaml and the ledger skeleton, then is idempotent", () => {
   const repo = tempRepo();
   const first = initRepo(repo);
@@ -81,10 +89,12 @@ test("init creates ratchet.yaml and the ledger skeleton, then is idempotent", ()
   const config = Bun.YAML.parse(readFileSync(join(repo, "ratchet.yaml"), "utf8")) as {
     schema_version: number;
     repo: string;
+    review: { mode: string };
     tick: { signals: string[] };
   };
   expect(config.schema_version).toBe(1);
   expect(config.repo).toBe("acme/app");
+  expect(config.review.mode).toBe("approval");
   expect(config.tick.signals).toEqual(["S1", "S2", "S3", "S4"]);
 
   const again = initRepo(repo);

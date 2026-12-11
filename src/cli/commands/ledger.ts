@@ -172,6 +172,7 @@ export function loadContext(global: GlobalOptions, ledgerPathOverride: string | 
     repo: config.repo,
     budget: config.ledger.budget,
     sunset_days: config.ledger.sunset_days,
+    review: config.review,
     promotion: config.ledger.promotion,
     pathExists: (relativePath: string) => existsSync(join(root, relativePath)),
   };
@@ -961,15 +962,26 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
   let reviewBasis: ReviewBasis = "self";
   let reviewedBy: string | null = null;
   let verifiedBy: string | null = null;
-  if (reviewer !== null && !reviewerIsAgent && !sameActor && !command.online) {
+  const selfSigned = context.settings.review.mode === "self-signed";
+  if (reviewer !== null && !reviewerIsAgent && !sameActor && (selfSigned || !command.online)) {
     return failureResult(commandName, 4, [
-      ledgerFailure("promotion.second_party_unproven", `offline cannot prove that ${command.reviewedBy} is a second party`, {
-        path: active.path,
-        entryId: entry.id,
-        where: `${active.path} (${entry.id})`,
-        what: "Rerun with --online so GitHub proves the reviewer is not the PR author, or omit --reviewed-by to record review_basis: self.",
-        how: `ratchet ledger promote ${entry.id} --reviewed-by ${command.reviewedBy} --online --pr ${command.pr}`,
-      }),
+      ledgerFailure(
+        "promotion.second_party_unproven",
+        selfSigned
+          ? `review.mode is self-signed; ${command.reviewedBy} cannot be recorded as a second party`
+          : `offline cannot prove that ${command.reviewedBy} is a second party`,
+        {
+          path: active.path,
+          entryId: entry.id,
+          where: `${active.path} (${entry.id})`,
+          what: selfSigned
+            ? "A self-signed repository cannot prove a second human. Omit --reviewed-by to record review_basis: self, or set review.mode: approval and rerun with --online."
+            : "Rerun with --online so GitHub proves the reviewer is not the PR author, or omit --reviewed-by to record review_basis: self.",
+          how: selfSigned
+            ? `ratchet ledger promote ${entry.id} --pr ${command.pr}`
+            : `ratchet ledger promote ${entry.id} --reviewed-by ${command.reviewedBy} --online --pr ${command.pr}`,
+        },
+      ),
     ]);
   }
   if (reviewer !== null && sameActor) {
@@ -980,7 +992,7 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     reviewBasis = "second-party";
   }
 
-  if (command.online) {
+  if (command.online && !selfSigned) {
     const token = githubToken();
     if (token === null) {
       return failureResult(commandName, 5, [

@@ -122,6 +122,7 @@ function loadLedger(root: string, config: RatchetConfig, now: Date): LoadedLedge
     repo: config.repo,
     budget: config.ledger.budget,
     sunset_days: config.ledger.sunset_days,
+    review: config.review,
     promotion: config.ledger.promotion,
     pathExists: (relativePath: string) => existsSync(join(root, relativePath)),
   };
@@ -631,6 +632,7 @@ export async function runTick(options: TickRunOptions): Promise<Outcome> {
     repo: config.repo,
     budget: config.ledger.budget,
     sunset_days: config.ledger.sunset_days,
+    review: config.review,
     promotion: config.ledger.promotion,
     pathExists: (relativePath: string) => existsSync(join(options.root, relativePath)),
   };

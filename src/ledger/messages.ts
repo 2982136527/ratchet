@@ -290,8 +290,8 @@ const REMEDIES: Record<string, Remedy> = {
     how: "ratchet ledger lint",
   },
   "promotion.second_party_unproven": {
-    why: "Offline promotion cannot prove a second person; 1 unverifiable handle is exactly the self-review the field exists to prevent.",
-    what: "Rerun with --online so GitHub proves the reviewer is not the PR author, or omit --reviewed-by to record review_basis self.",
+    why: "Offline promotion, or a repository with review.mode: self-signed, cannot prove a second person; 1 unverifiable handle is exactly the self-review the field exists to prevent.",
+    what: "Omit --reviewed-by to record review_basis self. In review.mode: approval, rerun with --online so GitHub proves the reviewer is not the PR author; in self-signed mode, set review.mode: approval first if you want a second party.",
     how: "ratchet ledger lint",
   },
   "promotion.self_review": {

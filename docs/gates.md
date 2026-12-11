@@ -61,12 +61,22 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
 
 ## 4. `reviewed-head`
 
-`.github/workflows/reviewed-head.yml`，名称 `reviewed-head`：
+`.github/workflows/reviewed-head.yml`，名称 `reviewed-head`。行为由 `ratchet.yaml` 的
+`review.mode` 决定；设计理由见 [ADR-0004](decisions/0004-reviewed-head-approval.md)。
 
-- 触发：PR 的 `opened`、`edited`、`reopened`、`synchronize`、`ready_for_review`。
-- 读取 PR body 最后一个 `Reviewed-head: <40hex>`，必须等于当前 `head.sha`。
-- 同时要求 `## Ran`、`## Broke manually`、`## Not tried` 三段非空；空段直接红。
-- 它只证明“审过的树 = 要合的树”，不证明审得好；不要把它宣传成 review 的替代品。
+- 触发：PR 的 `opened`、`edited`、`reopened`、`synchronize`、`ready_for_review`，
+  review 的 `submitted`、`edited`、`dismissed`，以及 PR 评论的 `created`、`edited`。
+- `approval`（`init --github` 默认）：要求一条 `state=APPROVED`、reviewer ≠ PR 作者的 review，
+  且该 reviewer 的 review body 或 PR 评论里带 `Reviewed-head: <当前 head>`。作者在 PR body
+  里自签不满足，失败消息直接说“你在给自己的 PR 签字”。
+- `self-signed`：读取 PR body 最后一个 `Reviewed-head: <40hex>`，必须等于当前 `head.sha`；
+  同时打印 `::warning::`，说明它不能证明人类独立性。用于只有一个写权限账号的仓库。
+- 两种模式都要求 `## Ran`、`## Broke manually`、`## Not tried` 三段非空；空段直接红。
+- 它只证明“审过的树 = 要合的树”（`approval` 还证明 review 不是作者本人），不证明审得好；
+  不要把它宣传成 review 的替代品。
+
+本仓库自己的 `reviewed-head.yml` 配置为 `self-signed` 并打印 warning：当前只有一个维护账号，
+这是真实状态。`doctor` 会数有写权限的协作者，只有 1 个时提示这一点并给出切换位置。
 
 ## 5. `release-gate`
 

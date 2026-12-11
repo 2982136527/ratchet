@@ -65,6 +65,9 @@ flowchart LR
 - `tick.signals` 只接受 `S1..S4`；出现 `S5` 是配置错误。
 - `ledger.dir` 默认 `docs/ledger`；账本根不再使用 `docs/lessons`。
 - `gate.required_workflows` 是 workflow 的 `name`，不是文件名。
+- `review.mode` 决定 reviewed-head 的可证明性：`approval`（init 默认）要求非作者 APPROVED
+  review + 当前 head 签名；`self-signed` 只校验 body 签名并打 warning；旧配置缺省
+  `self-signed`（ADR-0004）。
 
 ## 4. Gate 的判定与接缝
 
