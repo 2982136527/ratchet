@@ -19,7 +19,7 @@ env:
   # If this pinned binary is older than your ratchet.yaml, ledger lint exits 3
   # with ledger.config (unknown key). Bump RATCHET_REF to the release that
   # generated your config, e.g. v0.4.0, instead of deleting the key.
-  RATCHET_REF: 29d1e3bd768e48f900b607f4b246347bcfd5d4c3
+  RATCHET_REF: 933614647e2a9b788ca78efbd9f45869c4f9c2f5
 
 jobs:
   ratchet-budget:

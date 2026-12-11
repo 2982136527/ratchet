@@ -1,6 +1,6 @@
 # 在现有仓库里接入 Ratchet
 
-> 针对 `ratchet 0.3.0`（tag `v0.3.0`）编写。
+> 针对 `ratchet 0.4.0`（tag `v0.4.0`）编写。
 > 范围：一个已经在用 GitHub Actions 的 GitHub 仓库；私有仓库配合 token 可用。
 > 时间：两条命令大约 5 分钟。每一步都可以停下，没有任何破坏性操作。
 
@@ -40,7 +40,7 @@ ratchet version
 预期输出：
 
 ```text
-0.3.0
+0.4.0
 ```
 
 Windows：
@@ -63,7 +63,7 @@ ratchet version
 ```bash
 git clone https://github.com/2982136527/ratchet.git "$HOME/src/ratchet"
 cd "$HOME/src/ratchet"
-git checkout 29d1e3bd768e48f900b607f4b246347bcfd5d4c3
+git checkout 933614647e2a9b788ca78efbd9f45869c4f9c2f5
 bun install
 bun run build
 export PATH="$HOME/src/ratchet/dist:$PATH"
@@ -104,7 +104,7 @@ PR 模板；`ratchet.yaml` 与账本骨架不存在时也一并创建。
 `github_handles`；`ratchet.yaml` 的 `ledger.promotion.agent_handles` 仍可解析，但只报警告。登记表格式与
 额外的 `doctor` 检查见 [crew-mode.zh-CN.md](crew-mode.zh-CN.md)。
 
-预期输出（0.3.0 的文件清单是稳定的）：
+预期输出（0.4.0 的文件清单是稳定的）：
 
 ```text
 Ratchet init · you/repo · github
@@ -177,7 +177,7 @@ ratchet doctor
 ```
 
 ```text
-Ratchet doctor · you/repo · ratchet 0.3.0
+Ratchet doctor · you/repo · ratchet 0.4.0
 
   ok    git.present              git version 2.39.5
   ok    config.parse             ratchet.yaml
@@ -366,7 +366,7 @@ commit。root commit 通常是好选择，因为 CI 往往更晚才加：
 
 ```bash
 ROOT="$(git rev-list --max-parents=0 HEAD)"
-ratchet gate verify --sha "$ROOT" --tag v0.3.0
+ratchet gate verify --sha "$ROOT" --tag v0.4.0
 ```
 
 预期：exit 4，四段消息：
@@ -387,10 +387,10 @@ How to verify: ratchet gate verify --sha <root-sha>
 再取默认分支当前的 head，并确认它的 `ci` push run 已经绿：
 
 ```bash
-ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.3.0
+ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.4.0
 ```
 
-预期：exit 0，输出里有成功 run 的 URL、`ancestor ok`、`tag v0.3.0 absent`。
+预期：exit 0，输出里有成功 run 的 URL、`ancestor ok`、`tag v0.4.0 absent`。
 
 如果第一条 exit 5 而不是 4：token 缺失或读不到 Actions，按四段消息修。exit 5 不是通过。
 
@@ -398,7 +398,7 @@ ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.3.0
 
 ```bash
 gh workflow run ratchet-gate.yml \
-  -f sha="$(git rev-parse HEAD)" -f tag=v0.3.0 -f dry_run=true
+  -f sha="$(git rev-parse HEAD)" -f tag=v0.4.0 -f dry_run=true
 gh run watch
 ```
 
