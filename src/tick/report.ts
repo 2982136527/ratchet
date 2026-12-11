@@ -51,7 +51,10 @@ export function renderTickMarkdown(input: RenderInput): string {
   const lines: string[] = [];
   lines.push(`# tick ${report.tick_id}`);
   lines.push("");
-  const skippedLabel = report.skipped.length > 0 ? ` · ${report.skipped.length} candidate${report.skipped.length === 1 ? "" : "s"} skipped` : "";
+  const skippedLabel =
+    report.skipped.length > 0
+      ? ` · ${report.skipped.length} warning${report.skipped.length === 1 ? "" : "s"} (candidate${report.skipped.length === 1 ? "" : "s"} skipped; exit 4)`
+      : "";
   lines.push(`repo: ${report.repo} · status: **${report.status}**${skippedLabel}${input.dryRun ? " · dry run" : ""}`);
   lines.push("");
 
@@ -135,7 +138,7 @@ export function renderTickMarkdown(input: RenderInput): string {
   }
 
   if (report.skipped.length > 0) {
-    lines.push("**Skipped candidates (validation failed; the rest were written)**");
+    lines.push("**Warnings: candidates not written (the rest were written)**");
     lines.push("");
     for (const item of report.skipped) {
       const target = item.entry_id ? `, would be ${item.entry_id}` : "";

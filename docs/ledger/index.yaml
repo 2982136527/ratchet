@@ -1,12 +1,23 @@
 schema_version: 1
 repo: 2982136527/ratchet
-updated_at: "2026-12-10T23:30:00Z"
+updated_at: "2026-12-11T00:20:00Z"
 shards:
   - name: release
     path: shards/release.yaml
     owner: role:release-owner
-  - name: verification
-    path: shards/verification.yaml
+  # Namespaced shards: the id prefix stays `L-verification-`, the file name and
+  # the split axis are free to change. ci = red checks that failed on a PR or
+  # main; release = the publish/verify path.
+  - name: verification/ci
+    path: shards/verification-ci.yaml
+    owner: role:verification-owner
+  - name: verification/release
+    path: shards/verification-release.yaml
+    owner: role:verification-owner
+  # Discipline entries are not pipeline failures, so no candidate is ever routed
+  # here; the shard exists to keep the two routing shards under the 8KB budget.
+  - name: verification/discipline
+    path: shards/verification-discipline.yaml
     owner: role:verification-owner
   - name: process
     path: shards/process.yaml
