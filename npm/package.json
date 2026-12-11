@@ -1,6 +1,6 @@
 {
   "name": "@ratchet-dev/cli",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Process-native guardrails for agent-written code: exact-SHA release gates, a git-backed lessons ledger, and scheduled review ticks.",
   "license": "MIT",
   "type": "module",
