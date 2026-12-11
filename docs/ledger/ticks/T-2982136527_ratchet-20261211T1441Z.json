@@ -1,0 +1,641 @@
+{
+  "schema_version": 1,
+  "tick_id": "T-2982136527_ratchet-20261211T1441Z",
+  "repo": "2982136527/ratchet",
+  "status": "complete",
+  "window": {
+    "from": "2026-12-01T14:46:39.000Z",
+    "to": "2026-12-11T14:41:39.000Z",
+    "manual": true
+  },
+  "watermarks": {
+    "commits": {
+      "before": "8073d32103b27a211d54ff4eea55dcb7244273e5",
+      "after": "c152e2909c8d031aea2f89c7562089c0e822d472"
+    },
+    "prs": {
+      "before": "85",
+      "after": "94"
+    },
+    "issues": {
+      "before": "90",
+      "after": "90"
+    },
+    "releases": {
+      "before": "478153873",
+      "after": "478153873"
+    },
+    "checks": {
+      "before": "48796043276",
+      "after": "48806003178"
+    }
+  },
+  "scanners": [
+    {
+      "id": "S1",
+      "version": "0.5.0"
+    },
+    {
+      "id": "S2",
+      "version": "0.5.0"
+    },
+    {
+      "id": "S3",
+      "version": "0.5.0"
+    },
+    {
+      "id": "S4",
+      "version": "0.5.0"
+    }
+  ],
+  "stats": {
+    "merged_prs": 65,
+    "classified_prs": 49,
+    "excluded_prs": 16,
+    "findings": 6,
+    "new_candidates": 0,
+    "updated_entries": 0,
+    "promotions_proposed": 0,
+    "skipped_candidates": 0,
+    "api_calls": 397
+  },
+  "coverage": 1,
+  "classifications": [
+    {
+      "pr": 1,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 2,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 3,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 4,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 5,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 6,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 7,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 8,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 9,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 10,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 11,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 12,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 13,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 14,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 15,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 16,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 17,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 18,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 20,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 21,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 23,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 24,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 25,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 26,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 27,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 28,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 29,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 30,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 31,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 32,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 33,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 34,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 35,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 36,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 37,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 38,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 39,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 40,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 41,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 42,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 43,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 44,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 45,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 46,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 47,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 48,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 49,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 50,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 51,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 52,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 53,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 54,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 55,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 56,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 57,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 58,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 59,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 60,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 61,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 62,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 63,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 85,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 92,
+      "verdict": "reviewed",
+      "reason": null
+    },
+    {
+      "pr": 93,
+      "verdict": "excluded",
+      "reason": "docs_only"
+    },
+    {
+      "pr": 94,
+      "verdict": "reviewed",
+      "reason": null
+    }
+  ],
+  "findings": [
+    {
+      "signal": "S4",
+      "class_key": "hotfix-v0-1-1-v0-1-2",
+      "entry_id": "L-release-222064b1aa1f",
+      "severity": "S2",
+      "proposal": "none",
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.1.1",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.1.1",
+          "observed_at": "2026-12-10T21:41:18Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.1.2",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.1.2",
+          "observed_at": "2026-12-10T22:20:31Z"
+        }
+      ],
+      "proposed_promotion": null
+    },
+    {
+      "signal": "S4",
+      "class_key": "hotfix-v0-1-3-v0-1-4",
+      "entry_id": "L-release-3e938644776a",
+      "severity": "S2",
+      "proposal": "none",
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.1.3",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.1.3",
+          "observed_at": "2026-12-10T22:52:04Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.1.4",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.1.4",
+          "observed_at": "2026-12-11T00:53:39Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 24,
+          "url": "https://github.com/2982136527/ratchet/pull/24",
+          "observed_at": "2026-12-11T00:27:20Z",
+          "note": "fix PR in the hotfix window"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 23,
+          "url": "https://github.com/2982136527/ratchet/pull/23",
+          "observed_at": "2026-12-11T00:23:28Z",
+          "note": "fix PR in the hotfix window"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 21,
+          "url": "https://github.com/2982136527/ratchet/pull/21",
+          "observed_at": "2026-12-11T00:12:38Z",
+          "note": "fix PR in the hotfix window"
+        }
+      ],
+      "proposed_promotion": null
+    },
+    {
+      "signal": "S4",
+      "class_key": "hotfix-v0-1-4-v0-1-5",
+      "entry_id": "L-release-9848536ff7e9",
+      "severity": "S2",
+      "proposal": "none",
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.1.4",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.1.4",
+          "observed_at": "2026-12-11T00:53:39Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.1.5",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.1.5",
+          "observed_at": "2026-12-11T01:45:10Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 31,
+          "url": "https://github.com/2982136527/ratchet/pull/31",
+          "observed_at": "2026-12-11T01:38:28Z",
+          "note": "fix PR in the hotfix window"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 28,
+          "url": "https://github.com/2982136527/ratchet/pull/28",
+          "observed_at": "2026-12-11T01:04:56Z",
+          "note": "fix PR in the hotfix window"
+        }
+      ],
+      "proposed_promotion": null
+    },
+    {
+      "signal": "S4",
+      "class_key": "hotfix-v0-1-5-v0-2-0",
+      "entry_id": "L-release-f56c7d6a6048",
+      "severity": "S2",
+      "proposal": "none",
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.1.5",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.1.5",
+          "observed_at": "2026-12-11T01:45:10Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.2.0",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.2.0",
+          "observed_at": "2026-12-11T02:59:40Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 38,
+          "url": "https://github.com/2982136527/ratchet/pull/38",
+          "observed_at": "2026-12-11T02:57:12Z",
+          "note": "fix PR in the hotfix window"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 36,
+          "url": "https://github.com/2982136527/ratchet/pull/36",
+          "observed_at": "2026-12-11T02:39:05Z",
+          "note": "fix PR in the hotfix window"
+        }
+      ],
+      "proposed_promotion": null
+    },
+    {
+      "signal": "S4",
+      "class_key": "hotfix-v0-3-0-v0-4-0",
+      "entry_id": "L-release-b6fa3ba1f090",
+      "severity": "S2",
+      "proposal": "none",
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.3.0",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.3.0",
+          "observed_at": "2026-12-11T07:58:37Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.4.0",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.4.0",
+          "observed_at": "2026-12-11T09:50:25Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 54,
+          "url": "https://github.com/2982136527/ratchet/pull/54",
+          "observed_at": "2026-12-11T09:35:32Z",
+          "note": "fix PR in the hotfix window"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 52,
+          "url": "https://github.com/2982136527/ratchet/pull/52",
+          "observed_at": "2026-12-11T09:32:34Z",
+          "note": "fix PR in the hotfix window"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 51,
+          "url": "https://github.com/2982136527/ratchet/pull/51",
+          "observed_at": "2026-12-11T09:10:10Z",
+          "note": "fix PR in the hotfix window"
+        }
+      ],
+      "proposed_promotion": null
+    },
+    {
+      "signal": "S4",
+      "class_key": "hotfix-v0-4-0-v0-5-0",
+      "entry_id": "L-release-8e00a7ed1a1f",
+      "severity": "S2",
+      "proposal": "none",
+      "evidence": [
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.4.0",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.4.0",
+          "observed_at": "2026-12-11T09:50:25Z"
+        },
+        {
+          "type": "release",
+          "repo": "2982136527/ratchet",
+          "tag": "v0.5.0",
+          "url": "https://github.com/2982136527/ratchet/releases/tag/v0.5.0",
+          "observed_at": "2026-12-11T12:34:18Z"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 61,
+          "url": "https://github.com/2982136527/ratchet/pull/61",
+          "observed_at": "2026-12-11T11:46:12Z",
+          "note": "fix PR in the hotfix window"
+        },
+        {
+          "type": "pr",
+          "repo": "2982136527/ratchet",
+          "number": 59,
+          "url": "https://github.com/2982136527/ratchet/pull/59",
+          "observed_at": "2026-12-11T11:22:27Z",
+          "note": "fix PR in the hotfix window"
+        }
+      ],
+      "proposed_promotion": null
+    }
+  ],
+  "skipped": [],
+  "errors": [],
+  "cost": {
+    "model": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "usd": 0,
+    "api_calls": 397
+  }
+}
