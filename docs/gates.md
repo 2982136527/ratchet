@@ -78,7 +78,7 @@ gh api repos/2982136527/ratchet/rulesets/29224323 --jq '{rules:[.rules[].type]}'
   中 `Agent:` / `Thread:` 行的作者线程不同；同时打印 warning，说明它证明的是第二个 agent 线程，
   不是第二个人。签名字段由 `ratchet review sign` 写入，`ratchet merge` 再复核一遍。
 - 三种模式都要求 `## Ran`、`## Broke manually`、`## Not tried` 三段非空；空段直接红。
-- GitHub 对 job-level `if` 跳过的 job 给 conclusion `skipped`。`ratchet review sign` / `ratchet merge` 与 reviewed-head 把它视为满足 required check，但参与判定的 check 里至少要有一个非 skipped 的 success；全 skipped 的 job 集合不算绿。判定以 conclusion 为准：conclusion 为空才算 pending，status 残留为 in_progress 不影响已写出的 conclusion。任何必须证明“跑过”的 check 不得用 job-level `if` 跳过。
+- GitHub 对 job-level `if` 跳过的 job 给 conclusion `skipped`。`ratchet review sign` / `ratchet merge` 与 reviewed-head 把它视为满足 required check，但参与判定的 check 里至少要有一个非 skipped 的 success；全 skipped 的 job 集合不算绿。判定以 conclusion 为准：conclusion 为空才算 pending，status 残留为 in_progress 不影响已写出的 conclusion。客户端读 check-runs API，不读 `gh pr checks` 的 bucket，因为 gh 会把 status 照抄进 bucket。任何必须证明“跑过”的 check 不得用 job-level `if` 跳过。
 - 它只证明“审过的树 = 要合的树”（`approval` 还证明 review 不是作者本人），不证明审得好；
   不要把它宣传成 review 的替代品。
 

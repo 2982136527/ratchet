@@ -1198,7 +1198,8 @@ ratchet review sign --pr <n> --head <40 hex> --by <thread-code>
 - 签名前检查：PR 打开、head 精确匹配、除 `reviewed-head` 之外的 check 全绿、作者线程可解析且与
   `--by` 不同。GitHub 的 job-level `if` 跳过按 `skipped` 满足 required check，但至少要有 1 个非
   skipped 的 success；全 skipped 不算绿。判定以 `conclusion` 为准，`conclusion` 为空才算 pending，
-  `status` 残留为 `in_progress` 不影响已写出的结论。任一不满足 exit 4，不写 body。
+  `status` 残留为 `in_progress` 不影响已写出的结论。客户端读 check-runs API，不读 `gh pr checks`
+  的 bucket，因为 gh 会把 status 照抄进 bucket。任一不满足 exit 4，不写 body。
 - 任何 push（包括 update-branch）都会换 head，旧签名失效，必须重新签。
 
 作者线程来自 PR body 中一行可解析的 `Agent:` 或 `Thread:`，例如：
