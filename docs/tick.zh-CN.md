@@ -14,7 +14,8 @@ ratchet tick run --since 2026-12-01T00:00:00Z --issues     # 写候选并同步 
 
 `--issues` 在本地/非 TTY 默认关闭，在定时 workflow（`.github/workflows/ratchet-tick.yml`）里开启。
 `--dry-run` 即使带 `--issues` 也不会调用 issue API。workflow 用 `GITHUB_TOKEN` 时依赖仓库的
-`issues: write` 权限；配置了 `RATCHET_BOT_TOKEN` 时用该 secret。
+`issues: write` 权限；配置了 `RATCHET_BOT_TOKEN` 时用该 secret。写入成功后，定时 workflow 会重建
+`docs/studio`，并和账本一起提交，保证 `studio-drift` 保持绿色。
 
 ## issue 里有什么
 

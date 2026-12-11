@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { runGit } from "../src/config/git";
 import { loadConfig, type RatchetConfig } from "../src/config";
 import { parseYaml } from "../src/config/yaml";
+import { entryIdForm } from "../src/ledger/ids";
 
 const root = resolve(import.meta.dir, "..");
 const failures: string[] = [];
@@ -29,6 +30,10 @@ function check(name: string, run: () => string | void): void {
 
 function expect(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
+}
+
+function validEntryId(id: string, shard: string): boolean {
+  return entryIdForm(id, shard) !== null;
 }
 
 function walk(path: string): string[] {
@@ -132,6 +137,14 @@ check("ledger files exist and stay within budget", () => {
   return `${shards.length} shards, max ${config.ledger.budget.shard_max_lines} lines`;
 });
 
+check("ledger ids accept legacy and content forms", () => {
+  expect(validEntryId("L-release-0001", "release"), "legacy id rejected");
+  expect(validEntryId("L-release-222064b1aa1f", "release/history"), "namespaced content id rejected");
+  expect(validEntryId("L-release-222064b1aa1f", "release"), "non-namespaced content id rejected");
+  expect(!validEntryId("L-verification-222064b1aa1f", "release/history"), "content id with the wrong prefix accepted");
+  return "legacy + content, prefix checked";
+});
+
 check("ledger entries satisfy the v0.1 schema", () => {
   const ledgerDir = config.ledger.dir;
   const index = asRecord(yaml(join(ledgerDir, "index.yaml")), "index.yaml");
@@ -171,7 +184,7 @@ check("ledger entries satisfy the v0.1 schema", () => {
     for (const raw of entries) {
       const entry = asRecord(raw, `${file} entry`);
       const id = asString(entry.id, `${file} entry.id`);
-      expect(/^L-[a-z][a-z0-9-]*-[0-9]{4}$/.test(id), `${id}: id must match L-<shard>-<4 digits>`);
+      expect(validEntryId(id, shard.name), `${id}: id must match L-<prefix>-<4 digits> or L-<prefix>-<12 hex>`);
       expect(!ids.has(id), `${id}: duplicate id`);
       ids.add(id);
 

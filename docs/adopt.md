@@ -99,7 +99,7 @@ skeleton if they do not exist yet.
 | --- | --- | --- |
 | `.github/workflows/ratchet-gate.yml` | `push: tags: v*`, `workflow_dispatch` | Verifies the exact SHA, then creates the tag (dispatch) or deletes a bad tag (human push). |
 | `.github/workflows/ratchet-reviewed-head.yml` | `pull_request`, `pull_request_review`, `issue_comment` | `approval` requires an APPROVED review from a different account whose review body or PR comment names the current head; `self-signed` accepts the PR body signature and prints a warning; `agent-pair` requires the head plus a `Reviewed-by` thread code different from the author, and warns it is not a second person. All three require the negative-space sections. |
-| `.github/workflows/ratchet-tick.yml` | `schedule`, `workflow_dispatch` | Runs `ratchet tick run --issues` on a clock when a bot token is configured; report-only otherwise. |
+| `.github/workflows/ratchet-tick.yml` | `schedule`, `workflow_dispatch` | Runs `ratchet tick run --issues` on a clock when a bot token is configured, then rebuilds Studio into the candidate PR; report-only otherwise. |
 | `.github/pull_request_template.md` | — | The `Reviewed-head:` slot and the `Ran` / `Broke manually` / `Not tried` sections. |
 | `ratchet.yaml` | — | Repository, default branch, `review.mode`, ledger budget, tick windows. |
 | `docs/ledger/` | — | Three shards (`release`, `verification`, `process`), the index, rules, guards, and watermarks. |

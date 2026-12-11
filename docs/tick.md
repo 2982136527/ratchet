@@ -17,7 +17,8 @@ ratchet tick run --since 2026-12-01T00:00:00Z --issues     # write candidates an
 `--issues` is off by default for local/non-TTY use and on in the scheduled workflow
 (`.github/workflows/ratchet-tick.yml`). `--dry-run` never calls the issue API, even with `--issues`.
 The workflow uses the repository's `issues: write` permission when it runs with `GITHUB_TOKEN`, or the
-`RATCHET_BOT_TOKEN` secret when that is configured.
+`RATCHET_BOT_TOKEN` secret when that is configured. After a successful write, the scheduled
+workflow rebuilds `docs/studio` and commits it with the ledger so `studio-drift` stays green.
 
 ## What an issue contains
 

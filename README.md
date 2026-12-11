@@ -150,7 +150,7 @@ A scheduled tick scans changes merged since each source's `(at, id)` watermark. 
 
 Four deterministic scanners look for reverts, repeat fixes, red runs on `main`, and fix releases. They make zero model calls and produce byte-identical output if you rerun the same window. If any source is unreadable, the tick fails closed.
 
-Each source starts `overlap_hours` before its watermark so nothing falls between runs. The report's `window` line and `tick_id` record the scanned interval, while `--since` during a backfill sets an event lower bound. The tick runs in CI to add evidence and open candidate pull requests. With `--issues`, every candidate also gets a GitHub issue carrying the same evidence and scanner, deduplicated by a ledger marker and closed when the candidate is promoted or retired. It cannot promote rules, edit workflows, or merge its own pull requests. See [docs/tick.md](docs/tick.md).
+Each source starts `overlap_hours` before its watermark so nothing falls between runs. The report's `window` line and `tick_id` record the scanned interval, while `--since` during a backfill sets an event lower bound. The tick runs in CI to add evidence and open candidate pull requests, and rebuilds the Studio page in the same PR. With `--issues`, every candidate also gets a GitHub issue carrying the same evidence and scanner, deduplicated by a ledger marker and closed when the candidate is promoted or retired. It cannot promote rules, edit workflows, or merge its own pull requests. See [docs/tick.md](docs/tick.md).
 
 ```bash
 ratchet tick run --since 2026-12-01T00:00:00Z

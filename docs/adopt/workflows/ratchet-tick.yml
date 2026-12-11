@@ -72,6 +72,10 @@ jobs:
             ratchet tick run "${SINCE_ARG[@]}" --dry-run --json | tee "$RUNNER_TEMP/tick/report.json"
           fi
 
+      - name: Rebuild Studio
+        if: env.BOT_TOKEN != ''
+        run: ratchet studio build --out docs/studio
+
       - name: Open a candidate PR
         if: env.BOT_TOKEN != ''
         env:
@@ -86,7 +90,7 @@ jobs:
           git config user.name "ratchet-tick[bot]"
           git config user.email "ratchet-tick[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          git add docs/ledger docs/ticks
+          git add docs/ledger docs/ticks docs/studio
           git commit -m "ratchet: tick candidates $(date -u +%Y-%m-%d)"
           git push origin "$BRANCH"
           gh pr create \
