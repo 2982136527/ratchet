@@ -118,12 +118,12 @@ Created 13 file(s), skipped 0.</code></pre>
       <div class="cmd">
         <h3><code>ratchet gate verify</code></h3>
         <p>只回答一个问题：这个 40 位精确 commit 是不是 release-green？它要求默认分支上存在该 SHA 的 completed/success push run。拿不到证据 exit 5；证明了没有绿 exit 4。不猜。</p>
-        <pre><code>ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.2.0
+        <pre><code>ratchet gate verify --sha "$(git rev-parse HEAD)" --tag v0.3.0
 
 release-green ok  you/repo@9f2c1ab...
   ci         completed/success  push/main  https://github.com/...
   ancestor   ok
-  tag v0.2.0 absent</code></pre>
+  tag v0.3.0 absent</code></pre>
         <pre><code>release-green FAILED  you/repo@12ed886...
   ci         MISSING  no workflow run exists for this SHA
 [ratchet:gate.not_green] no release-green ci run for 12ed886

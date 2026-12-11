@@ -147,7 +147,7 @@ jobs:
       - run: ratchet ledger lint --budget --strict
 ```
 
-The template pins v0.2.0 and runs `ledger lint --budget --strict`, so an over-budget shard is red on
+The template pins v0.3.0 and runs `ledger lint --budget --strict`, so an over-budget shard is red on
 the default branch, with the shard, the overflow, and the split that fixes it. The job is pinned by `RATCHET_REF`; `doctor` reports `doctor.crew_budget_missing` or
 `doctor.crew_budget_unpinned` when the workflow drifts.
 

@@ -138,7 +138,7 @@ jobs:
       - run: ratchet ledger lint --budget --strict
 ```
 
-模板 pin 的是 v0.2.0，跑 `ledger lint --budget --strict`。分片超预算会让默认分支变红，消息点名分片、超出量，以及拆到 `shards/<name>-2.yaml` 的做法。
+模板 pin 的是 v0.3.0，跑 `ledger lint --budget --strict`。分片超预算会让默认分支变红，消息点名分片、超出量，以及拆到 `shards/<name>-2.yaml` 的做法。
 job 由 `RATCHET_REF` 固定；workflow 漂移时 `doctor` 报 `doctor.crew_budget_missing` 或
 `doctor.crew_budget_unpinned`。
 
