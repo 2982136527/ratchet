@@ -1,0 +1,12 @@
+# Automation identities allowed to write the ledger.
+# An entry written by one of these records author_agent: <key> next to created_by.
+# github_handles is also what `ledger promote` reads to decide whether a reviewer is an agent.
+agents:
+  - key: capy-ai
+    kind: agent
+    owner: "2982136527"
+    github_handles:
+      - "capy-ai"
+    scopes:
+      - "docs/ledger/**"
+    added_at: "2026-12-11T03:12:00Z"
