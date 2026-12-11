@@ -207,7 +207,7 @@ Used in CI, scripts, and piped stdin (`echo "fix lint" | ratchet code --print`).
 
 **与上游交接稿（`handoffs/ratchet-code-design.md`，不入仓库）的冲突**，按本设计稿处理：
 
-- **工具集。** 交接稿的 Tools 列表列了 8 个名字（`read`、`write`、`edit`、`grep`、`glob`、`bash`、`ask_user`、`note`），但同一份稿的 v0.4 退出条件写的是 “six tools + note”。本设计稿只有权限提示状态，没有“模型向用户提问”的状态，也没有 `ask_user`。因此 v0.4 的工具定为 `read` / `write` / `edit` / `grep` / `glob` / `bash` + `note`；`ask_user` 不进 v0.4，要加先补状态机。
+- **工具集。未裁决。** 交接稿的 Tools 列表列了 8 个名字（`read`、`write`、`edit`、`grep`、`glob`、`bash`、`ask_user`、`note`），但同一份稿的 v0.4 退出条件写的是 “six tools + note”。本设计稿只有权限提示状态，没有“模型向用户提问”的状态，所以它只覆盖 `read` / `write` / `edit` / `grep` / `glob` / `bash` + `note`。与此同时，v0.4 实现线程的 `docs/code.md` 已经把 `ask_user: allow` 写进配置示例。两边必须先对齐：要么给 `ask_user` 补一个状态（问题怎么显示、按什么键回答、`--print` 里怎么失败），要么 v0.4 不带这个工具。本文件不对未写出的状态作承诺。
 - **状态机。** 交接稿只说 “transcript + single-line prompt + status line”；本设计稿的五状态（`idle` / `streaming` / `tool running` / `permission prompt` / `GATE REFUSAL`）加 `[BUDGET EXHAUSTED]` 是规范。
 - **gated 命令清单。** 两份一致（`git tag`、`git push --tags`、`npm publish`、`gh release create`、`cargo publish`、`docker push`），不冲突。
 - **本文件没扩写的部分。** 交接稿里的 `fake` provider、`code.permissions` 默认值（读 allow、`bash` ask、`write`/`edit` ask、`note` allow）、`note` 写成 `kind: seen` 候选条目的语义，属于 provider 与配置规格；等 `docs/code.md` 落地时按交接稿写。本文件只在用到它们的地方写结果。
