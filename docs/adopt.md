@@ -497,8 +497,9 @@ current state. Bump the pin in its own PR.
   purpose: v0.1.0 shipped with this defect.
 - **`RATCHET_REF` is pinned to the release that generated the workflow.** That is deliberate; it
   means a newer binary does not silently change the gate. When you upgrade, run
-  `ratchet init --github --dry-run`, review the diff, then `--force` (or edit the two `RATCHET_REF`
-  lines) in its own PR.
+  `ratchet init --github --dry-run`, review the diff, then `--force` (or edit the `RATCHET_REF`
+  lines) in its own PR. A pinned binary older than `ratchet.yaml` exits 3 with `ledger.config`
+  and the unknown key; bump the pin (for example to v0.4.0) instead of deleting the key.
 - **`GitHub Actions is not permitted to create or approve pull requests`.** The built-in
   `GITHUB_TOKEN` cannot open the tick PR unless the repository allows it. Either enable
   **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve
@@ -520,6 +521,7 @@ into a warning, and the three generated files were never the plan here.
 | `.github/workflows/ratchet-gate.yml` | `.github/workflows/ci.yml` (lint, ledger lint, build, `bun test`, pack, npm smoke) | This repository *is* the tool, and it has run its own ci since before `init --github` existed. [ADR-0003](decisions/0003-check-names.md) keeps the check names `ci` / `reviewed-head` / `readme-pair`. |
 | `.github/workflows/ratchet-reviewed-head.yml` | `.github/workflows/reviewed-head.yml` — same predicate, older name | Renaming a required check is its own migration, not a side effect of adding a workflow file. |
 | `.github/workflows/ratchet-tick.yml` | `.github/workflows/ratchet-tick.yml` — exists, but builds this checkout instead of pinning `RATCHET_REF` | Ticking with a pinned clone of ourselves would run a binary we already replaced. Doctor reports the missing pin as `workflow.tick` **warn**, not an error. |
+| `.github/workflows/ratchet-budget.yml` | `.github/workflows/ratchet-budget.yml` — exists, but builds this checkout instead of pinning `RATCHET_REF` | The budget check must read the same `ratchet.yaml` it guards. A pinned older CLI rejects newer config keys (for example `code:` in v0.4.0) and turns a config addition into a false red on main. |
 
 So on this repository `doctor.workflow_missing` means "not generated here", not "broken".
 Do **not** copy `docs/adopt/workflows/*.yml` over the hand-maintained files to silence it: that
