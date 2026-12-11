@@ -284,6 +284,12 @@ test("studio serve binds 127.0.0.1, serves the same page, and writes nothing", a
   }
 });
 
+test("the committed studio artifacts stay under the 300 KB budget", () => {
+  const html = readFileSync(join(repoRoot, "docs/studio/index.html"));
+  const json = readFileSync(join(repoRoot, "docs/studio/ledger.json"));
+  expect(html.length + json.length).toBeLessThan(300 * 1024);
+});
+
 test("the committed studio page in this repository matches a fresh build", () => {
   const committed = readFileSync(join(repoRoot, "docs/studio/index.html"));
   const out = join(repoRoot, "docs/studio/.drift-check");

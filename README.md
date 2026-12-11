@@ -93,14 +93,24 @@ data is `unknown`, never 0. Thresholds are observation-first: a missed target is
 ratchet audit --period 2026-Q4 --json
 ```
 
+### Studio — see the ledger without opening YAML
+
+`ratchet studio build` renders the ledger as one offline HTML page: state, entries, candidates, ticks,
+and the six audit numbers, all from the same functions as `ratchet ledger lint` and
+`ratchet audit --offline`. Green means a second party proved it; amber means self-recorded or
+agent-reviewed, and the page counts what lacks a second party instead of calling it approved. Read the
+live snapshot for this repository at
+[2982136527.github.io/ratchet/studio/](https://2982136527.github.io/ratchet/studio/), or build your own
+with `ratchet studio build`.
+
 ## Where Ratchet fits
 
 Ratchet is an execution and verification plane, not an orchestrator. It owns exact-SHA gates, a
 git-backed ledger, and the periodic tick that reviews merged work; any orchestrator — a human review
 queue, CI, or a captain/crew-style agent team — sits above it and calls those operations, and Ratchet
 itself does not schedule agents, assign work, or decide who reviews what. v0.1 is a CLI plus CI;
-v0.2 adds crew-mode ledger semantics for several writers, but still no scheduler. A desktop client is
-not here until v0.3.
+v0.2 adds crew-mode ledger semantics for several writers, but still no scheduler. v0.3 adds Studio,
+an offline page that renders the ledger; a desktop client is later.
 
 ## 30-second quickstart
 
@@ -340,9 +350,9 @@ argued with at release time.
     content-addressed entry ids, post-merge budget enforcement, a registry of automation identities,
     `author_agent` on every agent-written entry, and `ledger verify` for evidence and attestation.
     There is no claim/lease and no scheduler; git stays the coordination primitive.
-- **v0.3 — Studio (not released).** A desktop client for people who do not write CI: open a
-  repository, run the gate, read the ledger, and run a tick. The form follows OpenCode/Capy-style
-  clients, but the job is a closed-loop workbench, not another chat window.
+- **v0.3 — Studio (not released).** One offline page for people who do not write CI: read the ledger,
+  its evidence, candidates, ticks, and audit numbers, and see which review claims are proven. It is a
+  renderer, not a hosted dashboard; a desktop client is later.
 - **1.0 — later.** Multi-repo ledgers, app-based tag creation, and an audit dashboard rebuilt from
   git.
 
