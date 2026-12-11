@@ -175,7 +175,8 @@ command 证据必须与 `commit`、`file`、`check_run` 或 `pr` 证据配对，
 | 0 | 完成 |
 | 1 | provider/运行错误，或达到 `max_turns` |
 | 2 | 缺少凭据或配置无效 |
-| 3 | 受控命令被拦截，且 agent 结束时仍未补齐证据 |
+| 7 | 受控命令被门禁拒绝，且 agent 结束时仍未补齐证据 |
+| 130 | 用户中断（Ctrl-C / SIGINT） |
 
 ## 权限与门禁命令
 

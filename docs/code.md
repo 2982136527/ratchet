@@ -188,7 +188,8 @@ one-line tool traces, permission denials, and the plain gate refusal box; no ANS
 | 0 | completed |
 | 1 | provider/runtime error, or `max_turns` reached |
 | 2 | missing credentials or invalid config |
-| 3 | a gated command was blocked and the agent ended without resolving evidence |
+| 7 | a gated command was refused by the gate and the agent ended without resolving evidence |
+| 130 | user interrupt (Ctrl-C / SIGINT) |
 
 ## Permissions and gated commands
 

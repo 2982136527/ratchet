@@ -1269,6 +1269,16 @@ ratchet audit --strict \
 | `break-glass close` | 关闭 | 参数 | 不存在 | — | — | 已关闭/dirty |
 | `version` | 总是 | — | — | — | — | — |
 
+`ratchet code`（v0.4）的退出码与全局表同一套：
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 会话正常完成 |
+| `1` | 运行时或 provider 错误（含达到 `code.max_turns`） |
+| `2` | 用法错误：参数、配置或凭据 |
+| `7` | 受控命令被门禁拒绝（全局新增；仅 `ratchet code` 使用） |
+| `130` | 用户中断（Ctrl-C / SIGINT） |
+
 ---
 
 ## 12. 实现顺序（给工程师）
