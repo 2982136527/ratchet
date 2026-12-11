@@ -1,7 +1,6 @@
 # Ratchet
 
-**Make the right thing happen without anyone remembering it.**
-**让正确的事不需要被记住。**
+A TypeScript and Bun CLI that blocks a release unless GitHub Actions passed on that exact commit, and keeps the lessons behind each rule in git.
 
 English | [简体中文](README.zh-CN.md)
 
@@ -10,38 +9,101 @@ English | [简体中文](README.zh-CN.md)
 
 ## Why Ratchet
 
-An agent can open a pull request in minutes. The expensive part is everything after: proving that
-the exact commit was tested, remembering why a rule exists, and noticing the same class of bug
-three weeks later. At high throughput, discipline loses to throughput. CI runs get cancelled, tags
-land on commits nobody verified, and "I tested it" quietly means the happy path.
+An agent can open a pull request in minutes. Proving that the exact commit passed CI takes discipline, and so does keeping track of why a rule exists. Under pressure, CI runs get cancelled and tags land on commits nobody verified.
 
-Ratchet moves those checks out of memory and into the repository. Progress can ratchet up, but it
-cannot quietly slide back.
+Ratchet moves those checks out of memory and into the repository. The checks live in git and run in CI. When evidence for the exact commit is missing, the gate refuses the release.
 
-## What it does
+## Install in 30 seconds
 
-### Gate — release only an exact, verified commit
+Pick one install route. The install scripts, release binaries, `bunx`, and `npx` need no sudo. A global npm install may need a writable npm prefix.
 
-A release gate that accepts a full 40-character SHA, never a branch name or a short SHA. The commit
-must be on the default branch and have a completed, successful CI run for that exact commit. If the
-evidence is missing or ambiguous, the gate fails closed instead of guessing. It runs before a tag is
-created and verifies the tag again after it is pushed.
+**Install script (macOS and Linux).** Downloads the release binary for your platform, verifies `SHA256SUMS`, and installs to `~/.local/bin`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh
+```
+
+If `~/.local/bin` is not on your `PATH`, add it with `export PATH="$HOME/.local/bin:$PATH"`.
+
+**Windows (PowerShell).** Installs under `%LOCALAPPDATA%\Programs\ratchet\bin` and adds it to your user `PATH`:
+
+```powershell
+irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
+```
+
+**Bun (no global install).** With Bun >= 1.4, `@ratchet-dev/cli` is on npm, so `bunx` runs it without a global install:
+
+```bash
+bunx @ratchet-dev/cli --version
+```
+
+Prepend `bunx @ratchet-dev/cli` to any command, for example `bunx @ratchet-dev/cli doctor --offline`.
+
+**Or download a binary.** Each release ships `ratchet-darwin-arm64`, `ratchet-darwin-x64`, `ratchet-linux-arm64`, `ratchet-linux-x64`, `ratchet-windows-x64.exe`, and `SHA256SUMS` on the [releases page](https://github.com/2982136527/ratchet/releases). Verify before running with `sha256sum -c SHA256SUMS` (Linux) or `shasum -a 256 -c SHA256SUMS` (macOS).
+
+**npm (Node >= 20).** Install `@ratchet-dev/cli` globally, or prefix each command with `npx @ratchet-dev/cli` (for example `npx @ratchet-dev/cli doctor --offline`):
+
+```bash
+npm install -g @ratchet-dev/cli
+ratchet version
+```
+
+Next, wire the gate in a repository and inspect what is missing:
+
+```bash
+mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
+git init -q -b main
+git commit --allow-empty -q -m init
+ratchet init --github --repo acme/demo
+git add -A && git commit -q -m "chore: adopt Ratchet"
+ratchet doctor --offline
+```
+
+Replace `acme/demo` with your own `owner/name` before running `init`. An existing `ratchet.yaml` is reused, so any placeholder written now stays. `init --github` writes `.github/workflows/ratchet-gate.yml`, `ratchet-reviewed-head.yml`, `ratchet-tick.yml`, the PR template, `ratchet.yaml`, and `docs/ledger/`. It is idempotent: it reuses an existing `ratchet.yaml` and appends to an existing PR template. If a workflow was customized, it exits 6 until you rerun with `--force`.
+
+When there is no `ratchet.yaml`, `init --github` reads the collaborator list to pick `review.mode`. More than 1 writer sets `approval`. Under `approval`, `reviewed-head` requires an `APPROVED` review from another account, with the current head named in the review body or a PR comment. Exactly 1 writer sets `self-signed`, with a note that no second pair of eyes exists. If the collaborator list cannot be read, it defaults to `approval`.
+
+`doctor` checks git, the token, all three workflows, the template, the ledger, and the branch's required checks. Errors exit non-zero. Warnings for admin rights, a missing token, or a single-writer repository exit 0 unless you pass `--strict`. Without `--offline`, `doctor` also calls GitHub and checks the token's scopes.
+
+Test the gate on a short SHA first:
+
+```bash
+ratchet gate verify --sha "$(git rev-parse --short HEAD)"
+```
+
+You get a refusal:
+
+```text
+[ratchet:gate.bad_sha] --sha must be a full 40-character commit SHA (got 7 characters)
+```
+
+Now pass the full SHA:
 
 ```bash
 ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
 ```
 
-### Ledger — lessons that live in git
+Pass a token (`GH_TOKEN` or `GITHUB_TOKEN`) with `contents:read` and `actions:read` scopes. The gate exits 0 only when that exact SHA is an ancestor of `main` and has a completed, successful `ci` **push** run on `main`. Without a token, it exits 5 (`EXTERNAL`) instead of guessing. Here `ci` is the workflow `name:`, which you can change in `gate.required_workflows` inside `ratchet.yaml`. If a required workflow is missing, the gate exits 3 (`workflow_unknown`) and prints the exact fix.
 
-A lesson ledger next to the code: every entry has evidence, an owner, a review date, and a check.
-Lessons are reviewable diffs, not a wiki. A linter enforces the schema and a strict shard budget, so
-the ledger cannot grow into a second knowledge base nobody reads. Promotion from lesson to hard rule
-requires independent incidents, not a strong opinion. The budget is a hard failure: over 150 lines per
-shard or 24KB for the worst-case session, the pull request goes red with a fix instruction, because an
-over-budget ledger is loaded into every future session. Promotion also records who actually checked
-it: `second-party` (a different human, proven by GitHub with `--online`), `agent` (a trusted agent
-re-read the evidence and wrote down what it checked), or `self` (the author's own record, which the
-linter flags while the rule is active).
+All commands resolve credentials in the same order: `RATCHET_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN` first, then `gh auth token`. Set `RATCHET_NO_KEYRING=1` in CI so a missing token cannot fall back to a developer keyring.
+
+## What it does
+
+### Gate
+
+The release gate accepts a full 40-character SHA, never a branch name or a short SHA. The commit must be on the default branch and have a completed, successful CI run for that exact commit. When evidence is missing or ambiguous, the gate fails closed. `release-gate` runs the same check before it creates a tag, then verifies the uploaded release assets.
+
+```bash
+ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
+```
+
+### Ledger
+
+The ledger keeps lessons in YAML files right next to your code, so changes show up in pull request diffs. Each entry carries evidence, an owner, a review date, and a check.
+
+`ratchet ledger lint` checks the schema and keeps file sizes within budget. If a shard exceeds 150 lines or the worst-case session exceeds 24KB, it fails the pull request and prints how to fix it.
+
+Before a lesson can be promoted to an active rule, it needs independent incidents behind it. Promotion also records who checked the evidence. `second-party` means another human proven via GitHub with `--online`. `agent` means a trusted agent re-read the evidence and wrote down what it checked. `self` means the author checked it themselves, and the linter flags it while the rule is active.
 
 ```bash
 ratchet init
@@ -54,186 +116,57 @@ ratchet ledger retire L-release-0001 --reason sunset --by alice
 ratchet ledger list --shard release --json
 ```
 
-### Crew — several writers, one ledger
+### Crew
 
-`init --crew` registers automation identities in `docs/ledger/agents.yaml`, maps each shard to its
-owner in `.github/CODEOWNERS`, and adds a post-merge budget workflow. Every agent-written entry
-records `author_agent`, and the linter rejects an unregistered key, an agent that signed off on its
-own entry, and an agent named as both author and independent reviewer. The registry also decides
-whether a reviewer is an agent: a login listed in a row's `github_handles` records
-`review_basis: agent`, while the older `ledger.promotion.agent_handles` list in `ratchet.yaml` is
-deprecated and warns when non-empty. Entries can pin
-`attested_at_commit`; `ratchet ledger verify` re-reads GitHub to check that the evidence still
-exists, the commit is an ancestor of the default branch, and its author matches the entry. The
-registry format and failure codes are in [docs/crew-mode.md](docs/crew-mode.md).
+When multiple people or agents write to the same repository, `init --crew` sets up the ownership rules. It registers agent identities in `docs/ledger/agents.yaml` and maps each ledger shard to an owner in `.github/CODEOWNERS`. It also adds a post-merge workflow to enforce the size budget.
 
-### Tick — review the merged work on a clock
+Entries written by an agent must set `author_agent`. The linter rejects unknown keys, self-signing agents, and any agent listed as both author and independent reviewer. If a reviewer's login appears under `github_handles` in the registry, promotion records `review_basis: agent`. The older `ledger.promotion.agent_handles` key in `ratchet.yaml` is deprecated and prints a warning when non-empty.
 
-A scheduled review that reads everything merged since a watermark and writes candidate lessons plus
-`docs/ticks/<tick_id>.md`. Four deterministic scanners (revert, repeat fix, red on main, fix release)
-run with zero model calls. Each source has its own `(at, id)` watermark, rerunning the same window is
-byte-identical, and an unreadable source fails closed instead of pretending the window was empty. The
-`window` line and `tick_id` in the report name the interval actually scanned — each source starts its
-`overlap_hours` before the watermark — so a backfill's `--since` is an event lower bound, not the
-scan's first instant. The tick can add evidence and propose rules; it cannot promote rules, edit
-workflows, or merge its own work. The clock lives in CI, so nobody has to remember to run it.
+Entries can also pin `attested_at_commit`. Then `ratchet ledger verify` re-reads GitHub to confirm the evidence exists, the commit is an ancestor of the default branch, and the author matches. See [docs/crew-mode.md](docs/crew-mode.md) for the registry format and failure codes.
+
+### Tick
+
+A scheduled tick scans changes merged since each source's `(at, id)` watermark. It writes candidate lessons along with a report at `docs/ticks/<tick_id>.md`.
+
+Four deterministic scanners look for reverts, repeat fixes, red runs on `main`, and fix releases. They make zero model calls and produce byte-identical output if you rerun the same window. If any source is unreadable, the tick fails closed.
+
+Each source starts `overlap_hours` before its watermark so nothing falls between runs. The report's `window` line and `tick_id` record the scanned interval, while `--since` during a backfill sets an event lower bound. The tick runs in CI to add evidence and open candidate pull requests. It cannot promote rules, edit workflows, or merge its own pull requests.
 
 ```bash
 ratchet tick run --since 2026-12-01T00:00:00Z
 ```
 
-### Audit — recompute the six numbers
+### Audit
 
-`ratchet audit` reads the ledger and GitHub to report release satisfaction, red-on-main stock and
-half-life, tick coverage and lag p95, promotion rate, ledger size, and guard-test coverage. Missing
-data is `unknown`, never 0. Thresholds are observation-first: a missed target is shown as `warn`;
-`--strict` turns it into exit 4.
+`ratchet audit` reads the ledger and GitHub to report the audit metrics. Those cover release satisfaction, red-on-main stock and half-life, tick coverage and lag p95, promotion rate and review basis, ledger size, and guard-test coverage. Missing data reports `unknown` instead of 0. A missed target is a warning until you pass `--strict`, which turns it into exit 4.
 
 ```bash
 ratchet audit --period 2026-Q4 --json
 ```
 
-### Studio — see the ledger without opening YAML
+### Studio
 
-`ratchet studio build` renders the ledger as one offline HTML page: state, entries, candidates, ticks,
-and the six audit numbers, all from the same functions as `ratchet ledger lint` and
-`ratchet audit --offline`. Green means a second party proved it; amber means self-recorded or
-agent-reviewed, and the page counts what lacks a second party instead of calling it approved. Read the
-live snapshot for this repository at
-[2982136527.github.io/ratchet/studio/](https://2982136527.github.io/ratchet/studio/), or build your own
-with `ratchet studio build`.
+`ratchet studio build` renders state, entries, candidates, ticks, and the audit numbers into one offline HTML page. It calls the same functions as `ratchet ledger lint` and `ratchet audit --offline`. Green marks a second-party proof. Amber marks a self-recorded or agent-reviewed entry, so the page counts entries without a second party instead of calling them approved. View the live snapshot for this repository at [2982136527.github.io/ratchet/studio/](https://2982136527.github.io/ratchet/studio/), or build your own with `ratchet studio build`.
 
-### Code — an agent that cannot ship what it cannot prove
+### Code
 
-`ratchet code` is the v0.4 terminal coding harness. It streams from an OpenAI-compatible endpoint or
-Anthropic against a small tool set: `read`, `write`, `edit`, `grep`,
-`glob`, `bash`, `ask_user`, and `note`. By default, `write`, `edit`, and `bash` print the diff or
-exact command and ask for confirmation before running, while each completed message and tool result is
-appended to a local resumable session file. Release commands matching `code.gated_commands` (by
-default `git tag`, `git push --tags`, `npm publish`, `gh release create`, `cargo publish`, and
-`docker push`) cannot be overridden by tool permissions and require `ratchet gate verify` to pass for
-the exact current `HEAD` in the same run. Provider keys (`OPENAI_API_KEY` and `ANTHROPIC_API_KEY`)
-are read only from environment variables and never written to `ratchet.yaml`, session files, logs,
-or error messages; configuration, endpoint resolution, the process brief, and the privacy boundary
-are documented in [docs/code.md](docs/code.md).
+`ratchet code` is a coding agent that runs in your terminal. It streams from an OpenAI-compatible endpoint or Anthropic, and it has eight tools: `read`, `grep`, `glob`, `write`, `edit` (replace one exact string), `bash`, `ask_user`, and `note`. `write`, `edit`, and `bash` ask before they act. `note` records a ledger candidate, never a rule.
 
-## Where Ratchet fits
+Every message and tool result is appended to `.ratchet/local/sessions/<id>.jsonl`, so a session can be resumed with `--resume <id>` or `--last`. When the transcript passes `code.compact_at` estimated tokens (characters / 4), older tool results are replaced by their first and last lines plus a pointer to that file. Compaction never calls the model.
 
-Ratchet is an execution and verification plane, not an orchestrator. It owns exact-SHA gates, a
-git-backed ledger, and the periodic tick that reviews merged work; any orchestrator — a human review
-queue, CI, or a captain/crew-style agent team — sits above it and calls those operations, and Ratchet
-itself does not schedule agents, assign work, or decide who reviews what. v0.1 is a CLI plus CI;
-v0.2 adds crew-mode ledger semantics for several writers, but still no scheduler. v0.3 adds Studio,
-an offline page that renders the ledger; a desktop client is later.
-
-## 30-second quickstart
-
-Pick one route. The install script, the release binary, and `bunx` need no sudo; a global npm install
-may need a writable npm prefix.
-
-**Install script — macOS and Linux.** Downloads the release binary for your platform, verifies
-`SHA256SUMS`, and installs to `~/.local/bin`:
+Before a `bash` command runs, the harness matches it against `code.gated_commands` (default `git tag`, `git push --tags`, `npm publish`, `gh release create`, `cargo publish`, `docker push`). A match runs `ratchet gate verify` on the current full SHA in the same session. If the gate does not exit 0, the command does not run and the model receives the gate's own refusal. Permissions cannot override this list.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.sh | sh
+ratchet code                                    # interactive session
+ratchet code --print "fix the failing test"     # one prompt in, assistant transcript on stdout
+ratchet code --brief                            # print the 2 KB process brief and exit
 ```
 
-**Windows — PowerShell.** Installs under `%LOCALAPPDATA%\Programs\ratchet\bin` and adds it to your
-user `PATH`:
-
-```powershell
-irm https://raw.githubusercontent.com/2982136527/ratchet/main/scripts/install.ps1 | iex
-```
-
-**Bun, no download.** With Bun >= 1.4, run the CLI straight from the repository:
-
-```bash
-bunx --bun github:2982136527/ratchet --version
-```
-
-**Or download a binary.** Every release ships `ratchet-darwin-arm64`, `ratchet-darwin-x64`,
-`ratchet-linux-arm64`, `ratchet-linux-x64`, `ratchet-windows-x64.exe`, and `SHA256SUMS` on the
-[releases page](https://github.com/2982136527/ratchet/releases). Verify before running:
-`sha256sum -c SHA256SUMS` (Linux) or `shasum -a 256 -c SHA256SUMS` (macOS).
-
-**npm — Node >= 20.** `@ratchet-dev/cli` is on the npm registry:
-
-```bash
-npm install -g @ratchet-dev/cli
-ratchet version
-```
-
-Without a global install, prefix each command with `npx @ratchet-dev/cli`, for example
-`npx @ratchet-dev/cli doctor --offline`.
-
-Then, in any repository, two commands wire the gate and tell you what is still missing:
-
-```bash
-mkdir -p /tmp/ratchet-demo && cd /tmp/ratchet-demo
-git init -q -b main
-git commit --allow-empty -q -m init
-ratchet init --github --repo acme/demo
-git add -A && git commit -q -m "chore: adopt Ratchet"
-ratchet doctor --offline
-```
-
-Replace `acme/demo` with your own `owner/name` before running `init`: an existing `ratchet.yaml` is
-reused, so a placeholder written now stays.
-
-`init --github` writes `.github/workflows/ratchet-gate.yml`, `ratchet-reviewed-head.yml`,
-`ratchet-tick.yml`, the PR template, `ratchet.yaml`, and `docs/ledger/`. It is idempotent; an
-existing `ratchet.yaml` is reused, an existing PR template is appended to, and a customized workflow
-is a conflict (exit 6) until you rerun with `--force`. `doctor` checks git, the token, all three
-workflows, the template, the ledger, and the branch's required checks. Errors exit non-zero; warnings
-(admin rights, a missing token, a single-writer repository) exit 0 until you add `--strict`. Without `--offline` it also calls GitHub and checks the token's scopes.
-
-`init --github` reads the collaborator list and writes `review.mode`: more than 1 writer → `approval`
-(the reviewed-head check requires an APPROVED review from a different account whose review body or PR
-comment names the current head); exactly 1 → `self-signed`, with an explanation that no second pair of
-eyes exists; unreadable → `approval` as the safe default. An existing `ratchet.yaml` is never changed.
-
-The gate itself is still one command. Ask it about a short SHA:
-
-```bash
-ratchet gate verify --sha "$(git rev-parse --short HEAD)"
-```
-
-You will get a refusal, and that is the product working:
-
-```text
-[ratchet:gate.bad_sha] --sha must be a full 40-character commit SHA (got 7 characters)
-```
-
-Now give it the full SHA:
-
-```bash
-ratchet gate verify --sha "$(git rev-parse HEAD)" --require-ancestor
-```
-
-With a token that can read Actions (`GH_TOKEN` or `GITHUB_TOKEN`, scopes `contents:read` and
-`actions:read`), the gate queries GitHub and exits 0 only when that exact SHA has a completed,
-successful `ci` **push** run on `main` and is an ancestor of `main`. Without a token it exits 5
-(EXTERNAL) — it refuses to guess.
-
-`ci` here is the workflow's `name:`, not the file name or the job name. If your test workflow is
-called something else, change `gate.required_workflows` in `ratchet.yaml` before verifying; a
-repository with no matching workflow exits 3 (`workflow_unknown`) with the exact fix, which is a
-configuration error rather than a green run.
-
-Every command resolves the token the same way: `RATCHET_GITHUB_TOKEN`, `GH_TOKEN`, or
-`GITHUB_TOKEN` first, then `gh auth token` when the environment is empty. Set
-`RATCHET_NO_KEYRING=1` in CI so a missing token cannot fall back to a developer's keyring.
-
-If `~/.local/bin` is not on your `PATH`, add it (`export PATH="$HOME/.local/bin:$PATH"`). With the
-`bunx` route, prefix every command with `bunx --bun github:2982136527/ratchet`, for example
-`bunx --bun github:2982136527/ratchet gate verify --sha <40-hex>`.
+Exit codes follow the global table: `0` completed, `1` provider or runtime error (including `max_turns`), `2` usage or config error, `7` a gated command was refused by the gate, `130` interrupted by the user. Provider keys are read only from `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`; they never go into `ratchet.yaml`, session files, logs, or error messages. For tests and CI, `RATCHET_CODE_PROVIDER=fake` with `RATCHET_FAKE_SCRIPT` replays a scripted session without a key. Configuration and the privacy boundary are in [docs/code.md](docs/code.md).
 
 ## Use it inside OpenCode
 
-`plugins/opencode-ratchet` puts Ratchet where the agent already works: three slash commands, and a
-fail-closed guard in front of the commands that publish. The guard calls the same CLI, so
-`ratchet.yaml` stays the only place release policy is configured; the plugin only checks that
-`ratchet.yaml` exists and never writes the repository.
+`plugins/opencode-ratchet` brings three slash commands and a publish guard straight into your OpenCode session. The guard calls the `ratchet` CLI, so `ratchet.yaml` stays your single source of release policy. The plugin only checks that `ratchet.yaml` exists and never writes to the repository.
 
 ### Commands
 
@@ -245,9 +178,7 @@ fail-closed guard in front of the commands that publish. The guard calls the sam
 
 ### Guard
 
-Before a `shell` call runs, the plugin reads the command. If it would create a tag, create a
-release, or publish a package, the call is refused unless the gate exits 0 for the exact SHA that
-would become permanent:
+Before OpenCode runs any `shell` command, the plugin reads the command text. If the command would create a tag, create a release, or publish a package, the guard checks the gate first. It blocks the call unless the gate exits 0 for the exact SHA becoming permanent:
 
 | Command | What the guard verifies |
 | --- | --- |
@@ -257,16 +188,9 @@ would become permanent:
 | `git push origin <tag>` | the tag's commit |
 | `git push --tags` / `--mirror` | refused; push one tag at a time |
 
-The refusal is an instruction: what was blocked, the exact gate command, why it is expensive,
-where to fix it, what to write, and how to verify. If the gate cannot run — missing binary, missing
-token, timeout, unreadable output, or a plugin exception — the call is refused; it never falls
-through to allow.
+When the guard blocks a call, it tells you what stopped and why it is expensive. It also prints the exact gate command, where to fix it, what to write, and how to verify. If the gate itself cannot run, the guard still refuses the call instead of letting it through. That covers a missing binary, missing token, timeout, unreadable output, or a plugin exception.
 
-`git tag -l`, `git tag -d`, `npm publish --dry-run`, and commands that do not publish are left
-alone. A command that uses command substitution (`$(...)`, backticks, process substitution) and
-mentions a publish command is refused, because the target cannot be read from the text; a publish
-that runs after a `cd` is refused for the same reason, because the gate would check a different
-repository.
+Read-only or dry-run calls (`git tag -l`, `git tag -d`, `npm publish --dry-run`) and non-publish commands pass through. If a publish call uses command substitution (`$(...)`, backticks, or process substitution), the guard refuses it because it cannot read the target from text. A publish after `cd` is also refused, because the gate would inspect another repository.
 
 ### Install
 
@@ -274,8 +198,7 @@ repository.
 npm install --save-dev @ratchet-dev/opencode-ratchet
 ```
 
-It needs `ratchet` 0.3.0 or newer (declared as a peer dependency), and OpenCode installs npm plugins
-with Bun at startup. Enable it in `opencode.jsonc`:
+The plugin declares `ratchet` 0.3.0 or newer as a peer dependency, and OpenCode installs npm plugins with Bun at startup. Enable it in `opencode.jsonc`:
 
 ```jsonc
 {
@@ -289,28 +212,17 @@ with Bun at startup. Enable it in `opencode.jsonc`:
 }
 ```
 
-A local checkout works too: copy `plugins/opencode-ratchet` to `.opencode/plugins/opencode-ratchet`,
-or point `"package"` at that directory.
-
-`binary` is optional: without it the plugin looks for `node_modules/.bin/ratchet`, then
-`dist/ratchet`, then `ratchet` on `PATH`. `timeoutMs` defaults to 120000. It is active only in a
-project whose root has `ratchet.yaml`.
+A local checkout works as well. Copy `plugins/opencode-ratchet` to `.opencode/plugins/opencode-ratchet` or point `"package"` at that directory. `binary` is optional, because the plugin tries `node_modules/.bin/ratchet`, `dist/ratchet`, and `ratchet` on `PATH` in that order. `timeoutMs` defaults to 120000, and the plugin activates only when the project root has `ratchet.yaml`.
 
 ### It is not a security boundary
 
-The hook runs in the same process as the agent, and the operator controls both the process and its
-config. On OpenCode v2.5.1 the hook still blocks under `--auto` — an ungated `git tag` was refused
-with `--auto` set — but `--auto` skips permission prompts, so permission prompts are not the gate.
-Removing the plugin from `opencode.jsonc`, running the release in a terminal, or hiding it in a
-wrapper (`make release`, `printf … | bash`, `xargs git tag`, `gh api -X POST …/releases`) all bypass
-it. Real isolation is a container or CI job without write credentials, with `ratchet gate verify`
-still enforced by `release-gate` before any tag exists.
+The hook runs inside the agent process, and the operator controls both the process and its config. On OpenCode v2.5.1, the hook still blocks an ungated `git tag` when `--auto` is set. Even so, `--auto` skips permission prompts, so permission prompts cannot serve as a gate. Removing the plugin from `opencode.jsonc` or publishing from a terminal bypasses it. Wrapping commands (`make release`, `printf … | bash`, `xargs git tag`, `gh api -X POST …/releases`) bypasses it too. Real isolation requires a container or CI job without write credentials, where `release-gate` enforces `ratchet gate verify` before any tag exists.
 
-Built against OpenCode v2 (`@opencode/plugin` 2.5.1): `ctx.tool.hook("execute.before")` (a thrown
-error blocks the call), `ctx.command.transform`, and `ctx.session.prompt`. OpenCode 1.x is not
-supported.
+Built against OpenCode v2 (`@opencode/plugin` 2.5.1) using `ctx.tool.hook("execute.before")` (throwing blocks the call), `ctx.command.transform`, and `ctx.session.prompt`. OpenCode 1.x is not supported.
 
 ## How it works
+
+Ratchet runs the gate, the ledger, the tick, and the audit. Scheduling and task assignment belong to whatever sits above it, such as a human review queue, CI, or a captain/crew agent team. Ratchet does not schedule agents, assign work, or decide who reviews what.
 
 ```mermaid
 flowchart LR
@@ -331,10 +243,7 @@ flowchart LR
   S -->|"mechanical checks"| G
 ```
 
-Memory lives in git, so it is reviewable and portable. The clock lives in CI, so it fires without
-anyone remembering. Judgment lives in the harness, so the model can change without rewriting the
-rules or the gates. If any one plane stops, the other two remain auditable instead of silently
-passing.
+Storing memory in git keeps lessons reviewable and portable. Running the clock in CI ensures scheduled ticks run without anyone remembering. Keeping judgment in the harness lets you swap models without rewriting rules or gates. If one part stops, the other two remain auditable instead of passing silently.
 
 ## How it compares
 
@@ -346,40 +255,19 @@ passing.
 | Learns from incidents | yes, with evidence and promotion | no | weakly | no |
 | Survives a tool swap | yes | tied to the platform | tied to the bot | tied to the vendor |
 
-Ratchet does not replace CI, review, or an issue tracker. It connects them to a rule that cannot be
-argued with at release time.
+Ratchet does not replace CI, code review, or an issue tracker. It connects them to an exact-SHA rule checked before release.
 
 ## Roadmap
 
-- **v0.1 — v0.1.0.** `init`, GitHub-backed `gate verify` (exact-SHA push evidence, ancestry,
-  tag/release absence), the YAML ledger schema, `ci`, `reviewed-head`, `release-gate`, and
-  branch/tag rulesets are in. Every release ships five platform binaries plus `SHA256SUMS`, with
-  `scripts/install.sh` and `scripts/install.ps1` as the no-sudo installers. The v0.1 command
-  surface (gate, ledger, deterministic `tick run` S1-S4, `audit`) is implemented; generated
-  workflows and presets come next.
-- **v0.2 — hardening.** Guard tests with red proofs, ledger query commands, merge-queue integration,
-  and the first quarterly audit.
-  - **Crew mode (v0.2, not released).** Several agents sharing one ledger and one gate set:
-    content-addressed entry ids, post-merge budget enforcement, a registry of automation identities,
-    `author_agent` on every agent-written entry, and `ledger verify` for evidence and attestation.
-    There is no claim/lease and no scheduler; git stays the coordination primitive.
-- **v0.3 — Studio (not released).** One offline page for people who do not write CI: read the ledger,
-  its evidence, candidates, ticks, and audit numbers, and see which review claims are proven. It is a
-  renderer, not a hosted dashboard; a desktop client is later.
-- **v0.4 — Code kernel (not released).** Interactive and `--print` sessions around OpenAI-compatible
-  and Anthropic providers, plus a scripted `fake` provider for CI: eight tools including `note`,
-  per-tool permissions, session save/resume, deterministic compaction, a 2 KB process brief, and
-  gated release commands that cannot be talked past.
-- **1.0 — later.** Multi-repo ledgers, app-based tag creation, and an audit dashboard rebuilt from
-  git.
+- **v0.1.0 (released).** Includes `init` and GitHub-backed `gate verify` (exact-SHA push evidence, ancestry, tag/release absence). It also ships the YAML ledger schema, `ci`, `reviewed-head`, `release-gate`, and branch and tag rulesets. Releases include five platform binaries plus `SHA256SUMS`, `scripts/install.sh`, `scripts/install.ps1`, and the CLI surface (`gate`, `ledger`, deterministic `tick run` S1-S4, `audit`).
+- **v0.2.0 — Crew mode (released).** Several writers share one ledger and one gate set, with content-addressed entry ids and post-merge budget enforcement. It adds the `docs/ledger/agents.yaml` registry, `author_agent` on agent-written entries, and `ledger verify` for evidence and attestation. Git is the only shared state; there is no scheduler or lease.
+- **v0.3.0 — Studio (released).** Builds one offline HTML page with `ratchet studio build` and previews it locally with `ratchet studio serve`. It shows ledger state, entries, candidates, ticks, and audit numbers using the same functions as `ledger lint` and `audit --offline`.
+- **v0.4 — Code kernel (in progress, not released).** Interactive and `--print` sessions for OpenAI-compatible and Anthropic endpoints, plus a scripted `fake` provider for CI: eight tools including `note`, per-tool permissions, session save and resume under `.ratchet/local/sessions/`, deterministic compaction, a 2 KB process brief, and gated release commands. The command and its configuration are in [docs/code.md](docs/code.md).
+- **1.0 — later.** Multi-repo ledgers, app-based tag creation, and an audit dashboard rebuilt from git.
 
 ## Contributing
 
-Ratchet is pre-release and the command surface is intentionally small. Read
-[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. The PR template asks for the exact
-reviewed head and for what you ran, what you broke by hand, and what you did not try. If a change
-affects user-visible behavior, update both `README.md` and `README.zh-CN.md`; CI checks that the pair
-changes together.
+Ratchet is pre-release and keeps a small command surface. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. The PR template asks for the exact reviewed head, what you ran, what you broke by hand, and what you did not try. Any change to user-visible behavior must update both `README.md` and `README.zh-CN.md` together, and CI checks for that.
 
 ## License
 
