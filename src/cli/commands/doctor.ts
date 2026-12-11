@@ -311,8 +311,25 @@ function codeownersRules(text: string): Map<string, string[]> {
 function checkCrew(root: string, config: RatchetConfig | null): Check[] {
   if (config === null) return [];
   const ledger = config.ledger.dir;
-  if (!existsSync(join(root, ledger, "agents.yaml"))) return [];
   const checks: Check[] = [];
+  const deprecatedHandles = config.ledger.promotion.agent_handles;
+  if (deprecatedHandles.length > 0) {
+    checks.push({
+      id: "crew.promotion_handles",
+      status: "warn" as Status,
+      detail: `ledger.promotion.agent_handles · ${plural(deprecatedHandles.length, "handle")} · move to the registry`.slice(0, 110),
+      issue: error(
+        "doctor.crew_promotion_handles_deprecated",
+        "ledger.promotion.agent_handles is a second copy of agent identity",
+        "promote reads only docs/ledger/agents.yaml now, so a login left in ratchet.yaml stops counting as an agent and an agent review can be recorded as second-party.",
+        "ratchet.yaml",
+        "Move each login into github_handles on its docs/ledger/agents.yaml row, then delete the list; v0.3 removes the key.",
+        "ratchet doctor",
+      ),
+      exitHint: null,
+    });
+  }
+  if (!existsSync(join(root, ledger, "agents.yaml"))) return checks;
   let registered = 0;
   try {
     const document = parseYaml(readFileSync(join(root, ledger, "agents.yaml"), "utf8")) as { agents?: unknown[] };

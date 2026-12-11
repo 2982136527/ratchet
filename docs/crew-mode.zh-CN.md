@@ -31,6 +31,7 @@ agents:
   - key: capy-ai
     kind: agent
     owner: "2982136527"
+    github_handles: ["capy-ai"]
     scopes: ["docs/ledger/**"]
     added_at: "2026-12-11T00:00:00Z"
 ```
@@ -38,11 +39,18 @@ agents:
 - `key` 是小写登记键，2–64 个字符；条目用 `author_agent` 引用它。
 - `kind` 只能是 `agent`。人类不登记在这里；人类写在 `created_by`、`reviewed_by`、`verified_by`。
 - `owner` 是对这个 agent 负责的 GitHub handle。
+- `github_handles` 是算作这个 agent 的 GitHub 登录名：至少 1 条，一个登录只能属于一行，允许
+  `name[bot]`。`ledger promote` 只读这个列表来判断 reviewer 是不是 agent。
 - `scopes` 是仓库相对 glob，至少 1 条。
 - `added_at` 是登记时间的 UTC 时间戳。
 
-`init` 默认写一行 `capy-ai`，owner 是 `--owner-handle` 传入的人类 handle。别的自动化写入前，
-改名或新增行。文件没有 `schema_version`；顶层只接受 `agents`，未知键会让 lint 失败。
+`init` 默认写一行 `capy-ai`（`github_handles: ["capy-ai"]`），owner 是 `--owner-handle` 传入的人类
+handle。别的自动化写入前，改名或新增行。文件没有 `schema_version`；顶层只接受 `agents`，未知键会让
+lint 失败。
+
+`ratchet.yaml` 里的 `ledger.promotion.agent_handles` 是 v0.2 之前「这个登录是 agent」的写法，现已弃用：
+`ledger promote` 不再读它，非空时 `ledger lint` 和 `ratchet doctor` 报警告，v0.3 移除。把登录名迁到
+对应 agent 行的 `github_handles`，之后的晋升才会再记 `review_basis: agent`。
 
 ## 每次写入都署名
 
@@ -61,6 +69,7 @@ handle，`author_agent` 是自动化身份。lint 强制：
 | `agent.invalid` | 登记表行不合法（key、owner、scope 或时间戳）。 |
 | `agent.unregistered` | 条目的 `author_agent` 不在 `agents.yaml`。 |
 | `agent.duplicate` | 两行登记共用同一个 key。 |
+| `agent.handle_duplicate` | 同一个 GitHub 登录出现在两行，或同一行写了两次。 |
 | `agent.self_review` | `review_basis: agent`，而 `verified_by` 点名了写这条的同一个 agent。 |
 | `agent.dual_role` | `reviewed_by` 与 `author_agent` 是同一个 agent。 |
 

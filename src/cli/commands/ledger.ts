@@ -979,8 +979,12 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     ]);
   }
   const reviewer = command.reviewedBy === null ? null : command.reviewedBy.toLowerCase();
-  const agentHandles = new Set(context.settings.promotion.agent_handles.map((handle) => handle.toLowerCase()));
-  const reviewerIsAgent = reviewer !== null && (reviewer.endsWith("[bot]") || agentHandles.has(reviewer));
+  const registeredHandles = new Set(
+    (context.analysis.agents?.agents ?? []).flatMap((agent) => agent.github_handles.map((handle) => handle.toLowerCase())),
+  );
+  const reviewerIsAgent = reviewer !== null && (reviewer.endsWith("[bot]") || registeredHandles.has(reviewer));
+  const handleOnlyInConfig =
+    reviewer !== null && !reviewerIsAgent && context.settings.promotion.agent_handles.some((handle) => handle.toLowerCase() === reviewer);
   const sameActor = reviewer !== null && (reviewer === by.toLowerCase() || reviewer === entry.created_by.toLowerCase());
 
   let reviewBasis: ReviewBasis = "self";
@@ -999,8 +1003,8 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
           entryId: entry.id,
           where: `${active.path} (${entry.id})`,
           what: selfSigned
-            ? "A self-signed repository cannot prove a second human. Omit --reviewed-by to record review_basis: self, or set review.mode: approval and rerun with --online."
-            : "Rerun with --online so GitHub proves the reviewer is not the PR author, or omit --reviewed-by to record review_basis: self.",
+            ? `A self-signed repository cannot prove a second human.${handleOnlyInConfig ? ` ${command.reviewedBy} is only in ledger.promotion.agent_handles, which promote no longer reads; move it to github_handles in docs/ledger/agents.yaml to record an agent review.` : ""} Omit --reviewed-by to record review_basis: self, or set review.mode: approval and rerun with --online.`
+            : `Rerun with --online so GitHub proves the reviewer is not the PR author, or omit --reviewed-by to record review_basis: self.${handleOnlyInConfig ? ` ${command.reviewedBy} is only in ledger.promotion.agent_handles, which promote no longer reads; move it to github_handles in docs/ledger/agents.yaml to record an agent review.` : ""}`,
           how: selfSigned
             ? `ratchet ledger promote ${entry.id} --pr ${command.pr}`
             : `ratchet ledger promote ${entry.id} --reviewed-by ${command.reviewedBy} --online --pr ${command.pr}`,
@@ -1321,6 +1325,9 @@ async function runPromote(command: Extract<LedgerCommand, { kind: "ledger-promot
     `  mechanizable: ${rule.mechanizable} · ${waiverText}`,
     `  review_basis: ${reviewBasis}${reviewedBy !== null ? ` · reviewed_by: ${reviewedBy}` : ""}${verifiedBy !== null ? ` · verified_by: ${verifiedBy}` : ""} · by: ${by}`,
     ...softWarnings.map((item) => `  warning: ${item.message}`),
+    ...(handleOnlyInConfig
+      ? [`  warning: ${command.reviewedBy} is in ledger.promotion.agent_handles but not in docs/ledger/agents.yaml; v0.3 removes the key`]
+      : []),
     `  sunset: ${rule.sunset_at}`,
     `  guard slot: ${reservedGuard} (reserved; guards.yaml stays empty until you register it)`,
     "",

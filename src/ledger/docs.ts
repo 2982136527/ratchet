@@ -674,10 +674,11 @@ export function parseAgents(raw: unknown, path: string, report: Report): AgentsD
   }
   const agents: AgentRegistration[] = [];
   const seen = new Set<string>();
+  const handleOwners = new Map<string, string>();
   value.agents.forEach((rawAgent, index) => {
     const item = record(rawAgent, `${path}.agents[${index}]`, report, null);
     if (item === null) return;
-    checkKeys(item, ["key", "kind", "owner", "scopes", "added_at"], `${path}.agents[${index}]`, report, null);
+    checkKeys(item, ["key", "kind", "owner", "github_handles", "scopes", "added_at"], `${path}.agents[${index}]`, report, null);
     const key = text(item, "key", `${path}.agents[${index}]`, report, null);
     if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(key)) {
       report("agent.invalid", `${key || `agents[${index}]`}: key must be a lowercase handle`, { path, entryId: key || null });
@@ -689,11 +690,32 @@ export function parseAgents(raw: unknown, path: string, report: Report): AgentsD
     if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner)) {
       report("agent.invalid", `${key || `agents[${index}]`}: owner must be a GitHub handle`, { path, entryId: key || null });
     }
+    const handles = stringList(item, "github_handles", `${path}.agents[${index}]`, report, null);
+    if (handles.length === 0) report("agent.invalid", `${key || `agents[${index}]`}: github_handles must not be empty`, { path, entryId: key || null });
+    const seenHandles = new Set<string>();
+    for (const handle of handles) {
+      const normalized = handle.toLowerCase();
+      if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/.test(handle)) {
+        report("agent.invalid", `${key || `agents[${index}]`}: ${handle} is not a GitHub login`, { path, entryId: key || null });
+        continue;
+      }
+      if (seenHandles.has(normalized)) {
+        report("agent.handle_duplicate", `${key || `agents[${index}]`}: ${handle} is listed twice`, { path, entryId: key || null });
+        continue;
+      }
+      seenHandles.add(normalized);
+      const ownerAgent = handleOwners.get(normalized);
+      if (ownerAgent !== undefined) {
+        report("agent.handle_duplicate", `${handle} is claimed by both ${ownerAgent} and ${key || `agents[${index}]`}`, { path, entryId: key || null });
+        continue;
+      }
+      handleOwners.set(normalized, key || `agents[${index}]`);
+    }
     const scopes = stringList(item, "scopes", `${path}.agents[${index}]`, report, null);
     if (scopes.length === 0) report("agent.invalid", `${key || `agents[${index}]`}: scopes must not be empty`, { path, entryId: key || null });
     const addedAt = text(item, "added_at", `${path}.agents[${index}]`, report, null);
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(addedAt)) report("agent.invalid", `${key || `agents[${index}]`}: added_at must be a timestamp`, { path, entryId: key || null });
-    agents.push({ key, kind, owner, scopes, added_at: addedAt });
+    agents.push({ key, kind, owner, github_handles: handles, scopes, added_at: addedAt });
   });
   return { agents };
 }

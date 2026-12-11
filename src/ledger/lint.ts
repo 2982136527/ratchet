@@ -685,6 +685,15 @@ export function analyzeLedger(snapshot: LedgerSnapshot, settings: LedgerSettings
   } else {
     index = parseYamlSafely(snapshot.indexText, `${snapshot.ledgerDir}/index.yaml`, report, (raw, path) => parseIndex(raw, path, report));
     if (index !== null) {
+      if (settings.promotion.agent_handles.length > 0) {
+        violations.push(
+          violation(
+            "config.agent_handles_deprecated",
+            `ledger.promotion.agent_handles lists ${settings.promotion.agent_handles.length} handle(s); docs/ledger/agents.yaml is the only authority and v0.3 removes this key`,
+            { path: "ratchet.yaml", severity: "warning" },
+          ),
+        );
+      }
       if (index.repo !== settings.repo) {
         violations.push(violation("index.repo_mismatch", `index.yaml repo ${index.repo} does not match ratchet.yaml repo ${settings.repo}`, { path: `${snapshot.ledgerDir}/index.yaml` }));
       }

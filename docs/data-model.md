@@ -375,7 +375,8 @@ retired:
 
 - `second-party`：第二个**人**复核。只能由 `promote --online` 产生：GitHub 证明 `reviewed_by` ≠ PR 作者，
   且 reviewer 有 write/admin/maintain 权限或已 approve。离线不能声明 second-party。
-- `agent`：复核者是 agent（handle 形如 `name[bot]`，或在 `ledger.promotion.agent_handles` 登记）。
+- `agent`：复核者是 agent（handle 形如 `name[bot]`，或在 `docs/ledger/agents.yaml` 某行的
+  `github_handles` 里登记）。
   必须写 `verified_by`（读了哪些 sha/run/PR）；不得写 `reviewed_by`。
 - `self`：作者/执行人自己的记录，不声称独立复核。不得写 `reviewed_by`；active 规则会被 lint 报
   `promotion.self_recorded` warning。
@@ -401,6 +402,7 @@ agents:
   - key: capy-ai
     kind: agent
     owner: "2982136527"
+    github_handles: ["capy-ai"]
     scopes: ["docs/ledger/**"]
     added_at: "2026-12-11T00:00:00Z"
 ```
@@ -410,15 +412,19 @@ agents:
 | `key` | string | 是 | `^[a-z0-9][a-z0-9-]{1,63}$`；条目用 `author_agent` 引用 |
 | `kind` | enum | 是 | 只能是 `agent`；人类不登记在这里 |
 | `owner` | string | 是 | 负责任的 GitHub handle，形态同 `created_by` |
+| `github_handles` | string[] | 是 | 算作这个 agent 的 GitHub 登录名，至少 1 条；一个登录只属于一行；允许 `name[bot]` |
 | `scopes` | string[] | 是 | 仓库相对 glob，至少 1 条 |
 | `added_at` | datetime | 是 | UTC 时间戳 |
 
 规则：
 
 - 条目有 `author_agent` 时必须在登记表里；否则 `agent.unregistered`。
+- `ledger promote` 只按登记表的 `github_handles` 判定 reviewer 是不是 agent；`ratchet.yaml` 的
+  `ledger.promotion.agent_handles` 已弃用（lint/doctor 非空报警告，v0.3 移除）。
 - `review_basis: agent` 的 `verified_by` 不能点名写这条的 agent；否则 `agent.self_review`。
 - `reviewed_by` 不能与 `author_agent` 是同一个人；否则 `agent.dual_role`。
-- 登记行不合法或重复分别是 `agent.invalid` / `agent.duplicate`。
+- 登记行不合法、key 重复、登录名重复分别是 `agent.invalid` / `agent.duplicate` /
+  `agent.handle_duplicate`。
 - `review_basis: second-party` 仍然要求两个不同的 GitHub 登录并在线证明；两个 agent 共用一个
   登录不能产生 second-party。
 
@@ -919,6 +925,8 @@ records:
 | `agent.invalid` | lint | `agents.yaml` 的 key/owner/scopes/added_at 不合法 | 按 §4.8 修正该行；key 用小写字母数字与连字符 |
 | `agent.unregistered` | lint / add | 条目的 `author_agent` 不在登记表 | 在同一 PR 登记该 agent，或改正 `author_agent` |
 | `agent.duplicate` | lint | 登记表里同一 key 出现两次 | 合并成一行，scope 取并集 |
+| `agent.handle_duplicate` | lint | 同一个 GitHub 登录出现在两行，或同一行写了两次 | 每个登录只留在一行；重复的删掉 |
+| `config.agent_handles_deprecated` | lint | `ledger.promotion.agent_handles` 非空（warning） | 迁到 `agents.yaml` 的 `github_handles`，删掉该键；v0.3 移除 |
 | `agent.self_review` | lint | `review_basis: agent` 且 `verified_by` 点名作者 agent | 改成 `review_basis: self`，或换一个真正复核的 agent/人类 |
 | `agent.dual_role` | lint | `reviewed_by` 与 `author_agent` 相同 | 换一个 GitHub handle；second-party 仍是人类且需在线证明 |
 | `attestation.invalid` | lint | `attested_at_commit` 不是 40 位小写 hex | 写包含这次写入的完整 commit SHA |

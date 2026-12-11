@@ -17,8 +17,17 @@ function tempRepo(): string {
   expect(run(["init", "--dir", dir, "--repo", "acme/app", "--owner-handle", "alice", "--shards", "release,process"], dir).exitCode).toBe(0);
   const index = join(dir, "docs/ledger/index.yaml");
   writeFileSync(index, readFileSync(index, "utf8").replace('handle: "alice"', 'handle: "alice"\n    backup: bob'));
-  const config = join(dir, "ratchet.yaml");
-  writeFileSync(config, readFileSync(config, "utf8").replace("agent_handles: []", 'agent_handles: ["capy-ai"]'));
+    writeFileSync(
+      join(dir, "docs/ledger/agents.yaml"),
+      `agents:
+  - key: capy-ai
+    kind: agent
+    owner: "alice"
+    github_handles: ["capy-ai"]
+    scopes: ["docs/ledger/**"]
+    added_at: "2026-12-11T00:00:00Z"
+`,
+    );
   commit(dir, "init");
   return dir;
 }

@@ -322,6 +322,8 @@ agents:
   - key: capy-ai
     kind: agent
     owner: "${owner}"
+    github_handles:
+      - "capy-ai"
     scopes:
       - "${ledger}/**"
     added_at: "${now}"

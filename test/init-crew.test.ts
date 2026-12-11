@@ -59,6 +59,8 @@ test("init --crew writes the registry, CODEOWNERS, and the post-merge budget wor
   const agents = readFileSync(join(repo, "docs/ledger/agents.yaml"), "utf8");
   expect(agents).toContain("key: capy-ai");
   expect(agents).toContain('owner: "alice"');
+  expect(agents).toContain("github_handles:");
+  expect(agents).toContain('- "capy-ai"');
   expect(agents).toContain('- "docs/ledger/**"');
 
   const codeowners = readFileSync(join(repo, ".github/CODEOWNERS"), "utf8");
