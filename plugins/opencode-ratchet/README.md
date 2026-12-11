@@ -9,28 +9,32 @@ config.
 
 ## Install
 
-The npm name is coming soon. Until then, copy this directory from a checkout of Ratchet into the
-project that has `ratchet.yaml`:
-
 ```bash
-mkdir -p .opencode/plugins
-cp -R /path/to/ratchet/plugins/opencode-ratchet .opencode/plugins/opencode-ratchet
+npm install --save-dev @ratchet-dev/opencode-ratchet
 ```
 
-OpenCode v2 discovers package directories under `.opencode/plugins/` automatically. You can also
-point at the directory from `opencode.jsonc` (relative paths resolve from the config file):
+This package declares `@ratchet-dev/cli` 0.3.0 or newer as a peer dependency. If your package
+manager does not install peers, add the CLI yourself (`npm install -g @ratchet-dev/cli` or
+`npm install --save-dev @ratchet-dev/cli@>=0.3.0`); the plugin shells out to it.
+
+Enable it in `opencode.jsonc`. OpenCode installs npm plugins with Bun at startup ([Configure
+plugins](https://opencode.ai/docs/plugins/)):
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
     {
-      "package": "./plugins/opencode-ratchet",
+      "package": "@ratchet-dev/opencode-ratchet",
       "options": { "binary": "ratchet", "timeoutMs": 120000 }
     }
   ]
 }
 ```
+
+A local checkout still works: copy this directory to `.opencode/plugins/opencode-ratchet` (OpenCode
+v2 discovers package directories there) or point at it with `"package": "./plugins/opencode-ratchet"`.
+Relative paths resolve from the config file.
 
 The plugin is active only when the project root has `ratchet.yaml`.
 
@@ -42,6 +46,15 @@ The plugin is active only when the project root has `ratchet.yaml`.
 The CLI needs a GitHub token in the OpenCode process environment: `RATCHET_GITHUB_TOKEN`, `GH_TOKEN`,
 or `GITHUB_TOKEN`, with `contents:read` and `actions:read`. Without one the gate exits 5 and the
 guard refuses the publish (fail closed).
+
+### Package layout
+
+OpenCode loads each plugin part from the package `exports`, and its documented package layout uses
+TypeScript entries (`"exports": { ".": "./src/index.ts" }`, `files: ["src", "dist"]`). This package
+therefore ships `index.ts` and `src/*.ts` with no build step, and its server part is the default
+export of `index.ts`: `Plugin.define({ id: "ratchet", setup })`, the same object shape `define`
+returns. See [Building plugins](https://opencode.ai/docs/build/plugins/) and [Load
+plugins](https://opencode.ai/docs/plugins/#load).
 
 ## Commands
 

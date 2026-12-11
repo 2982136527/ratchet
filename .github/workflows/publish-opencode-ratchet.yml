@@ -1,0 +1,148 @@
+name: publish-opencode-ratchet
+
+# The OpenCode plugin is a separate npm package with its own semver. Publishing a
+# version is a one-way door, so this workflow only accepts an exact commit that
+# already has green `ci` evidence on main, checked by the product's own gate.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full 40-hex commit on main that contains plugins/opencode-ratchet"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: publish-opencode-ratchet
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish @ratchet-dev/opencode-ratchet
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the exact SHA
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.sha }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Node 24 (npm 11 for provenance)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Guard the SHA, package name, and version
+        id: guard
+        run: |
+          set -euo pipefail
+
+          SHA="${{ inputs.sha }}"
+          if ! printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::sha must be a full 40-character lowercase hex commit"
+            exit 2
+          fi
+
+          HEAD="$(git rev-parse HEAD)"
+          if [ "$HEAD" != "$SHA" ]; then
+            echo "::error::checked out $HEAD, expected $SHA"
+            exit 1
+          fi
+
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::$SHA is not an ancestor of main; publish only a commit main contains"
+            exit 1
+          fi
+
+          DIR="plugins/opencode-ratchet"
+          NAME="$(jq -r .name "$DIR/package.json")"
+          VERSION="$(jq -r .version "$DIR/package.json")"
+          PRIVATE="$(jq -r '.private // false' "$DIR/package.json")"
+          if [ "$NAME" != "@ratchet-dev/opencode-ratchet" ]; then
+            echo "::error::$DIR publishes $NAME, not @ratchet-dev/opencode-ratchet"
+            exit 1
+          fi
+          if [ "$PRIVATE" = "true" ]; then
+            echo "::error::$DIR is private; remove \"private\": true before publishing"
+            exit 1
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::version must be stable semver (got: $VERSION)"
+            exit 1
+          fi
+          if npm view "$NAME@$VERSION" version --registry https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "::error::$NAME@$VERSION is already published; npm versions are one-way"
+            exit 1
+          fi
+
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## publish guards"
+            echo ""
+            echo "- SHA: \`$SHA\`"
+            echo "- package: \`$NAME@$VERSION\`"
+            echo "- result: SHA, ancestry, name, privacy, and version accepted; CI evidence checked next"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate verify the exact SHA
+        env:
+          RATCHET_GITHUB_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun src/cli/index.ts gate verify --sha "$SHA" --require-ancestor
+
+      - name: Show the tarball contents
+        env:
+          DIR: ${{ steps.guard.outputs.dir }}
+        run: |
+          set -euo pipefail
+          cd "$DIR"
+          npm pack --dry-run --json | jq -r '.[0].files[].path' | sed 's/^/  /'
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIR: ${{ steps.guard.outputs.dir }}
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::NPM_TOKEN is missing; the first publish of a package cannot use trusted publishing"
+            exit 1
+          fi
+          cd "$DIR"
+          npm publish --access public --provenance --tag latest --registry https://registry.npmjs.org
+
+      - name: Publish summary
+        if: success()
+        env:
+          NAME: ${{ steps.guard.outputs.name }}
+          VERSION: ${{ steps.guard.outputs.version }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          {
+            echo ""
+            echo "## Published"
+            echo ""
+            echo "- \`$NAME@$VERSION\` (dist-tag: latest)"
+            echo "- provenance: https://www.npmjs.com/package/$NAME/v/$VERSION"
+            echo "- SHA: \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"

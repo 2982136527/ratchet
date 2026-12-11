@@ -1,10 +1,22 @@
 {
-  "name": "opencode-ratchet",
-  "version": "0.0.0-dev",
-  "private": true,
+  "name": "@ratchet-dev/opencode-ratchet",
+  "version": "0.1.0",
   "type": "module",
   "description": "Ratchet slash commands and a fail-closed release guard for OpenCode v2.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2982136527/ratchet.git",
+    "directory": "plugins/opencode-ratchet"
+  },
+  "homepage": "https://github.com/2982136527/ratchet/tree/main/plugins/opencode-ratchet",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "ratchet",
+    "release-gate",
+    "ledger"
+  ],
   "exports": {
     ".": "./index.ts"
   },
@@ -13,7 +25,8 @@
     "src"
   ],
   "peerDependencies": {
-    "@opencode/plugin": ">=2.5.1"
+    "@opencode/plugin": ">=2.5.1",
+    "@ratchet-dev/cli": ">=0.3.0"
   },
   "peerDependenciesMeta": {
     "@opencode/plugin": {
