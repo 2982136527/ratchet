@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "tick_id": "T-2982136527_ratchet-20261228T1114Z",
+  "repo": "2982136527/ratchet",
+  "status": "complete",
+  "window": {
+    "from": "2026-12-18T11:19:59.000Z",
+    "to": "2026-12-28T11:14:59.000Z",
+    "manual": true
+  },
+  "watermarks": {
+    "commits": {
+      "before": "8073d32103b27a211d54ff4eea55dcb7244273e5",
+      "after": "8073d32103b27a211d54ff4eea55dcb7244273e5"
+    },
+    "prs": {
+      "before": "85",
+      "after": "85"
+    },
+    "issues": {
+      "before": "90",
+      "after": "90"
+    },
+    "releases": {
+      "before": "478153873",
+      "after": "478153873"
+    },
+    "checks": {
+      "before": "48796043276",
+      "after": "52284106342"
+    }
+  },
+  "scanners": [
+    {
+      "id": "S1",
+      "version": "0.5.0"
+    },
+    {
+      "id": "S2",
+      "version": "0.5.0"
+    },
+    {
+      "id": "S3",
+      "version": "0.5.0"
+    },
+    {
+      "id": "S4",
+      "version": "0.5.0"
+    }
+  ],
+  "stats": {
+    "merged_prs": 0,
+    "classified_prs": 0,
+    "excluded_prs": 0,
+    "findings": 1,
+    "new_candidates": 0,
+    "updated_entries": 1,
+    "promotions_proposed": 0,
+    "skipped_candidates": 0,
+    "api_calls": 8
+  },
+  "coverage": 1,
+  "classifications": [],
+  "findings": [
+    {
+      "signal": "S3",
+      "class_key": "red-reviewed-head-reviewed-head-matches-the-current-head",
+      "entry_id": "L-verification-0004",
+      "severity": "S1",
+      "proposal": "add_evidence",
+      "evidence": [
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "run_id": "50780424876",
+          "url": "https://github.com/2982136527/ratchet/actions/runs/50780424876",
+          "observed_at": "2026-12-21T10:28:01Z",
+          "note": "red on main"
+        },
+        {
+          "type": "check_run",
+          "repo": "2982136527/ratchet",
+          "run_id": "50780431641",
+          "url": "https://github.com/2982136527/ratchet/actions/runs/50780431641",
+          "observed_at": "2026-12-21T10:28:03Z",
+          "note": "red on main"
+        }
+      ],
+      "proposed_promotion": null
+    }
+  ],
+  "skipped": [],
+  "errors": [],
+  "cost": {
+    "model": null,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "usd": 0,
+    "api_calls": 8
+  }
+}
